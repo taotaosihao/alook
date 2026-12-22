@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as http from "node:http";
+import { brotliCompressSync } from "node:zlib";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -529,11 +530,13 @@ describe("Step 1.4: LocalSelfUploadCache + ext_wx_* zero-download + ACL isolatio
         return;
       }
       if (req.method === "GET" && req.url === "/api/community/channels/resolve/attachments/att_self_1") {
+        const compressed = !req.headers["accept-encoding"];
         res.writeHead(200, {
           "content-type": "image/png",
           "x-alook-filename": encodeURIComponent("from-r2.png"),
+          ...(compressed ? { "content-encoding": "br" } : {}),
         });
-        res.end(Buffer.from("FROM_R2_BYTES"));
+        res.end(compressed ? brotliCompressSync("FROM_R2_BYTES") : Buffer.from("FROM_R2_BYTES"));
         return;
       }
       res.writeHead(404, { "content-type": "application/json" });

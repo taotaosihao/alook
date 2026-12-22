@@ -96,6 +96,7 @@ export function fetchUpstreamAttachmentViaPool(
         path: joinPath(upstream.pathname, pathname),
         headers: {
           authorization: `Bearer ${reg.runnerKey}`,
+          "accept-encoding": "identity",
           [broker.headerNames.agentId.toLowerCase()]: reg.agentId,
           [broker.headerNames.client.toLowerCase()]: broker.clientLabel,
           [broker.headerNames.capabilities.toLowerCase()]: [...reg.capabilities].join(","),
@@ -268,6 +269,7 @@ export function createUpstreamFetch(
       }
       const headers: http.OutgoingHttpHeaders = {
         ...(init.headers ?? {}),
+        "accept-encoding": "identity",
         connection: "keep-alive",
       };
       if (bodyBuf !== undefined) {

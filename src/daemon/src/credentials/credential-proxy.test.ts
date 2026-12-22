@@ -3,7 +3,7 @@ import * as http from "http";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import {
   CredentialBroker,
   DEFAULT_CAPABILITY_RESOLVER,
@@ -1628,6 +1628,21 @@ describe("startCredentialProxy — upstream timeout / connection-leak fix", () =
     const res2 = await proxyRequest(proxy.url, reg.voucher, "/api/community/users/me/inbox/pull", { body: {} });
     expect(res2.status).toBe(200);
     expect(beforeForwardRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the acknowledged inbox when the self-hosted web proxy defaults to Brotli", async () => {
+    const inbox = { messages: [{ seq: "#1", content: { text: "ping" } }], markedCount: 1 };
+    const server = await startTestServer((req, res) => {
+      if (req.headers["accept-encoding"] === "identity") return sendJson(res, inbox);
+      res.writeHead(200, { "content-type": "application/json", "content-encoding": "br" });
+      res.end(brotliCompressSync(JSON.stringify(inbox)));
+    });
+    const { proxy } = await createTestProxy({ server, agentId: "agent-pull", launchId: "l1" });
+    const response = await proxy.fetchUpstream("/api/community/users/me/inbox/pull", {
+      method: "POST",
+      body: JSON.stringify({ ackPulled: true }),
+    });
+    expect(await response.json()).toEqual(inbox);
   });
 
   it("shares the pooled keep-alive socket between proxy.fetchUpstream and proxied CLI requests", async () => {
