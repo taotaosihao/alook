@@ -43,6 +43,8 @@ describe("production file line-limit ratchet contract", () => {
     expect(isGuardedProductionSourceFile("src/web/src/lib/webhook.test.server.ts")).toBe(true)
     expect(isGuardedProductionSourceFile("src/daemon/src/gen/helper.ts")).toBe(true)
     expect(isGuardedProductionSourceFile("src/daemon/src/target/helper.ts")).toBe(true)
+    expect(isGuardedProductionSourceFile("src/web/src/out/helper.ts")).toBe(true)
+    expect(isGuardedProductionSourceFile("src/web/outside/helper.ts")).toBe(true)
 
     expect(isGuardedProductionSourceFile("src/web/src/test/helper.ts")).toBe(false)
     expect(isGuardedProductionSourceFile("src/shared/test/helper.ts")).toBe(false)
@@ -51,6 +53,7 @@ describe("production file line-limit ratchet contract", () => {
     expect(isGuardedProductionSourceFile("src/web/public/sw.js")).toBe(false)
     expect(isGuardedProductionSourceFile("src/web/public/community-shell/chunk.js")).toBe(false)
     expect(isGuardedProductionSourceFile("src/daemon/bundled/index.js")).toBe(false)
+    expect(isGuardedProductionSourceFile("src/web/out/_next/static/chunk.js")).toBe(false)
   })
 
   it("rejects new >1,000-line production files (including .jsx, src/desktop, and /test/ routes) and growth above ratchet caps", () => {
@@ -140,10 +143,14 @@ describe("production file line-limit ratchet contract", () => {
       const distDir = resolve(fixtureRoot, "src/daemon/dist")
       const routeDir = resolve(fixtureRoot, "src/web/src/app/api/webhooks/test")
       const externalDir = resolve(fixtureRoot, "external")
+      const exportDir = resolve(fixtureRoot, "src/web/out/_next/static")
+      const sourceOutDir = resolve(fixtureRoot, "src/web/src/out")
       mkdirSync(daemonDir, { recursive: true })
       mkdirSync(distDir, { recursive: true })
       mkdirSync(routeDir, { recursive: true })
       mkdirSync(externalDir, { recursive: true })
+      mkdirSync(exportDir, { recursive: true })
+      mkdirSync(sourceOutDir, { recursive: true })
 
       const lines1001Crlf = Array.from({ length: 1001 }, () => "const x = 1").join("\r\n") + "\r\n"
       const lines1002Cr = Array.from({ length: 1002 }, () => "const y = 2").join("\r")
@@ -153,6 +160,8 @@ describe("production file line-limit ratchet contract", () => {
       writeFileSync(resolve(distDir, "ignored-dist.ts"), lines1003Lf)
       writeFileSync(resolve(routeDir, "route.ts"), lines1002Cr)
       writeFileSync(resolve(externalDir, "target.ts"), lines1003Lf)
+      writeFileSync(resolve(exportDir, "chunk.js"), lines1003Lf)
+      writeFileSync(resolve(sourceOutDir, "helper.ts"), lines1003Lf)
       symlinkSync(resolve(externalDir, "target.ts"), resolve(daemonDir, "linked.ts"))
 
       const report = validateFileLineLimits(fixtureRoot, {
@@ -161,13 +170,14 @@ describe("production file line-limit ratchet contract", () => {
         maxLines: 1000,
         maxLinesByFile: {},
       })
-      expect(report.scannedFileCount).toBe(3)
+      expect(report.scannedFileCount).toBe(4)
       expect(report.overLimitFiles).toEqual({
         "src/daemon/src/linked.ts": 1003,
         "src/daemon/src/over-crlf.ts": 1001,
         "src/web/src/app/api/webhooks/test/route.ts": 1002,
+        "src/web/src/out/helper.ts": 1003,
       })
-      expect(report.violations).toHaveLength(3)
+      expect(report.violations).toHaveLength(4)
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true })
     }

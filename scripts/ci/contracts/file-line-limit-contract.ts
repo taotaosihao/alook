@@ -49,6 +49,7 @@ const SKIPPED_DIRS = new Set([
 ])
 
 const SKIPPED_PATH_PREFIXES = [
+  "src/web/out/",
   "src/desktop/src-tauri/gen/",
   "src/desktop/src-tauri/target/",
   "src/web/public/community-shell/",
