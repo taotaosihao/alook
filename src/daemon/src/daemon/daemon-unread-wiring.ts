@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { LocalCloneRuntime } from "../clones/runtime.js";
 import { stripTrailingSlashes } from "../credentials/credential-broker.js";
 import type { CredentialProxyOptions, startCredentialProxy } from "../credentials/index.js";
@@ -370,6 +371,18 @@ export function createPrepareUnreadDelivery(deps: DaemonUnreadDeliveryDeps): Pre
       onRejected: onUnacceptedDrop,
     });
     try {
+      if (autoAck && message.groupPullAfter !== undefined) {
+        const remaining = message.groupPullAfter - performance.now();
+        if (remaining > 0) {
+          try {
+            await delay(remaining, undefined, { signal: deps.stopSignal });
+          } catch (error) {
+            if (deps.stopSignal.aborted) return { kind: "skip" };
+            throw error;
+          }
+        }
+        if (!isCurrentEpoch() || deps.getChannel() !== channel) return { kind: "skip" };
+      }
       if (autoAck) deps.inboxAckBeacons.clearActiveTurn(agentId);
       const pullToken = deps.getChannel()?.beginInboxPull(agentId);
       // Never request a second server-side ackPulled batch while an unaccepted

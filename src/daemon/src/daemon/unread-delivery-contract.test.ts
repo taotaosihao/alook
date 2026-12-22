@@ -787,6 +787,59 @@ afterEach(async () => {
 });
 
 describe("Unread delivery & explicit ack behavioral contract (architecture-agnostic)", () => {
+  it.each([undefined, 0, 400])("delivers a private group burst in order with batch setting %s", async (ms) => {
+    vi.stubEnv("ALOOK_GROUP_BATCH_MS", ms === undefined ? undefined : String(ms));
+    try {
+      const h = await openHarness();
+      const group = "/.group/testroom";
+      pushAndWake(h, group, "group1", 1, "first-detail", "burst-1");
+      await waitSessionsAtLeast(h, 1);
+      await delay(100);
+      pushAndWake(h, group, "group1", 2, "second-detail", "burst-2");
+      await waitPromptWithText(h, "second-detail");
+      const prompts = h.sessions[0]!.deliveredPrompts;
+      expect(prompts).toHaveLength(ms ? 1 : 2);
+      expect(prompts.map(p => p.text).join(" ")).toMatch(/first-detail[\s\S]*second-detail/);
+      expect(h.server.readSeq(group)).toBe(ms ? 2 : 1);
+      const ack = ms ? {} : { ack: extractBeacon(prompts[1]!.text) };
+      expect((await h.sendViaProxy({ channel: group, content: { text: "done" }, ...ack })).status).toBe(200);
+      expect(h.server.readSeq(group)).toBe(3);
+      expect(h.server.pullRequests).toHaveLength(ms ? 1 : 2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("skips the private group delay when steering an active turn", async () => {
+    vi.stubEnv("ALOOK_GROUP_BATCH_MS", "3000");
+    try {
+      const h = await openHarness();
+      pushAndWake(h, "/.dm/person", "dm1", 1, "start-turn", "dm-1");
+      await waitPrompts(h, 1);
+      pushAndWake(h, "/.group/testroom", "group1", 1, "steer-detail", "steer-1");
+      await vi.waitFor(() => expect(h.sessions[0]!.deliveredPrompts[1]?.text).toContain("steer-detail"), { timeout: 1500 });
+      expect(h.server.pullRequests[1]?.ackPulled).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not auto-ack a private group burst after stop invalidates the session", async () => {
+    vi.stubEnv("ALOOK_GROUP_BATCH_MS", "400");
+    try {
+      const h = await openHarness();
+      const group = "/.group/testroom";
+      pushAndWake(h, group, "group1", 1, "pending-detail", "pending-1");
+      await waitSessionsAtLeast(h, 1);
+      emitWs(h, { type: "agent:stop", agentId: h.botId });
+      await delay(500);
+      expect(h.server.readSeq(group)).toBe(0);
+      expect(h.sessions[0]!.deliveredPrompts).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("1. idle atomic pull+ack omits beacon (0-tool silence + 409 on newer msg) while mid-turn steer keeps read-only pre-pull + [ack:<id>]", async () => {
     const h = await openHarness();
 

@@ -241,6 +241,7 @@ export function createSessionLifecycleHandlers(
         const lastUnreadMsg = state.pendingUnreadMessages.get(lastUnreadId)!;
         const representativeMsg: AgentMsg = {
           ...lastUnreadMsg,
+          groupPullAfter: state.pendingUnreadMessages.get(keptId)?.groupPullAfter,
           ...(preservedLaunchId !== undefined ? { unreadLaunchId: preservedLaunchId } : {}),
         };
         state.pendingUnreadMessages.set(keptId, {

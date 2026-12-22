@@ -9,6 +9,7 @@ export interface AgentMsg {
   text: string;
   includeWakeFooter?: boolean;
   unreadLaunchId?: string;
+  groupPullAfter?: number;
   readonly preparedInput?: AgentMessage;
 }
 

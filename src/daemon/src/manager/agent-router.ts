@@ -1,7 +1,7 @@
 import { MEMORY_COMMIT_LOG_PREPARATION, MEMORY_REVIEW_STEPS } from "./memory-review-prompt.js";
 
 import type { HostCommand, HostControlChannel, HostReady, HostReadyRuntime, UnreadNotice, AgentSessionReport, SessionErrorFrame, AgentId, HostAgentActivity } from "../server/contract.js";
-import { IM_CONNECTOR_CAPABILITY, MACHINE_REFRESH_CAPABILITY, PII_CAPABILITY, REMOTE_CLONES_CAPABILITY, type ProviderQuotaSnapshot } from "@alook/shared";
+import { GROUP_SERVER, IM_CONNECTOR_CAPABILITY, MACHINE_REFRESH_CAPABILITY, PII_CAPABILITY, REMOTE_CLONES_CAPABILITY, type ProviderQuotaSnapshot } from "@alook/shared";
 import { CONTROL_HEARTBEAT_CAPABILITY, MACHINE_STOP_CAPABILITY, RUNTIME_MODEL_DISCOVERY_CAPABILITY, RUNTIME_UPDATE_CAPABILITY } from "../server/contract.js";
 import { getDriver, type AgentBackend } from "../drivers/index.js";
 import { LocalMachineService } from "../daemon/local-machine-service.js";
@@ -446,7 +446,12 @@ export class AgentRouter {
           const text = (this.opts.formatUnreadNoticeText ?? defaultFormatUnreadNoticeText)(cmd.unreadNotice);
           // The manager (not this router) decides spawn vs. in-process notify
           // vs. coalesce — see managerPolicy's `onWake`.
+          const configuredMs = Number(process.env.ALOOK_GROUP_BATCH_MS);
+          const batchMs = Number.isSafeInteger(configuredMs) && configuredMs > 0 ? Math.min(configuredMs, 3000) : 0;
+          const batchGroup = cmd.unreadNotice.channel.startsWith(`/${GROUP_SERVER}/`)
+            && batchMs > 0;
           const producedEffect = this.opts.manager.deliver(cmd.agentId, {
+            ...(batchGroup ? { groupPullAfter: performance.now() + batchMs } : {}),
             id: `${cmd.agentId}:wake:${cmd.unreadNotice.channel}:${cmd.unreadNotice.latestSeq}:admission:${this.nextWakeAdmissionOrdinal++}`,
             seq: cmd.unreadNotice.latestSeq,
             text,
