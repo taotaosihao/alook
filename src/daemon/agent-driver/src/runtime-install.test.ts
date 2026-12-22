@@ -129,6 +129,7 @@ describe("detectInstallMethod", () => {
       detectInstallMethod("claude", "/opt/homebrew/bin/claude", {
         platform: "darwin",
         realpathSync: () => "/opt/homebrew/Caskroom/claude-code/2.1.0/claude",
+        accessSync: () => { throw new Error("brew unavailable"); },
       }),
     ).toEqual({ installMethod: "brew", updateCapability: "manual" });
     expect(
@@ -256,5 +257,34 @@ describe("detectInstallMethod", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+
+describe("Homebrew Cask runtime updates", () => {
+  it.each([
+    ["codex-cli", "/opt/homebrew/Caskroom/codex/0.130.0/codex-aarch64-apple-darwin", "/opt/homebrew/bin/brew"],
+    ["claude", "/usr/local/Caskroom/claude-code/2.1.0/claude", "/usr/local/bin/brew"],
+    ["claude", "/opt/homebrew/Caskroom/claude-code@latest/2.1.0/claude", "/opt/homebrew/bin/brew"],
+  ] as const)("supports %s from %s", (backend, resolved, brew) => {
+    const checked: string[] = [];
+    expect(detectInstallMethod(backend, "/usr/local/bin/runtime", {
+      platform: "darwin",
+      realpathSync: () => resolved,
+      accessSync: (file) => { checked.push(file); },
+    })).toEqual({ installMethod: "brew", updateCapability: "supported", executablePath: resolved });
+    expect(checked).toEqual([brew]);
+  });
+
+  it.each([
+    ["codex-cli", "/opt/homebrew/Cellar/codex/0.130.0/bin/codex", "darwin"],
+    ["codex-cli", "/tmp/homebrew/Caskroom/codex/0.130.0/codex", "darwin"],
+    ["codex-cli", "/opt/homebrew/Caskroom/claude-code/2.1.0/claude", "darwin"],
+    ["claude", "/opt/homebrew/Caskroom/claude-code-evil/2.1.0/claude", "darwin"],
+    ["claude", "/opt/homebrew/Caskroom/claude-code/../../bin/claude", "darwin"],
+    ["claude", "/opt/homebrew/Caskroom/claude-code/2.1.0/claude", "linux"],
+  ] as const)("keeps unsupported %s path %s manual on %s", (backend, resolved, platform) => {
+    expect(detectInstallMethod(backend, resolved, { platform, realpathSync: () => resolved, accessSync: () => {} }))
+      .toEqual({ installMethod: "brew", updateCapability: "manual" });
   });
 });

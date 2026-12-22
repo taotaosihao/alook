@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import * as path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { BackendCapabilities, BackendProbe, BuiltinBackendId } from "@alook/agent-driver";
-import { detectRuntimeInstallInfo, type RuntimeInstallInfo } from "@alook/agent-driver/host";
+import { resolveHomebrewCaskUpdate, detectRuntimeInstallInfo, type RuntimeInstallInfo } from "@alook/agent-driver/host";
 import { sanitizeChildEnv } from "@alook/shared/child-env";
 import type { HostReadyRuntime, MachineUpdateRuntimeCommand } from "@alook/shared/community-cli-contract";
 import { envWithNodeDirOnPath } from "../cli/daemon-self-update.js";
@@ -94,6 +94,11 @@ export function resolveAllowlistedUpdateSpawnSpec(
   options: { platform?: NodeJS.Platform } = {},
 ): RuntimeUpdateSpawnSpec | null {
   const platform = options.platform ?? process.platform;
+  if (install.installMethod === "brew") {
+    return install.updateCapability === "supported" && install.executablePath
+      ? resolveHomebrewCaskUpdate(runtimeId, install.executablePath, platform)
+      : null;
+  }
   const args = SELF_UPDATE_ARGS[runtimeId];
   const file = install.executablePath;
   const isAbs = Boolean(file && (platform === "win32" ? path.win32.isAbsolute(file) : path.posix.isAbsolute(file)));

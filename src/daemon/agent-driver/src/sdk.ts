@@ -43,6 +43,7 @@ interface DetectInstallMethodOptions {
   readonly platform?: NodeJS.Platform;
   readonly version?: string;
   readonly realpathSync?: (filePath: string) => string;
+  readonly accessSync?: (filePath: string, mode: number) => void;
 }
 
 const APP_MANAGED = new Set<BuiltinBackendId>(["codex-app", "cursor-sdk"]);
@@ -75,6 +76,21 @@ function meetsMinVersion(version: string | undefined, min: readonly [number, num
   return !m[4];
 }
 
+export function resolveHomebrewCaskUpdate(
+  backendId: BuiltinBackendId,
+  executablePath: string,
+  platform: NodeJS.Platform = process.platform,
+): { file: string; args: readonly string[] } | null {
+  if (platform !== "darwin" || path.posix.normalize(executablePath) !== executablePath) return null;
+  const match = /^(\/opt\/homebrew|\/usr\/local)\/Caskroom\/(codex|claude-code|claude-code@latest)\/[^/]+\/.+$/.exec(executablePath);
+  if (!match || executablePath.includes("\\")) return null;
+  const [, root, cask] = match;
+  if ((backendId === "codex-cli" && cask === "codex") || (backendId === "claude" && cask?.startsWith("claude-code"))) {
+    return { file: `${root}/bin/brew`, args: ["upgrade", "--cask", cask!] };
+  }
+  return null;
+}
+
 export function detectInstallMethod(
   backendId: BuiltinBackendId,
   execPath: string | null,
@@ -105,6 +121,13 @@ export function detectInstallMethod(
     return { installMethod: "unknown", updateCapability: "manual" };
   }
   if (/(?:^|\/)(?:Caskroom|Cellar)\//i.test(resolvedSlash) || /(?:^|\/)(?:Caskroom|Cellar)\//i.test(execSlash)) {
+    const update = resolveHomebrewCaskUpdate(backendId, resolved, platform);
+    if (update) {
+      try {
+        (opts.accessSync ?? fs.accessSync)(update.file, fs.constants.X_OK);
+        return { installMethod: "brew", updateCapability: "supported", executablePath: resolved };
+      } catch {}
+    }
     return { installMethod: "brew", updateCapability: "manual" };
   }
   if (/Microsoft[/\\]WinGet[/\\]Packages[/\\]/i.test(resolved) || /Microsoft[/\\]WinGet[/\\]Packages[/\\]/i.test(execPath)) {

@@ -720,3 +720,39 @@ describe("RuntimeUpdater", () => {
     expect(sendReady.mock.calls[0]![0].runtimeReport[0].version).toBe("1.2.0");
   });
 });
+
+
+describe("Homebrew Cask update execution", () => {
+  it.each([
+    ["codex-cli", "/opt/homebrew/Caskroom/codex/0.130.0/codex", "/opt/homebrew/bin/brew", "codex"],
+    ["claude", "/usr/local/Caskroom/claude-code@latest/2.1.0/claude", "/usr/local/bin/brew", "claude-code@latest"],
+  ] as const)("runs fixed brew arguments for %s and re-probes", async (runtimeId, executablePath, brew, cask) => {
+    const spawnProcess = vi.fn(() => {
+      const fake = createFakeChild();
+      queueMicrotask(() => fake.emitClose(0));
+      return fake.child;
+    });
+    const onRuntimeUpdated = vi.fn();
+    const probeRuntime = vi.fn()
+      .mockResolvedValueOnce(healthyProbe("1.0.0", "brew", "supported"))
+      .mockResolvedValueOnce(healthyProbe("2.0.0", "brew", "supported"));
+    const updater = createTestUpdater({
+      detectInstall: () => ({ installMethod: "brew", updateCapability: "supported", executablePath }),
+      probeRuntime, onRuntimeUpdated, spawnProcess: spawnProcess as unknown as typeof spawn,
+    });
+    await updater.handleCommand({ type: "machine:update_runtime", runtimeId });
+    expect(spawnProcess).toHaveBeenCalledWith(brew, ["upgrade", "--cask", cask], expect.objectContaining({ shell: false }));
+    expect(probeRuntime).toHaveBeenCalledTimes(2);
+    expect(onRuntimeUpdated).toHaveBeenCalledWith(expect.objectContaining({ id: runtimeId, version: "2.0.0", installMethod: "brew" }));
+  });
+
+  it.each([
+    ["codex-app", "/opt/homebrew/Caskroom/codex/0.130.0/codex", "darwin"],
+    ["claude", "/opt/homebrew/Caskroom/codex/0.130.0/codex", "darwin"],
+    ["claude", "/tmp/Caskroom/claude-code/2.1.0/claude", "darwin"],
+    ["claude", "/opt/homebrew/Cellar/claude-code/2.1.0/claude", "darwin"],
+    ["claude", "/opt/homebrew/Caskroom/claude-code/2.1.0/claude", "linux"],
+  ] as const)("rejects unsupported brew update %s %s %s", (runtimeId, executablePath, platform) => {
+    expect(resolveAllowlistedUpdateSpawnSpec(runtimeId, { installMethod: "brew", updateCapability: "supported", executablePath }, { platform })).toBeNull();
+  });
+});
