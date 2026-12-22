@@ -1079,6 +1079,9 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
           await run("platformTrigger:qr", () => c.platformTrigger!({ action: "qr", triggerId: "trg_1" }));
           await run("platformTrigger:request", () => c.platformTrigger!({ action: "request", request: {} } as never));
         },
+        todoList: (c) => run("todoList", () => c.todoList!({ completed: true, cursor: "1|todo_1" })),
+        todoAdd: (c) => run("todoAdd", () => c.todoAdd!({ title: "t" })),
+        todoUpdate: (c) => run("todoUpdate", () => c.todoUpdate!({ id: "todo_1", patch: { status: "done" } })),
         scheduleList: (c) => run("scheduleList", () => c.scheduleList!({ from: "2026-01-01T00:00:00Z" })),
         scheduleCreate: (c) => run("scheduleCreate", () => c.scheduleCreate!({ title: "t" } as never)),
         scheduleUpdate: (c) => run("scheduleUpdate", () => c.scheduleUpdate!({ id: "ev_1", patch: {} } as never)),
@@ -1176,6 +1179,8 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         "POST servers.setupRequests": "piiJsonStrings",
         "POST bots.me.webhooks.test": null,
         "POST bots.triggerRequests": "piiJsonStrings",
+        "POST todos.collection": "piiJsonStrings",
+        "PATCH todos.item": "piiJsonStrings",
         "POST schedule.events.collection": "piiJsonStrings",
         "PATCH schedule.events.item": "piiJsonStrings",
         "DELETE schedule.events.item": null,
@@ -1232,5 +1237,28 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+
+describe("Todo reminder sync retries", () => {
+  it("reuses one creation key after saved-but-unconfirmed responses and uses a new key for the next add", async () => {
+    const keys: string[] = [];
+    const fetchImpl: FetchLike = async (_url, init) => {
+      keys.push(new Headers(init?.headers).get("Idempotency-Key")!);
+      if (keys.length === 1) return jsonBody(JSON.stringify({ error: "Todo saved, but reminder scheduling is unconfirmed", code: "TODO_REMINDER_UNCONFIRMED", hint: "saved todo_1" }), { status: 503, ok: false });
+      return jsonBody(JSON.stringify({ todo: { id: "todo_1" } }));
+    };
+    const api = createProxyServerApi({ ...cfg, fetchImpl: fetchImpl as typeof fetch });
+    await expect(api.todoAdd!({ title: "t" })).resolves.toEqual({ todo: { id: "todo_1" } });
+    await api.todoAdd!({ title: "another" });
+    expect(keys).toHaveLength(3);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+  it("preserves the saved Todo recovery hint after persistent alarm failure", async () => {
+    const api = createProxyServerApi({ ...cfg, fetchImpl: (async () => jsonBody(JSON.stringify({ error: "saved", code: "TODO_REMINDER_UNCONFIRMED", hint: "update todo_saved; do not add again" }), { status: 503, ok: false })) as typeof fetch });
+    await expect(api.todoAdd!({ title: "t" })).rejects.toMatchObject({ code: "TODO_REMINDER_UNCONFIRMED", hint: "update todo_saved; do not add again" });
   });
 });

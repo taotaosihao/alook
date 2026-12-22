@@ -688,6 +688,16 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
     locality: { kind: "cloud_only" },
   },
   {
+    id: "todos.collection", methods: ["GET", "POST"], pattern: /^\/api\/community\/todos$/,
+    capability: (method) => method === "GET" ? "read" : "send",
+    auditOperation: null, requestTransform: (method) => method === "POST" ? "piiJsonStrings" : undefined,
+    cloneReadAllowed: true, locality: { kind: "cloud_only" },
+  },
+  {
+    id: "todos.item", methods: ["PATCH"], pattern: /^\/api\/community\/todos\/[^/]+$/,
+    capability: "send", auditOperation: null, requestTransform: "piiJsonStrings", locality: { kind: "cloud_only" },
+  },
+  {
     id: "schedule.events.collection",
     methods: ["GET", "POST"],
     pattern: /^\/api\/community\/schedule\/events$/,

@@ -205,12 +205,14 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
     method: string,
     label: string,
     body?: unknown,
+    extraHeaders: Record<string, string> = {},
   ): Promise<T> {
     const res = await fetchImpl(`${base}${endpointPath}`, {
       method,
       headers: {
         authorization: `Bearer ${config.voucher}`,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...extraHeaders,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -726,6 +728,12 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
     platformBot: callPlatformBot,
     platformServer: callPlatformServer,
     platformTrigger: callPlatformTrigger,
+    todoList: (req) => requestJson(`/api/community/todos?${new URLSearchParams({ ...(req.completed ? { completed: "1" } : {}), ...(req.cursor ? { cursor: req.cursor } : {}) })}`, "GET", "todoList"),
+    todoAdd: (req) => {
+      const key = crypto.randomUUID();
+      return withTransientMutationRetry(() => requestJson("/api/community/todos", "POST", "todoAdd", req, { "Idempotency-Key": key }));
+    },
+    todoUpdate: (req) => withTransientMutationRetry(() => requestJson(`/api/community/todos/${encodeURIComponent(req.id)}`, "PATCH", "todoUpdate", req.patch)),
     scheduleList: callScheduleList,
     scheduleCreate: callScheduleCreate,
     scheduleUpdate: callScheduleUpdate,

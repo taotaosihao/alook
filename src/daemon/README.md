@@ -458,3 +458,63 @@ Graceful daemon shutdown saves bots with interrupted active turns in the machine
 Per-bot channel follow state is driven automatically by active marks (`message property set` with `"type":"mark"`, defaulting to `"follow":true`; pass `"follow":false` to pause reminders while keeping a long-term mark, or remove the mark when finished). Channel-level follow projections are persisted on the server (`community_bot_channel_follow`) and hydrated by the daemon on startup and reconnect via `GET /api/community/daemon/follow`. Each followed channel runs an independent local idle backoff clock (`1m -> 5m -> 15m -> 30m -> 45m -> 60m`) that resets only on external channel activity or explicit follow activation, verifies server state before waking, auto-switches idle marks to long-term (`following=false`) after the `60m` reminder (with a `3h` cross-restart hard TTL and bounded `DELETE` retry), and pauses locally after 3 consecutive watchdog turn errors until recovery or new input; use Schedule for work bound to a specific future time.
 
 Alongside the 3-hour continuous-idle reset, `manager-policy.ts` also schedules a daily `05:00–08:00` local-time auto-reset for every bot with a non-empty session (`sessionId !== null`), assigning each bot a deterministic daily randomized slot inside the window and draining due bots strictly one at a time via the shared `maintain_idle_memory` effect (`MEMORY_MAINTENANCE_PROMPT`, including step 5 marked-work follow-up). Empty sessions (freshly reset with no new activity) are skipped.
+
+### Local Android control (development)
+
+Use a trusted local shell or private local bot and an already authorized Android device. Pick the exact serial from
+`adb devices`. Set `ALOOK_ADB` if platform-tools is outside PATH. No automatic selection or retries.
+
+```sh
+export ALOOK_PHONE_SERIAL='<serial>'
+alook phone status
+alook phone screenshot ./screen.png
+alook phone screenshot ./screen.png --overwrite
+alook phone tap 120 340
+alook phone swipe 120 400 120 100
+alook phone back
+alook phone home
+```
+
+Status reports wm size. Use the screenshot dimensions for rotated displays. Remove the returned
+PNG after inspection. Input acknowledgement only confirms dispatch.
+Check the result before another action. `ALOOK_PHONE_SERIAL` is the single local opt-in for
+capture and input; `ALOOK_PHONE_CONTROL` is no longer required. Bot and proxy contexts may use
+this explicitly selected device. Keep shared agents under a separate OS account without device access.
+
+### Private group bursts
+
+The daemon adds no delay by default. To batch rapid private group messages,
+set `ALOOK_GROUP_BATCH_MS=1200` on the daemon. Positive integer values are
+capped at 3000 ms. Zero or invalid values disable the wait. The deadline runs
+from first admission and is never extended. Active turns skip this wait.
+Direct messages do not start a
+window. The existing inbox covers all conversations for one bot, so a direct
+message arriving during that window can be included in the same pull.
+
+### Standalone phone runtime (LargeDroid Linux ARM64)
+
+Run inside the phone's Linux environment with Node >=22.12, Codex CLI on
+PATH, a local Codex login, and a separate Alook machine slot. Use the
+unpacked daemon directory with its production node_modules. Do not copy
+a desktop's machine credentials or Codex profile.
+
+```bash
+export ALOOK_DATA_DIR="$HOME/.alook-phone"
+node dist/cli/index.js daemon probe --backend codex-cli --current-env
+read -rsp 'Alook machine pairing token: ' token && echo
+ALOOK_MACHINE_KEY="$token" node dist/cli/index.js daemon start --foreground
+unset token
+```
+
+Use Ctrl-C to stop. Reopen with the same data directory and
+`node dist/cli/index.js daemon start --id <machine-id> --foreground`.
+The daemon needs the phone's Linux session and network to remain available.
+This does not grant access to Android's display or start a service on boot.
+For wireless control, use Android's Wireless debugging pairing and connect
+from a trusted host with adb, then choose the current device serial explicitly.
+
+## 登录自启
+
+在桌面 Machines 本机卡片选择 **Startup**，可安装、切换开关、刷新真实状态和卸载。命令行使用 `alook daemon autostart install|enable|disable|uninstall|status --id <machine-id> [--base-dir <directory>]`；`--id` 对应 `alook daemon list` 的已有机器，只有一个配对时可省略。不会重新配对。
+
+macOS 使用 LaunchAgent，Linux 优先用户 systemd，不可用时使用 XDG 桌面自启；Windows 本轮不支持。每个数据目录和机器独立管理。关闭或卸载只影响未来登录，当前 daemon 继续运行。配置/注册不一致时用安装操作修复。无新增外部依赖。

@@ -311,7 +311,7 @@ export function requireCookieHumanAuth(): MiddlewareHandler<AppEnv> {
         )
       }
 
-      if (request.method !== "POST" || !isCookieHumanSameOrigin(request)) {
+      if (request.method !== "POST" || !isCookieHumanSameOrigin(request, c.env.ALOOK_PUBLIC_URL)) {
         return cookieHumanAuthError("FORBIDDEN", 403)
       }
       if (request.headers.has("Authorization")) {

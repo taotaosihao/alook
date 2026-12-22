@@ -128,3 +128,9 @@ ALOOK_PROJECT_ROOT=/path/to/alook npx @alook/app onboard
 ## License
 
 Apache-2.0 — see [LICENSE](../../LICENSE).
+
+## 登录自启
+
+在桌面 Machines 本机卡片选择 **Startup**，可安装、切换开关、刷新真实状态和卸载。命令行使用 `alook daemon autostart install|enable|disable|uninstall|status --id <machine-id> [--base-dir <directory>]`；`--id` 对应 `alook daemon list` 的已有机器，只有一个配对时可省略。不会重新配对。
+
+macOS 使用 LaunchAgent，Linux 优先用户 systemd，不可用时使用 XDG 桌面自启；Windows 本轮不支持。每个数据目录和机器独立管理。关闭或卸载只影响未来登录，当前 daemon 继续运行。配置/注册不一致时用安装操作修复。无新增外部依赖。

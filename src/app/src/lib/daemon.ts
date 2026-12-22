@@ -37,6 +37,9 @@ export function runEmbeddedDaemon(
   extraEnv?: NodeJS.ProcessEnv,
 ): DaemonProcessResult {
   const env = sanitizeChildEnv(process.env, extraEnv);
+  if (args[0] === "autostart") {
+    env.ALOOK_DAEMON_AUTOSTART_LAUNCHER = JSON.stringify({ file: process.execPath, args: [process.argv[1], "daemon"] });
+  }
   const result = spawnSync("node", [daemonEntry(), "daemon", ...args, "--base-dir", DAEMON_BASE_DIR], {
     encoding: "utf8",
     env,

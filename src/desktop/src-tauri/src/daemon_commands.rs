@@ -549,6 +549,12 @@ pub(crate) async fn run_daemon(extra_args: &[String]) -> Result<DaemonOutput, St
 
     let mut command = Command::new(executable(cfg.command));
     command.env_clear().envs(resolve_environment().await?);
+    if extra_args.get(0).map(String::as_str) == Some("daemon") && extra_args.get(1).map(String::as_str) == Some("autostart") {
+        let prefix: Vec<&str> = cfg.base_args.iter().copied().chain(std::iter::once("daemon")).collect();
+        let mut launcher = serde_json::json!({ "file": executable(cfg.command), "args": prefix });
+        if let Some(cwd) = &cfg.cwd { launcher["cwd"] = serde_json::json!(cwd); }
+        command.env("ALOOK_DAEMON_AUTOSTART_LAUNCHER", launcher.to_string());
+    }
     if let Some(cwd) = &cfg.cwd {
         command.current_dir(cwd);
     }

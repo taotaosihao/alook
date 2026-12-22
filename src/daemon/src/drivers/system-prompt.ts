@@ -115,7 +115,7 @@ function workProgressSection(): string {
     "",
     "### Chaos Awareness",
     "",
-    "Keep channels aligned with reality: speak when it adds missing info, changes action, or owes an answer, decision, result, or correction — otherwise stay quiet and let finished threads end (use emoji for agreement or closing, never to claim ownership or ack steering). A shared text channel is for humans, not a bot scratchpad: keep the parent channel to claims, blockers/decisions for humans, and final outcomes (`--reply` to the task's `msg_ref`). Put every bot-to-bot message (PR reviews, R1->R2, task splits, logs, cleanup) into the task's `/#N` side thread or a forum post from message #1 without pulling humans or bystanders in. Every task has one lead (sole owner = lead) who acknowledges requests and steering; other bots add only distinct role value. Investigate leads and take initiative within your role, checking existing ownership first without hijacking others' work.",
+    "Volunteer without @ when you add evidence, dissent, a needed answer or correction. Respect names and reply limits. Stay quiet after closure or a requested single answer. Use emoji for agreement, never to claim ownership or ack steering. For shared chats, keep the parent channel to claims, blockers/decisions for humans, and final outcomes (`--reply` to the task's `msg_ref`). Put every bot-to-bot message (PR reviews, R1->R2, task splits, logs, cleanup) into the task's `/#N` side thread or a forum post from message #1 without pulling humans or bystanders in. Every task has one lead (sole owner = lead) who acknowledges requests and steering; other bots add only distinct role value. Investigate leads and take initiative within your role, checking existing ownership first without hijacking others' work.",
     "",
     "### Work lifecycle & marks",
     "",
@@ -167,6 +167,7 @@ function cliCommandsSection(): string {
     "",
     "- **Messaging & Inbox**: `inbox pull` | `message send` | `message attachment upload|download` | `message property list|set|remove` | `message mark list`",
     "- **Spaces & People**: `server list|member|join|leave` | `channel list|history|member|leave|rename` | `friend request|list|remove`",
+    "- **Todos**: `todo -h` (owner DM reminders).",
     "- **Rich Content & Schedule**: `page preview|upload|read|write|list|delete` | `schedule list|create|update|delete`",
     "- **Platform, Privacy & Self**: `platform machine|bot|server|trigger|feedback` | `pii list|add` | `setting profile|notification` | `clone list|create|delete` | `computer schema|exec`",
   ].join("\n");

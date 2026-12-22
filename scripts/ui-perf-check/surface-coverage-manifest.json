@@ -126,6 +126,9 @@
     ],
     "route-page:src/web/src/app/c/page.tsx": [
       "channel_message_list"
+    ],
+    "overlay:src/web/src/components/community/machines/machine-autostart.tsx": [
+      "machine_autostart"
     ]
   },
   "primitiveWrappers": {

@@ -3818,6 +3818,16 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/machines/machine-autostart.tsx",
+      "application": "Web",
+      "candidates": [
+        "MachineAutostart"
+      ],
+      "kind": "environment",
+      "examples": [],
+      "reason": "自启管理依赖受信 Tauri 主窗口、当前账号的本机配对和真实 OS 注册。隔离 DOM 测试覆盖安装、开关、卸载和异常回读；视觉截图使用显式 IPC 模拟，不能替代真实 Native/OS 验收。"
+    },
+    {
       "source": "src/web/src/components/community/machines/machine-capacity.tsx",
       "application": "Web",
       "candidates": [

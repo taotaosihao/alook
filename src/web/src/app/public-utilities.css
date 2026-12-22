@@ -53,6 +53,7 @@
 @source "../components/community/channels/sidebar/sortable-category.tsx";
 @source "../components/community/channels/sidebar/sortable-channel.tsx";
 @source "../components/community/machines/machine-card.tsx";
+@source "../components/community/machines/machine-autostart.tsx";
 @source "../components/community/machines/machine-runtimes.tsx";
 @source "../components/community/machines/pair-machine-sheet.tsx";
 @source "../components/community/members/hidden-bot-badge.tsx";

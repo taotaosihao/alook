@@ -16,7 +16,7 @@ fn main() {
             "file_save_cancel",
             "daemon_runtime_capability",
             "daemon_local_machines",
-            "daemon_start_local",
+            "daemon_start_local", "daemon_autostart_status", "daemon_autostart_change",
             "daemon_pair",
             "daemon_local_bridge_status",
             "daemon_local_bridge_push_wakes",

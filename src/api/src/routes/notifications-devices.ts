@@ -58,7 +58,7 @@ export const notificationsDevicesRoutes = new Hono<AppEnv>()
     const actor = c.get("actor")!
     if (c.req.raw.headers.has("Authorization")) return c.json({ error: "unauthorized" }, 401)
     if (actor.kind !== "human") return c.json({ error: "forbidden" }, 403)
-    if (!isCookieHumanSameOrigin(c.req.raw)) return c.json({ error: "forbidden" }, 403)
+    if (!isCookieHumanSameOrigin(c.req.raw, c.env.ALOOK_PUBLIC_URL)) return c.json({ error: "forbidden" }, 403)
 
     const rawInstallationId = c.req.param("installationId")
     if (!rawInstallationId) return c.json({ error: "installation id is required" }, 400)

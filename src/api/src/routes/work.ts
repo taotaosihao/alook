@@ -30,7 +30,7 @@ export const workRoutes = new Hono<AppEnv>()
   .use("*", async (c, next) => {
     const method = c.req.method.toUpperCase()
     if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-      if (c.req.header("origin") !== undefined && !isCookieHumanSameOrigin(c.req.raw)) {
+      if (c.req.header("origin") !== undefined && !isCookieHumanSameOrigin(c.req.raw, c.env.ALOOK_PUBLIC_URL)) {
         return applyWorkResponseHeaders(c.json({ error: "forbidden" }, 403))
       }
       const fetchSite = c.req.header("sec-fetch-site")?.trim().toLowerCase()

@@ -471,6 +471,7 @@ export function MachineList({ onBack }: { onBack?: () => void } = {}) {
                 <MachineCard
                   key={m.id}
                   machine={m}
+                  autostartOwnerId={!isPreview && isTauri() && isDesktop() && localDaemonState.localMachines.some(local => local.machineId === m.id && local.ownerUserId === getCommunityDbRegistry(queryClient)?.accountId) ? getCommunityDbRegistry(queryClient)?.accountId ?? undefined : undefined}
                   onDelete={() => setConfirmDelete(m)}
                   onReconnect={() => openReconnect(m)}
                   reconnecting={localDaemonState.reconnectingMachineIds.has(m.id)}

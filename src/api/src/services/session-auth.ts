@@ -254,7 +254,7 @@ function isLoopbackHostname(hostname: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
 }
 
-export function isCookieHumanSameOrigin(req: Pick<Request, "headers" | "url">): boolean {
+export function isCookieHumanSameOrigin(req: Pick<Request, "headers" | "url">, publicUrl?: string): boolean {
   const originHeader = req.headers.get("Origin")
   if (!originHeader) return false
 
@@ -269,6 +269,13 @@ export function isCookieHumanSameOrigin(req: Pick<Request, "headers" | "url">): 
 
   const requestUrl = new URL(req.url)
   if (originUrl.origin === requestUrl.origin) return true
+
+  if (publicUrl) {
+    try {
+      const configured = new URL(publicUrl)
+      if ((configured.protocol === "https:" || configured.protocol === "http:") && originUrl.origin === configured.origin) return true
+    } catch {}
+  }
 
   return (
     isLoopbackHostname(originUrl.hostname)

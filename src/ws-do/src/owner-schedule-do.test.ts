@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   getActiveDoNamesForMachine: vi.fn(),
-  getEarliestNextRunMs: vi.fn(async () => null),
+  todoEarliest: vi.fn(async (): Promise<number | null> => null),
+  todoDue: vi.fn(async (): Promise<unknown[]> => []),
+  todoGet: vi.fn(), todoDeliver: vi.fn(), buildWake: vi.fn(),
+  getEarliestNextRunMs: vi.fn(async (): Promise<number | null> => null),
   listDueEventsForOwner: vi.fn(async () => []),
   claimDueEventOccurrences: vi.fn<(...args: unknown[]) => Promise<unknown[]>>(),
   dispatchBotPrivateInboxEvent: vi.fn(async () => ({ outcome: "dispatched" })),
@@ -28,6 +31,8 @@ vi.mock("@alook/shared/bot-private-inbox-dispatch", async (importOriginal) => {
   }
 })
 
+vi.mock("@alook/shared/wake-dispatch", () => ({ buildUnreadWakeCommand: (...args: unknown[]) => mocks.buildWake(...args) }))
+
 vi.mock("@alook/shared/db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@alook/shared/db")>()
   return {
@@ -36,6 +41,13 @@ vi.mock("@alook/shared/db", async (importOriginal) => {
     withD1Retry: <T>(op: () => Promise<T>, opts?: unknown) => mocks.withD1Retry(op, opts),
     queries: {
       ...actual.queries,
+      communityTodo: {
+        ...actual.queries.communityTodo,
+        earliest: (...args: unknown[]) => mocks.todoEarliest(...args as []),
+        due: (...args: unknown[]) => mocks.todoDue(...args as []),
+        get: (...args: unknown[]) => mocks.todoGet(...args),
+        deliver: (...args: unknown[]) => mocks.todoDeliver(...args),
+      },
       communityMachine: {
         ...actual.queries.communityMachine,
         getActiveDoNamesForMachine: (...args: unknown[]) => mocks.getActiveDoNamesForMachine(...args),
@@ -67,6 +79,7 @@ describe("OwnerScheduleDurableObject doNamesCache eviction", () => {
     } as unknown as Env
     const ctx = {
       storage: {
+        list: vi.fn(async () => new Map()),
         get: vi.fn(async () => null),
         put: vi.fn(async () => undefined),
         setAlarm: vi.fn(async () => undefined),
@@ -108,6 +121,7 @@ describe("OwnerScheduleDurableObject doNamesCache eviction", () => {
     } as unknown as Env
     const ctx = {
       storage: {
+        list: vi.fn(async () => new Map()),
         get: vi.fn(async () => null),
         put: vi.fn(async () => undefined),
         setAlarm: vi.fn(async () => undefined),
@@ -253,6 +267,7 @@ describe("OwnerScheduleDurableObject doNamesCache eviction", () => {
     } as unknown as Env
     const ctx = {
       storage: {
+        list: vi.fn(async () => new Map()),
         get: vi.fn(async () => "owner-1"),
         put: vi.fn(async () => undefined),
         setAlarm: vi.fn(async () => undefined),
@@ -273,4 +288,49 @@ describe("OwnerScheduleDurableObject doNamesCache eviction", () => {
       mocks.withD1Retry.mockImplementation(async <T>(op: () => Promise<T>) => op())
     }
   })
+})
+
+it.each(["offline", "wake-error", "bot-broadcast-error"])("broadcasts owner unread and keeps only D1 alarms after %s", async (failure) => {
+  const todo = { id: "todo_1", ownerUserId: "owner", botUserId: "bot", channelId: "dm", title: "Due", dueAtMs: 1000, doneAtMs: null, alarmSentAtMs: null, createdAtMs: 0, updatedAtMs: 0 }
+  const state = new Map<string, unknown>([["ownerUserId", "owner"]])
+  const storage = {
+    get: vi.fn(async (key: string) => state.get(key)),
+    put: vi.fn(async (key: string, value: unknown) => { state.set(key, value) }),
+    setAlarm: vi.fn(async (_at: number) => undefined), deleteAlarm: vi.fn(), deleteAll: vi.fn(async () => { state.clear() }),
+  }
+  const broadcasts: Array<{ destination: string; event: unknown }> = []
+  const env = { DB: {}, WS_DO: { idFromName: (name: string) => name, get: (destination: string) => ({ fetch: async (request: Request) => {
+    if (destination.startsWith("user:")) {
+      broadcasts.push({ destination, event: await request.json() })
+      if (destination === "user:bot" && failure === "bot-broadcast-error") throw new Error("bot broadcast unavailable")
+    }
+    return Response.json({ sent: 0 })
+  } }) } } as unknown as Env
+  mocks.todoDue.mockReset().mockResolvedValue([]).mockResolvedValueOnce([todo])
+  mocks.todoDeliver.mockReset().mockResolvedValue({ id: "reminder" })
+  mocks.buildWake.mockReset().mockResolvedValue({ state: "ready", machineId: "machine", command: { type: "agent:wake", agentId: "bot" } })
+  if (failure === "wake-error") mocks.buildWake.mockRejectedValueOnce(new Error("wake lookup unavailable"))
+  mocks.getActiveDoNamesForMachine.mockResolvedValue(["credential"])
+  const nextTodo = Date.now() + 60000
+  mocks.getEarliestNextRunMs.mockResolvedValueOnce(nextTodo + 20000)
+  mocks.todoEarliest.mockResolvedValueOnce(nextTodo)
+  const obj = new OwnerScheduleDurableObject({ storage } as unknown as DurableObjectState, env)
+  await obj.alarm()
+  expect(storage.setAlarm).toHaveBeenCalledExactlyOnceWith(nextTodo)
+  expect(broadcasts).toContainEqual({ destination: "user:owner", event: expect.objectContaining({ type: "community:unread.bump", userId: "owner", channelId: "dm" }) })
+  expect([...state.keys()].filter(key => key.startsWith("todo-dispatch:"))).toEqual([])
+  await obj.alarm()
+  expect(mocks.todoDeliver).toHaveBeenCalledTimes(1)
+  expect(storage.deleteAlarm).toHaveBeenCalled()
+  mocks.todoEarliest.mockReset().mockResolvedValue(null)
+})
+
+it("leaves failed durable writes for the platform alarm retry without marking delivery complete", async () => {
+  const storage = { get: vi.fn(async () => "owner"), deleteAll: vi.fn(), deleteAlarm: vi.fn(), setAlarm: vi.fn() }
+  mocks.todoDue.mockResolvedValueOnce([{ id: "todo_failed" }])
+  mocks.todoDeliver.mockRejectedValueOnce(new Error("D1 write unavailable"))
+  const obj = new OwnerScheduleDurableObject({ storage } as unknown as DurableObjectState, { DB: {} } as Env)
+  await expect(obj.alarm()).rejects.toThrow("D1 write unavailable")
+  expect(storage.deleteAlarm).not.toHaveBeenCalled()
+  expect(storage.deleteAll).not.toHaveBeenCalled()
 })

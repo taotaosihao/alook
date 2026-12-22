@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$HOME/alook-dev-1222"
+export PATH="$PWD/bin:$PATH"
+export ALOOK_CODEX_INHERIT_INSTRUCTIONS=1
+export ALOOK_DATA_DIR="$PWD/private"
+export ALOOK_LOCAL_BRIDGE_PATH="$PWD/private/s"
+export ALOOK_SERVER_URL=https://agents.gewulogic.com
+export ALOOK_SERVER_WS_URL=wss://agents.gewulogic.com/api/ws/community-daemon
+if [ "$#" = 0 ]; then
+ set -- "$ALOOK_DATA_DIR"/daemons/*.credential.json
+ test "$#" = 1 && test -f "$1"
+ id=$(basename "$1" .credential.json)
+ set -- daemon start --id "$id"
+fi
+exec "$PWD/bin/node" "$PWD/managed/runtime/dist/cli/index.js" "$@"

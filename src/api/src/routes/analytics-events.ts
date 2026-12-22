@@ -27,7 +27,7 @@ function emptyResponse(status: number, extraHeaders?: Record<string, string>): R
 
 export const analyticsEventsRoutes = new Hono<AppEnv>().post("/events", async (c) => {
   if (
-    !isCookieHumanSameOrigin(c.req.raw)
+    !isCookieHumanSameOrigin(c.req.raw, c.env.ALOOK_PUBLIC_URL)
     || c.req.raw.headers.get("Sec-Fetch-Site") === "cross-site"
   ) {
     return emptyResponse(403)

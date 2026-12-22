@@ -19,6 +19,7 @@ vi.mock("../src/lib/constants.js", () => ({
 }));
 
 import {
+  runEmbeddedDaemon,
   listRunningDaemonIds,
   listSavedDaemonIds,
   pairAndStartDaemon,
@@ -75,6 +76,16 @@ describe("saved daemon discovery", () => {
 });
 
 describe("daemon lifecycle", () => {
+  it("captures the product launcher and delegates scoped startup to the embedded daemon", () => {
+    spawnSync.mockReturnValue(result(JSON.stringify({ success: { installed: false } })))
+    expect(runEmbeddedDaemon(["autostart", "status", "--id", "cm_saved_machine"], false).ok).toBe(true)
+    const [, args, options] = spawnSync.mock.calls[0]!
+    expect(args).toEqual(expect.arrayContaining(["daemon", "autostart", "status", "--id", "cm_saved_machine", "--base-dir", daemonBaseDir]))
+    expect(JSON.parse(options.env.ALOOK_DAEMON_AUTOSTART_LAUNCHER)).toEqual({ file: process.execPath, args: [process.argv[1], "daemon"] })
+    spawnSync.mockReturnValue(result(JSON.stringify({ error: "startup failed" }), 1))
+    expect(runEmbeddedDaemon(["autostart", "install"], false).ok).toBe(false)
+  })
+
   it("pairs via ALOOK_MACHINE_KEY env without passing --machine-key in argv", () => {
     vi.stubEnv("alook_machine_key", "stale_lower_key");
     vi.stubEnv("ALOOK_ACCESS_CODE", "access_secret");

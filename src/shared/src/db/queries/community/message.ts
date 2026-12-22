@@ -1,4 +1,4 @@
-import { aliasedTable, eq, ne, and, asc, desc, gt, gte, isNotNull, isNull, lt, lte, or, notExists, sql, inArray, count, type GetColumnData } from "drizzle-orm";
+import { aliasedTable, eq, ne, and, asc, desc, gt, gte, isNotNull, isNull, lt, lte, or, notExists, sql, inArray, count, type GetColumnData, type SQL } from "drizzle-orm";
 import {
   communityMessage,
   communityChannel,
@@ -78,6 +78,7 @@ export type CreateMessageData = {
   friendshipId?: string;
   clientNonce?: string;
   extraStatements?: unknown[];
+  admissionGuard?: SQL;
   attachmentIds?: string[];
   mentions?: { userId: string; kind: string }[];
   participants?: { userId: string; source: string }[];
@@ -156,6 +157,7 @@ async function insertMessageRow(db: Database, data: CreateMessageData, expectedS
   const attachmentChecks = [attachmentIds]
     .filter((ids) => ids.length > 0)
     .map((ids) => sql`(${eligibleAttachments(ids)}) = ${ids.length}`);
+  if (data.admissionGuard) attachmentChecks.push(data.admissionGuard);
   const checkedContent = attachmentChecks.length === 0 ? data.content
     : sql<string>`CASE WHEN ${and(...attachmentChecks)} THEN ${data.content} ELSE NULL END`;
 

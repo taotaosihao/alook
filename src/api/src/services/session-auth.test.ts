@@ -413,6 +413,15 @@ describe("session-auth WebCrypto Better Auth verification", () => {
     expect(parsed.get("empty")).toBe("")
   })
 
+  it.each(["http://127.0.0.1:15210", "http://agents.example.com"])("trusts only the configured public origin behind %s", (upstream) => {
+    const request = (origin: string) => new Request(`${upstream}/api/work/projects`, { headers: { Origin: origin, "X-Forwarded-Proto": "https", Host: "agents.example.com" } })
+    expect(isCookieHumanSameOrigin(request("https://agents.example.com"), "https://agents.example.com")).toBe(true)
+    expect(isCookieHumanSameOrigin(request("https://evil.example"), "https://agents.example.com")).toBe(false)
+    expect(isCookieHumanSameOrigin(request("https://agents.example.com"))).toBe(false)
+    expect(isCookieHumanSameOrigin(request("https://agents.example.com"), "broken URL")).toBe(false)
+    expect(isCookieHumanSameOrigin(request("https://agents.example.com/path"), "https://agents.example.com")).toBe(false)
+  })
+
   it("enforces same-origin cookie checks and clears chunked session_data cookies", () => {
     expect(
       isCookieHumanSameOrigin(

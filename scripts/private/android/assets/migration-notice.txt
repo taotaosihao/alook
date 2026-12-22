@@ -1,0 +1,1 @@
+Android phone-control components adapted from Nuphos (Apache-2.0). Screen node and virtual-display components include DSH-Android adaptations under Apache-2.0. Original app-guides LICENSE/NOTICE are retained in app-guides/.

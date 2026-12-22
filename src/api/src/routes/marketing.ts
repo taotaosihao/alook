@@ -68,7 +68,7 @@ function parseDecision(value: unknown): ApiAnalyticsConsentDecision | null {
 
 export const newsletterRoutes = new Hono<AppEnv>()
   .post("/subscribe", optionalHumanAuth(), async (c) => {
-    if (!sameOriginHeaderUrl(c.req.raw)) {
+    if (!sameOriginHeaderUrl(c.req.raw, c.env.ALOOK_PUBLIC_URL)) {
       return noStoreJson({ error: "Forbidden." }, 403)
     }
 
@@ -143,7 +143,7 @@ export const pricingRoutes = new Hono<AppEnv>()
 
 export const privacyRoutes = new Hono<AppEnv>()
   .post("/analytics-consent", optionalHumanAuth(), async (c) => {
-    const origin = sameOriginHeaderUrl(c.req.raw)
+    const origin = sameOriginHeaderUrl(c.req.raw, c.env.ALOOK_PUBLIC_URL)
     if (!origin) {
       return Response.json({ error: "forbidden" }, { status: 403 })
     }

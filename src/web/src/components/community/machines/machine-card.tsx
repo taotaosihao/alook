@@ -27,6 +27,7 @@ import {
   type RuntimeUpdateTarget,
 } from "@/lib/community/bots/runtime-updates"
 import { MachineRuntimes } from "./machine-runtimes"
+import { MachineAutostart } from "./machine-autostart"
 
 function MachineCardFrame({ children }: { children: ReactNode }) {
   return <Card data-shell="jewel-case" className="flex flex-col gap-3 p-4">{children}</Card>
@@ -41,6 +42,7 @@ function formatMachinePlatform(platform?: string | null, arch?: string | null): 
 export function MachineCard({
   machine,
   onDelete,
+  autostartOwnerId,
   onReconnect,
   reconnecting = false,
   onUpdate,
@@ -55,6 +57,7 @@ export function MachineCard({
 }: {
   machine: MachineWithOptionalCapabilities
   onDelete: () => void
+  autostartOwnerId?: string
   onReconnect: () => void
   reconnecting?: boolean
   onUpdate?: () => void
@@ -262,9 +265,10 @@ export function MachineCard({
           </DropdownMenu>
         </div>
       </div>
-      {!isOnline && !refreshing && !updating && (
-        <div className="flex justify-end">
-          <Button
+      {(autostartOwnerId || (!isOnline && !refreshing && !updating)) ? (
+        <div className="flex justify-end gap-2">
+          {autostartOwnerId ? <MachineAutostart machineId={machine.id} ownerUserId={autostartOwnerId} name={displayName} /> : null}
+          {!isOnline && !refreshing && !updating ? <Button
             variant="secondary"
             size="sm"
             disabled={reconnecting}
@@ -275,9 +279,9 @@ export function MachineCard({
           >
             {reconnecting ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
             {reconnecting ? "Reconnecting…" : "Reconnect"}
-          </Button>
+          </Button> : null}
         </div>
-      )}
+      ) : null}
     </MachineCardFrame>
   )
 }

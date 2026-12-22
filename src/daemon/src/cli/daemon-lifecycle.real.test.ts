@@ -5,6 +5,8 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { readDaemonVersion } from "../version";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { daemonStart } from "./daemon-start";
 import { createRealDaemonCleanupTracker, isTestPidAlive as alive } from "../test-utils/real-daemon-cleanup.js";
@@ -135,6 +137,35 @@ async function stop(baseDir: string): Promise<void> {
 afterEach(() => cleanupTracker.cleanupAll());
 
 describe("daemon lifecycle real processes", () => {
+  it("restores the saved machine through autostart run and skips a live or disabled startup", async () => {
+    const baseDir = makeEmptyBaseDir();
+    const directory = path.join(baseDir, "daemons", machineId);
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(baseDir, "daemons", `${machineId}.credential.json`), JSON.stringify({
+      schemaVersion: 1, credential: secret, machineId, ownerUserId: "owner",
+      serverUrl: "http://127.0.0.1:9", wsUrl: "ws://127.0.0.1:9", daemonVersion: readDaemonVersion(),
+    }), { mode: 0o600 });
+    const config = { schemaVersion: 1, baseDir, machineId, registrationId: `ai.alook.daemon.${createHash("sha256").update(baseDir).digest("hex").slice(0, 12)}.${machineId}`, provider: "launchd", enabled: true, launcher: { file: process.execPath, args: [] }, environment: {} };
+    const configFile = path.join(directory, "autostart.json");
+    fs.writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 });
+    const args = [cli, "daemon", "autostart", "run", "--id", machineId, "--base-dir", baseDir];
+    const started = await runCli(args);
+    expect(started.code).toBe(0);
+    expect(started.output).toContain('"started":true');
+    const owner = readOwner(baseDir);
+    expect(alive(owner.pid)).toBe(true);
+    expect(daemonIsReady(baseDir)).toBe(true);
+    const skipped = await runCli(args);
+    expect(skipped.code).toBe(0);
+    expect(skipped.output).toContain('"started":false');
+    expect(readOwner(baseDir)).toEqual(owner);
+    fs.writeFileSync(configFile, JSON.stringify({ ...config, enabled: false }));
+    expect((await runCli(args)).output).toContain('"started":false');
+    expect(readOwner(baseDir)).toEqual(owner);
+    await stop(baseDir);
+    await waitFor(() => !alive(owner.pid));
+  }, 120_000);
+
   it("reconnects without a local record, persists the exact machine, and stops the real daemon", async () => {
     const baseDir = makeEmptyBaseDir();
     const requests: unknown[] = [];

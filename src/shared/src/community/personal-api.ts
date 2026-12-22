@@ -1,0 +1,12 @@
+import type { CommunityTodo, TodoCreateRequest, TodoUpdateRequest } from "./todo";
+import type { ScheduleCreateRequest, ScheduleEvent, ScheduleListResponse, ScheduleUpdateRequest } from "./schedule";
+
+export interface PersonalServerApi {
+  todoList?(req: { completed?: boolean; cursor?: string }): Promise<{ todos: CommunityTodo[]; hasMore: boolean; nextCursor: string | null }>;
+  todoAdd?(req: TodoCreateRequest): Promise<{ todo: CommunityTodo }>;
+  todoUpdate?(req: { id: string; patch: TodoUpdateRequest }): Promise<{ todo: CommunityTodo }>;
+  scheduleList?(req: { from?: string; to?: string; creatorHandle?: string }): Promise<ScheduleListResponse>;
+  scheduleCreate?(req: ScheduleCreateRequest): Promise<{ event: ScheduleEvent }>;
+  scheduleUpdate?(req: { id: string; patch: ScheduleUpdateRequest }): Promise<{ event: ScheduleEvent }>;
+  scheduleDelete?(req: { id: string }): Promise<{ deleted: true }>;
+}

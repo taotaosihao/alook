@@ -3,6 +3,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
+import { BUSINESS_SCHEMA_VERSION } from "@alook/shared"
 import { createDb, queries, schema } from "@alook/shared/db"
 import {
   communityBotBinding,
@@ -576,4 +577,95 @@ describe("OwnerScheduleDurableObject workerd runtime (D1 + stateless DO timer)",
       fx.close()
     }
   })
+})
+
+it("delivers one todo reminder, wakes its bot and preserves an existing future schedule alarm", async () => {
+  const fx = await seedHouseholdAndMessage({ machineConnected:true })
+  try {
+    const dm = await queries.communityDm.createOrGetDM(fx.db,{userId1:fx.ownerId,userId2:fx.botId})
+    const row = await queries.communityTodo.add(fx.db,fx.ownerId,fx.botId,dm.id,{title:"Runtime todo alarm",dueAt:new Date(Date.now()-1000).toISOString()})
+    const event = await createDueEvent(fx,{title:"Future schedule",durationMinutes:30,recurrence:{freq:"hourly",interval:1}})
+    if(!event.created.ok) throw new Error("fixture schedule unavailable")
+    const initial = await syncAlarm(fx.ownerId,{eventId:event.created.event.id,reason:"created"})
+    expect(initial.nextAlarmMs).toBeLessThanOrEqual(Date.now())
+    const stub = ownerScheduleStub(fx.ownerId)
+    await runDurableObjectAlarm(stub); await waitFrames()
+    const stored = await queries.communityTodo.get(fx.db,fx.ownerId,row.id)
+    expect(stored?.alarmSentAtMs).toBeTypeOf("number")
+    const reminder = await queries.communityMessage.getMessageByAuthorAndNonce(fx.db,fx.ownerId,`todo-alarm:${row.id}:${row.dueAtMs}`)
+    expect(reminder?.content).toContain("Runtime todo alarm")
+    expect(fx.receivedFrames.some(frame => (frame as {type:string}).type === "agent:wake")).toBe(true)
+    await runDurableObjectAlarm(stub); await waitFrames(20)
+    const found = await runtimeEnv.DB.prepare("SELECT count(*) AS n FROM community_message WHERE author_id=? AND client_nonce=?").bind(fx.ownerId,`todo-alarm:${row.id}:${row.dueAtMs}`).first<{n:number}>()
+    expect(found?.n).toBe(1)
+    const future = await queries.communitySchedule.getEarliestNextRunMs(fx.db,fx.ownerId)
+    expect(future).not.toBeNull()
+    await runInDurableObject(stub, async (_instance,state) => { expect(await state.storage.getAlarm()).toBe(future) })
+  } finally {fx.close()}
+})
+
+
+it("persists one offline todo reminder, broadcasts owner unread and leaves no polling alarm", async () => {
+  const fx = await seedHouseholdAndMessage({ machineConnected: false })
+  try {
+    const token = `todo_owner_${crypto.randomUUID()}`
+    const now = new Date().toISOString()
+    await fx.db.insert(schema.session).values({ id: `todo_session_${crypto.randomUUID()}`, userId: fx.ownerId, token, expiresAt: "2099-01-01T00:00:00.000Z", createdAt: now, updatedAt: now })
+    const ownerStub = runtimeEnv.WS_DO.get(runtimeEnv.WS_DO.idFromName(`user:${fx.ownerId}`))
+    const upgrade = await ownerStub.fetch(new Request(`https://worker.test/?userId=${fx.ownerId}`, { headers: { Upgrade: "websocket" } }))
+    expect(upgrade.status).toBe(101)
+    const socket = upgrade.webSocket!
+    const frames: Array<{ type: string; channelId?: string }> = []
+    socket.accept()
+    socket.addEventListener("message", event => { frames.push(JSON.parse(String(event.data))) })
+    const authenticated = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Owner WS auth timed out")), 2000)
+      socket.addEventListener("message", event => {
+        if ((JSON.parse(String(event.data)) as { type: string }).type === "auth.ok") { clearTimeout(timer); resolve() }
+      })
+    })
+    try {
+      socket.send(JSON.stringify({ type: "auth", token, communityContract: BUSINESS_SCHEMA_VERSION }))
+      await authenticated
+      const dm = await queries.communityDm.createOrGetDM(fx.db, { userId1: fx.ownerId, userId2: fx.botId })
+      const row = await queries.communityTodo.add(fx.db, fx.ownerId, fx.botId, dm.id, { title: "Offline todo", dueAt: new Date(Date.now() - 1000).toISOString() })
+      await syncAlarm(fx.ownerId)
+      const stub = ownerScheduleStub(fx.ownerId)
+      expect(await runDurableObjectAlarm(stub)).toBe(true)
+      await waitFrames()
+      expect(frames).toContainEqual(expect.objectContaining({ type: "community:unread.bump", channelId: dm.id }))
+      expect((await queries.communityTodo.get(fx.db, fx.ownerId, row.id))?.alarmSentAtMs).toBeTypeOf("number")
+      const messages = await runtimeEnv.DB.prepare("SELECT count(*) AS n FROM community_message WHERE author_id=? AND client_nonce=?").bind(fx.ownerId, `todo-alarm:${row.id}:${row.dueAtMs}`).first<{ n: number }>()
+      expect(messages?.n).toBe(1)
+      await runInDurableObject(stub, async (_instance, state) => {
+        expect(await state.storage.getAlarm()).toBeNull()
+        expect((await state.storage.list({ prefix: "todo-dispatch:" })).size).toBe(0)
+      })
+      expect(await runDurableObjectAlarm(stub)).toBe(false)
+      const unread = await queries.communityMessage.getMessageByAuthorAndNonce(fx.db, fx.ownerId, `todo-alarm:${row.id}:${row.dueAtMs}`)
+      expect(unread?.content).toContain("Offline todo")
+    } finally { socket.close(1000, "done") }
+  } finally { fx.close() }
+})
+
+it("drains offline todo batches through D1 without starving the next page", async () => {
+  const fx = await seedHouseholdAndMessage({ machineConnected: false })
+  try {
+    const dm = await queries.communityDm.createOrGetDM(fx.db, { userId1: fx.ownerId, userId2: fx.botId })
+    const dueAt = new Date(Date.now() - 1000).toISOString()
+    for (let i = 0; i < 28; i++) await queries.communityTodo.add(fx.db, fx.ownerId, fx.botId, dm.id, { title: `Offline batch ${i}`, dueAt })
+    await syncAlarm(fx.ownerId)
+    const stub = ownerScheduleStub(fx.ownerId)
+    await runDurableObjectAlarm(stub)
+    expect(await queries.communityTodo.due(fx.db, fx.ownerId, Date.now())).toHaveLength(3)
+    await runInDurableObject(stub, async (_instance, state) => {
+      expect(await state.storage.getAlarm()).toBeLessThanOrEqual(Date.now())
+      expect((await state.storage.list({ prefix: "todo-dispatch:" })).size).toBe(0)
+    })
+    await runDurableObjectAlarm(stub)
+    expect(await queries.communityTodo.due(fx.db, fx.ownerId, Date.now())).toEqual([])
+    const count = await runtimeEnv.DB.prepare("SELECT count(*) AS n FROM community_message WHERE author_id=? AND channel_id=?").bind(fx.ownerId, dm.id).first<{ n: number }>()
+    expect(count?.n).toBe(28)
+    await runInDurableObject(stub, async (_instance, state) => { expect(await state.storage.getAlarm()).toBeNull() })
+  } finally { fx.close() }
 })

@@ -1,3 +1,4 @@
+import { runMachineAutostartScenario } from './probes/machine-autostart-probe.mjs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import {
@@ -186,6 +187,8 @@ export async function runRuntimeProbe({ root, webUrl }) {
       withCdpTraceFn: withAlookCdpTrace,
       sampleCdpMetricsFn: sampleCdpMetrics,
     })
+
+    await runMachineAutostartScenario({ page, baseUrl, dataset, coveredSurfaces, scenarioTraces })
 
     await runMobileViewportNavigation({
       page,

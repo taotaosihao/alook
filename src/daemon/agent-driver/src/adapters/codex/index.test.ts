@@ -971,3 +971,58 @@ describe("Codex source isolation", () => {
   });
 
 });
+
+
+describe("personal append-only instruction inheritance", () => {
+  it.each(["codex-cli", "codex-app"] as const)("merges local instructions once on new and resumed %s threads", async (backend) => {
+    for (const sessionId of [undefined, "thread-personal"]) {
+      const ctx = fakeLaunchContext(backend, mkTmp(), {
+        instructionDelivery: "append_only", standingPrompt: "ALOOK_APPEND_MARKER", config: { sessionId },
+        prepared: fakePrepared({ base: {} }),
+      });
+      const driver = new CodexDriver(backend);
+      const { process: proc } = await driver.spawn(ctx);
+      await Promise.resolve();
+      const method = sessionId ? "thread/resume" : "thread/start";
+      expect(rpcWrites(proc, method)).toEqual([]);
+      const read = rpcWrites(proc, "config/read")[0]!;
+      expect(read.params).toEqual({ cwd: ctx.workingDirectory, includeLayers: false });
+      const response = JSON.stringify({ id: read.id, result: { config: { developer_instructions: "LOCAL_PROFILE_MARKER" } } });
+      driver.normalizeLine(response);
+      driver.normalizeLine(response);
+      expect(rpcWrites(proc, method)).toHaveLength(1);
+      expect(rpcWrites(proc, method)[0]!.params.developerInstructions).toBe("LOCAL_PROFILE_MARKER\n\nALOOK_APPEND_MARKER");
+    }
+  });
+
+  it.each(["0"])("skips local instruction inheritance with explicit opt-out %s", async (enabled) => {
+    const { proc } = await spawnReadyCodex(undefined, {
+      instructionDelivery: "append_only", standingPrompt: "ALOOK_APPEND_MARKER",
+      prepared: fakePrepared({ base: { ALOOK_CODEX_INHERIT_INSTRUCTIONS: enabled } }),
+    });
+    expect(rpcWrites(proc, "config/read")).toHaveLength(0);
+    expect(rpcWrites(proc, "thread/start")[0]!.params.developerInstructions).toBe("ALOOK_APPEND_MARKER");
+  });
+
+  it.each(["", "ALOOK_APPEND_MARKER"])("does not duplicate empty or existing profile text %s", async (configured) => {
+    const { driver, proc } = await spawnReadyCodex(undefined, {
+      instructionDelivery: "append_only", standingPrompt: "ALOOK_APPEND_MARKER",
+      prepared: fakePrepared({ base: { ALOOK_CODEX_INHERIT_INSTRUCTIONS: "1" } }),
+    });
+    const read = rpcWrites(proc, "config/read")[0]!;
+    driver.normalizeLine(JSON.stringify({ id: read.id, result: { config: { developer_instructions: configured } } }));
+    expect(rpcWrites(proc, "thread/start")[0]!.params.developerInstructions).toBe("ALOOK_APPEND_MARKER");
+  });
+
+  it("warns and starts the personal session when config cannot be read", async () => {
+    const { driver, proc } = await spawnReadyCodex(undefined, {
+      instructionDelivery: "append_only", standingPrompt: "ALOOK_APPEND_MARKER",
+      prepared: fakePrepared({ base: { ALOOK_CODEX_INHERIT_INSTRUCTIONS: "1" } }),
+    });
+    const read = rpcWrites(proc, "config/read")[0]!;
+    expect(driver.normalizeLine(JSON.stringify({ id: read.id, error: { message: "config inaccessible" } })))
+      .toMatchObject([{ kind: "runtime_diagnostic", severity: "warning" }]);
+    expect(rpcWrites(proc, "thread/start")).toHaveLength(1);
+    expect(rpcWrites(proc, "thread/start")[0]!.params.developerInstructions).toBe("ALOOK_APPEND_MARKER");
+  });
+});

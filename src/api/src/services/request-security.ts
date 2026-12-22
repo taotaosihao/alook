@@ -16,8 +16,8 @@ export function isProductionMode(env: { NODE_ENV?: string }): boolean {
   return resolveMode({ nodeEnv: env.NODE_ENV ?? process.env.NODE_ENV }) === "production"
 }
 
-export function sameOriginHeaderUrl(request: Pick<Request, "headers" | "url">): URL | null {
-  if (!isCookieHumanSameOrigin(request)) return null
+export function sameOriginHeaderUrl(request: Pick<Request, "headers" | "url">, publicUrl?: string): URL | null {
+  if (!isCookieHumanSameOrigin(request, publicUrl)) return null
   const origin = request.headers.get("Origin")
   if (!origin) return null
   try {

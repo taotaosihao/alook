@@ -211,6 +211,7 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
    */
   private pendingInitialPrompt: string | null = null;
   private requestedSessionId?: string;
+  private pendingInstructionsRead: { id: number; start: (configured: string) => void } | null = null;
   private pendingInitialInputs: readonly InputReference[] = [];
   private readonly pendingInputs = new Map<number, { inputs: readonly InputReference[]; steer: boolean; settled?: boolean }>();
   private readonly pendingSettingsUpdates = new Map<number, {
@@ -388,6 +389,7 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
       shell: spec.shell,
     });
     this.proc = proc;
+    this.pendingInstructionsRead = null;
     proc.once("exit", () => {
       this.failPendingSettingsUpdates(
         "settings_process_exited",
@@ -435,14 +437,24 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
       if (threadConfig) freshParams.config = threadConfig;
       if (f.fastMode) freshParams.serviceTier = "fast";
       const trimmedAppend = ctx.instructionDelivery === "append_only" ? ctx.standingPrompt.trim() : "";
-      if (trimmedAppend) freshParams.developerInstructions = trimmedAppend;
-
-      if (resuming) {
-        proc.stdin?.write(
-          jsonRpcRequest("thread/resume", { ...freshParams, threadId: ctx.config.sessionId, excludeTurns: true }, this.nextRequestId()) + "\n",
-        );
+      const start = (configured: string) => {
+        const local = configured.trim();
+        if (trimmedAppend) freshParams.developerInstructions = local && !trimmedAppend.includes(local)
+          ? `${local}\n\n${trimmedAppend}` : trimmedAppend;
+        if (resuming) {
+          proc.stdin?.write(
+            jsonRpcRequest("thread/resume", { ...freshParams, threadId: ctx.config.sessionId, excludeTurns: true }, this.nextRequestId()) + "\n",
+          );
+        } else {
+          proc.stdin?.write(jsonRpcRequest("thread/start", freshParams, this.nextRequestId()) + "\n");
+        }
+      };
+      if (trimmedAppend && spawnEnv.ALOOK_CODEX_INHERIT_INSTRUCTIONS !== "0") {
+        const id = this.nextRequestId();
+        this.pendingInstructionsRead = { id, start };
+        proc.stdin?.write(jsonRpcRequest("config/read", { includeLayers: false, cwd: ctx.workingDirectory }, id) + "\n");
       } else {
-        proc.stdin?.write(jsonRpcRequest("thread/start", freshParams, this.nextRequestId()) + "\n");
+        start("");
       }
       this.requestAccountQuotaSnapshot();
     });
@@ -453,6 +465,17 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
   normalizeLine(line: string): AdapterEvent[] {
     if (this.consumeSettingsUpdateResponse(line)) return [];
     const parsed = tryParseJsonLine(line) as { id?: number; method?: string; error?: { message?: string }; result?: unknown } | null;
+    if (this.pendingInstructionsRead && parsed?.id === this.pendingInstructionsRead.id) {
+      const pendingRead = this.pendingInstructionsRead;
+      this.pendingInstructionsRead = null;
+      if (parsed.error) {
+        pendingRead.start("");
+        return [{ kind: "runtime_diagnostic", severity: "warning", source: "codex", message: "Cannot read personal Codex instructions; continuing with Alook instructions" }];
+      }
+      const configured = (parsed.result as { config?: { developer_instructions?: unknown } } | undefined)?.config?.developer_instructions;
+      pendingRead.start(typeof configured === "string" ? configured : "");
+      return [];
+    }
     const pending = typeof parsed?.id === "number" ? this.pendingInputs.get(parsed.id) : undefined;
     if (pending && parsed) {
       if (pending.settled) return [];

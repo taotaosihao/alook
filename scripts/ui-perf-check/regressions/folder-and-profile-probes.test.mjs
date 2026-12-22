@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
+import { machineAutostartInitScript } from '../probes/machine-autostart-probe.mjs'
 import { runMemberProfileCardProbe, runServerRailFolderProbe } from '../runtime-probe.mjs'
 
 function makeTraceRecorder(events) {
@@ -180,4 +182,25 @@ test('runMemberProfileCardProbe flags monotonic DOM node and listener leaks acro
     leakProbes[0].hazards.map(h => h.ruleId).sort(),
     ['runtime-navigation-dom-leak', 'runtime-navigation-listener-leak'],
   )
+})
+
+test('startup init script executes in an isolated browser realm and fences its machine owner', async () => {
+  const machineId = 'machine-"quoted"'
+  const ownerUserId = 'owner-fixture'
+  const window = {}
+  runInNewContext(machineAutostartInitScript({ machineId, ownerUserId }), { window })
+  assert.equal(window.__ALOOK_NATIVE_RUNTIME__.formFactor, 'desktop')
+  const invoke = window.__TAURI__.core.invoke
+  const local = await invoke('daemon_local_machines')
+  assert.equal(local[0].machineId, machineId)
+  assert.equal(local[0].ownerUserId, ownerUserId)
+  await assert.rejects(invoke('daemon_autostart_change', { machineId, ownerUserId: 'foreign-owner', action: 'install' }), /Unexpected startup owner/)
+  assert.equal((await invoke('daemon_autostart_status')).installed, false)
+  await assert.rejects(invoke('daemon_autostart_change', { machineId: 'remote-machine', ownerUserId, action: 'install' }), /Unexpected startup owner/)
+  for (const [action, installed, enabled] of [['install', true, true], ['disable', true, false], ['enable', true, true], ['uninstall', false, false]]) {
+    const status = await invoke('daemon_autostart_change', { machineId, ownerUserId, action })
+    assert.equal(status.installed, installed)
+    assert.equal(status.enabled, enabled)
+    assert.equal((await invoke('daemon_autostart_status')).enabled, enabled)
+  }
 })

@@ -465,6 +465,7 @@ export async function seedDataset(baseUrl, root) {
   }
 
   return {
+    ownerUserId: ownerId,
     offlineMachineId,
     smallCount: Math.min(smallMsgs.length, 25),
     largeCount: Math.min(largeMsgs.length, 50),

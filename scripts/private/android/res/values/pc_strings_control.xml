@@ -1,0 +1,12 @@
+<resources>
+    <string name="pc_start_control">Start control</string>
+    <string name="pc_stop_control">Stop control</string>
+    <string name="pc_offline">Control is off. Start it manually to reconnect.</string>
+    <string name="pc_unlock_required">Unlock this phone to resume control.</string>
+    <string name="pc_accessibility_required">Enable Alook · 手机操作 in Accessibility settings.</string>
+    <string name="pc_connecting">Connecting…</string>
+    <string name="pc_online">Online</string>
+    <string name="pc_reconnecting">Connection lost. Reconnecting…</string>
+    <string name="pc_notify_required">Enable notifications to keep the stop button available.</string>
+    <string name="pc_pair_again">Pair again with a new link.</string>
+</resources>

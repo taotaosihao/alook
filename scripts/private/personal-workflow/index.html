@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>现场日志时间线</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: #262420; --muted: #69645e; --rule: #ddd9d3; --paper: #fbfaf8;
+    --accent: #4c45bd; --warning: #974500;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #faf9f6; --muted: #bdb9b2; --rule: #484542; --paper: #1d1c1b;
+      --accent: #bbb6ff; --warning: #ffb373;
+    }
+  }
+  * { box-sizing: border-box }
+  body { max-width: 42rem; margin: auto; padding: 1rem; color: var(--ink); background: var(--paper); font: 1rem/1.5 system-ui }
+  label { font-weight: 600; display: block; flex: 1; min-width: 0 }
+  textarea, select, input {
+    display: block; margin-top: .35rem; padding: .6rem; width: 100%; min-height: 44px;
+    font: inherit; font-weight: normal; color: inherit; border: 1px solid var(--rule); border-radius: .65rem;
+  }
+  textarea { resize: vertical; font: .88rem/1.5 monospace }
+  #filters { display: flex; gap: .75rem; margin-top: .9rem }
+  #summary { margin-top: 1rem; font-weight: 600 }
+  #invalid { color: var(--warning); font-size: .9rem; overflow-wrap: anywhere }
+  ol { list-style: none; padding: 0; margin: .6rem 0 }
+  li { border-top: 1px solid var(--rule); padding: .8rem 0; overflow-wrap: anywhere }
+  time { color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; display: block }
+  b { color: var(--accent); margin-right: .65rem }
+</style>
+<label>粘贴日志
+  <textarea rows="5" placeholder="2026-12-13 21:10:00 M02 A 加工完成" spellcheck="false"></textarea>
+</label>
+<div id="filters"></div>
+<label style="margin-top:.75rem">事件关键词
+  <input type="search" placeholder="例如 超时" autocomplete="off">
+</label>
+<div aria-live="polite">
+  <div id="summary"></div>
+  <div id="invalid"></div>
+</div>
+<ol></ol>
+<script>
+  const fields = ['device', 'task']
+  const input = document.querySelector('textarea')
+  const filters = document.querySelector('#filters')
+  const list = document.querySelector('ol')
+  const keyword = document.querySelector('input[type=search]')
+  let rows = []
+
+  function parse() {
+    rows = []
+    const invalid = []
+    input.value.split('\n').forEach((line, index) => {
+      if (!line.trim()) return
+      const match = line.trim().match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(\S+)\s+(\S+)\s+(.+)$/)
+      if (!match) return invalid.push(index + 1)
+      const [, time, device, task, message] = match
+      const iso = time.replace(' ', 'T') + '.000Z'
+      const date = new Date(iso)
+      if (!date.getUTCFullYear() || date.toISOString() !== iso) return invalid.push(index + 1)
+      rows.push({ line: index + 1, time, device, task, message })
+    })
+    rows.sort((a, b) => a.time.localeCompare(b.time))
+    document.querySelector('#invalid').textContent = invalid.length
+      ? '格式异常 ' + invalid.length + ' 行 · 原文第 ' + invalid.join('、') + ' 行'
+      : ''
+    filters.replaceChildren()
+    for (const field of fields) {
+      const label = document.createElement('label')
+      label.textContent = field === 'device' ? '设备' : '任务'
+      const select = document.createElement('select')
+      select.name = field
+      select.add(new Option('全部', ''))
+      for (const value of new Set(rows.map(row => row[field]))) select.add(new Option(value, value))
+      label.append(select)
+      filters.append(label)
+    }
+    render()
+  }
+
+  function render() {
+    const selected = [...filters.querySelectorAll('select')]
+    const visible = rows.filter(row => row.message.includes(keyword.value) && selected.every(s => !s.value || row[s.name] === s.value))
+    document.querySelector('#summary').textContent = !input.value.trim()
+      ? '按时间、设备、任务、事件的顺序，每行粘贴一条记录。'
+      : !rows.length ? '没有有效记录，请按示例检查格式。'
+      : visible.length ? '匹配 ' + visible.length + ' 条 · 时间升序' : '无匹配记录，请调整筛选。'
+    list.replaceChildren()
+    for (const row of visible) {
+      const item = document.createElement('li')
+      const time = document.createElement('time')
+      time.textContent = row.time + ' · 第 ' + row.line + ' 行'
+      const tag = document.createElement('b')
+      tag.textContent = row.device + ' / ' + row.task
+      item.append(time, tag, row.message)
+      list.append(item)
+    }
+  }
+
+  keyword.oninput = render
+  input.oninput = parse
+  filters.onchange = render
+  parse()
+</script>
+</html>

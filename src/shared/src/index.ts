@@ -740,3 +740,7 @@ export { mapWithConcurrency, runBoundedSettled, runBoundedTasks } from "./lib/co
 export { detectRasterImageMime } from "./lib/raster-image-mime";
 export { consumeEnvVarCaseInsensitive, sanitizeChildEnv } from "./lib/child-env";
 export { RecordFirstHumanMessageSchema, RecordUserAttributionSchema } from "./schemas";
+
+export * from "./community/todo";
+
+export * from "./community/daemon-autostart";

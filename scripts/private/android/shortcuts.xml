@@ -1,0 +1,6 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="personal" android:shortcutShortLabel="@string/personal_settings" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ai.alook.android.personal" android:targetClass="ai.alook.android.PersonalSettings" />
+    </shortcut>
+<share-target android:targetClass="ai.alook.android.PersonalShare"><data android:mimeType="text/plain"/><category android:name="ai.alook.android.SHARE_BOT"/></share-target>
+</shortcuts>

@@ -1,0 +1,76 @@
+# Alook 发布
+
+此目录服务于当前 Mac Apple Silicon 、gewu-office Linux x64 和 K70 LargeDroid ARM64。桌面安装包面向构建者的 Mac 用户目录。私服只分发 Alook 更新，机器上的 Node、Codex、Claude 等工具仍单独维护。
+
+## 发布
+
+从已安装工作区依赖、Bun、Node、Rust、OpenSSL 3 的签名 Mac，在仓库根目录执行。替换示例版本号，使用比当前版本更高的三段式数字版本。不要覆盖已发布目录。确认本地改动都允许进入构建。构建目录位于 .git/dev-tools/private。
+
+```sh
+export PATH="$PWD/.git/dev-tools/node_modules/.bin:$PATH"
+version=0.1.113
+node scripts/private/reject-test.mjs &&
+python3 scripts/private/daemon.py "$version" &&
+python3 scripts/private/build.py "$version" &&
+python3 scripts/private/publish.py "$version"
+```
+
+Mac 的 ~/.config/alook-private-signing 保存桌面与 daemon 的独立签名密钥。仅本机所有者可读，私钥未设置额外口令。切勿发给服务器或放入仓库。轮换时需先用旧密钥签发包含新公钥的过渡版本，丢失密钥则需重新安装信任根。
+
+发布通过 SSH 上传到 private 的 /srv/alook/updates，校验后切换 current。TLS 虚拟主机在反向代理前包含 /srv/alook/updates.conf，对应本目录 updates.conf。清单和应用包可凭 HTTPS 地址直接读取，不含机器配对信息或签名私钥。私服不接受 HTTP 上传。桌面只分发 darwin/aarch64，版本高低由 Tauri 比较。daemon 对下载地址固定域名，拒绝重定向，验签版本与摘要后校验实际字节。更新时无需从 npm 安装依赖。
+
+## 使用与恢复
+
+桌面使用 Alook 菜单的 Check for Updates，确认后按提示重启。daemon 通过 Machines 的机器版本更新入口或已登录用户的 POST /api/community/machines/{id}/update 操作。先确认没有执行中的任务。第三方运行时的 Update agent 不属于 daemon 升级。
+
+受管机器使用 ~/.alook-private/runtime 指向 releases 下的版本。bootstrap.sh 仅用于本次已有 0.1.109 配对的初始迁移，不用于后续更新。gewu 由 systemctl --user 管理 alook-private，ExitType=cgroup 允许替换子进程继续运行。以机器在线状态、daemon.pid 和 update.log 为准。Mac 使用 ~/.alook-private/alook daemon list 查看状态。
+
+出错时先检查各机器 data/daemons 下的 update.log 和当前版本。发布回退只改变服务端清单，客户端不会自动降级。优先将旧代码用更高版本号重新发布。若需离线恢复，在无任务时停止对应 daemon，恢复 runtime 到本地上一版，保留 data 和配对信息，再以原机器 ID 启动。已存在的同版本目录会阻止重复解压，重试前先核实该目录未被使用并移至备份位置。桌面退出后可从 .git/dev-tools/private/bootstrap/macos 恢复签名过渡版。
+
+## K70
+
+手机现有 LargeDroid sequoia 环境用 `~/alook-dev-1222/private-run` 启动已配对的私服 daemon。脚本的仓库副本是本目录的 k70。检查运行状态用 `~/alook-dev-1222/private-run daemon list`。手机的私服版本目录为 ~/alook-dev-1222/managed/releases，managed/runtime 指向已启用版本，独立数据目录为 private。official 属于官方配对，qa-state 属于隔离验收，不混用。脚本依赖原有 bin 里的 ARM64 Node、Codex 及手机本机登录。手机重启后需先启动 LargeDroid 环境。
+
+
+## 迁移基线与自启
+
+迁移从 `dev` 的现有工作区继续，原有 Daemon 私人群聊、凭据转发、手机 CLI 与 `scripts/private/` 改动均保留。实施前差异和私有文件清单在 `/tmp/alook-nuphos-migration/`；该目录是本机临时证据，不能替代源码备份。同步时复制本目录，保留签名材料与运行数据在原机器，不将凭据放进 Git；上游变基后先运行 `node scripts/private/reject-test.mjs` 与 `pnpm check`，再构建隔离副本，发布仍走既有流程。
+
+自启由 Alook 内建 daemon 管理，桌面在 Machines 的本机卡片选择 Startup，安装后可切换、刷新状态或卸载。只对当前账号配对的本机展示。命令行与桌面共用以下入口，`--id` 取自 `daemon list`；只保存一个配对时可以省略。
+
+```sh
+~/.alook-private/alook daemon autostart install --id <machine-id> --base-dir ~/.alook-private/data
+~/.alook-private/alook daemon autostart status --id <machine-id> --base-dir ~/.alook-private/data
+~/.alook-private/alook daemon autostart disable --id <machine-id> --base-dir ~/.alook-private/data
+~/.alook-private/alook daemon autostart enable --id <machine-id> --base-dir ~/.alook-private/data
+~/.alook-private/alook daemon autostart uninstall --id <machine-id> --base-dir ~/.alook-private/data
+```
+
+Mac 使用按目录和机器隔离的 LaunchAgent，Linux 使用可用的用户 systemd，否则使用 XDG 桌面自启。配置位于 `<base-dir>/daemons/<machine-id>/autostart.json`，Mac 登录启动日志在同目录 `autostart.log`。启动复用已保存的配对和 launch record，同 ID 在线则跳过；关闭和卸载不停止当前 daemon、不删除配对。系统项缺失、变更或注册失败会显示修复状态，不将配置开关当成已成功注册。
+
+旧 Mac LaunchAgent/XDG 项的一次性清理由 `cleanup-legacy-autostart.mjs` 单独处理，内建安装不再迁移私服项。先运行 `node scripts/private/cleanup-legacy-autostart.mjs --base-dir <目录> --id <machine-id>` 预览；确认新自启状态正常后加 `--apply` 清理。脚本只删除启动参数严格匹配本目录旧脚本的已知私有项，执行清理前通过私人 CLI 确认新自启已启用。`mac-autostart.sh` 和 `k70-autostart.sh` 仅为调用同一内建命令的兼容入口，不再安装辅助脚本或维护另一套启动判断。K70 使用 `~/alook-dev-1222/private-run daemon autostart <action> --base-dir ~/alook-dev-1222/private`；LargeDroid 用户环境和桌面会话仍是 XDG 前提。Windows 本轮返回不支持。冷启动/登录和手机实际会话在最终真机验收中单独记录，构建或 DOM 测试不代表真实自启通过。
+
+Homebrew Cask 的 `codex`、`claude-code`、`claude-code@latest` 仅在 macOS 标准根目录且对应 `bin/brew` 可执行时可通过运行时更新入口升级；Cellar、非标准根目录和应用托管 Codex 不自动升级。这里只增加实现，尚未对真实安装执行 `brew upgrade`。
+
+
+Codex 的 `append_only` 会话默认通过 `config/read` 读取有效 `developer_instructions`，在其后追加 Alook 内容；新建与恢复使用同一合并逻辑，不写 `~/.codex/config.toml`。显式设置 `ALOOK_CODEX_INHERIT_INSTRUCTIONS=0` 可关闭继承，自启安装会保存该关闭设置。读取配置失败会发出 warning 并继续使用 Alook 指令启动；运行中的 daemon 需在另行授权刷新后才会使用新行为。
+
+## Page Host 与待办迁移
+
+`serve.cjs` 是包含 Page Host 的可重放自托管入口，参数是已经准备好的私有 Worker 配置目录，其中须含 `web`、`email-worker`、`ws-do`、`queue-worker`、`api`、`page-host` 六个目录和各自 `wrangler.toml` 或 `wrangler.jsonc`。依赖沿用现有私服构建环境的 Miniflare、Wrangler 与 esbuild。配置内数据库、R2、Durable Object 类及服务绑定应保持一致，不能用生产数据验证新拓扑。
+
+```sh
+ALOOK_PUBLIC_URL=https://agents.gewulogic.com \
+ALOOK_PAGE_ORIGIN=https://pages.example.com \
+ALOOK_CONTENT_ORIGIN=https://content.example.com \
+node scripts/private/serve.cjs /absolute/path/to/prepared-state
+```
+
+入口监听本机 15210–15215，最后一个端口用于 Page Host。`ALOOK_PUBLIC_URL` 必须设为浏览器访问的公网源，API 仅信任该明确配置的源，不从转发头推导可信源。Nginx 的代理 location 应包含 `include /absolute/path/to/scripts/private/proxy-headers.conf;`，以透传 `Host $host` 与 `X-Forwarded-Proto $scheme`；更新在线 Nginx 仍须单独执行并验收。`ALOOK_WEB_ORIGIN`、`ALOOK_PUBLIC_SHARE_ORIGIN` 与 `ALOOK_EMBED_ORIGINS` 可按部署域名显式传入。域名、反向代理、TLS、CSP 与受信来源配置须使用实际批准的私服设置，启动命令不会配置 DNS，也不会自动更新在线服务。停止进程会关闭本实例 Workers；D1/R2/DO 状态保留在准备目录的 `web/.wrangler/state/v3`。
+
+结构化待办新增迁移 `0166_community_todos.sql`，须随批准的后端更新应用迁移。仅发布 APK 不会启用新 API。Bot 可在本人私聊或私人群聊调用 `alook todo add/list/update/done/reopen`，列表支持 `--completed` 与 `--cursor`。到期写入唯一私聊提醒，并通过现有 daemon wake 唤醒 Bot；消息写入与待办标记同一 D1 事务，离线机器依靠已有未读拉取恢复，在线 WS 唤醒为 best-effort；无论机器是否在线都会尝试向 Owner 广播未读，不保留每 10 秒轮询的待办派发队列。原有日程与待办共享最早闹钟，待办完成/清期不会删除仍有效的日程闹钟。
+
+个人工作流示例在 `personal-workflow/`。使用 `node --test scripts/private/personal-workflow/timeline.test.mjs` 验证，默认使用本机 Chrome；测试保留 HTML/Python 字面筛选一致性、异常时间和不执行输入 HTML 的检查。原 Nuphos skill 安装接口不属于迁移范围，未复制其接口测试，页面发布仍复用 Alook 现有 Page 测试。
+
+
+带到期时间的 Todo 创建、到期时间或状态变更的成功响应表示闹钟同步已经得到确认；无到期时间的创建、纯改标题不依赖闹钟服务。无参 `reopen` 会清除旧到期时间，需要新提醒时显式传 `--due-at`。若持续失败返回 `TODO_REMINDER_UNCONFIRMED`，待办可能已经保存，错误 hint 会给出 ID：不要再次 `add`，用该 ID 的 `update --due-at <原时间>` 重试或 `--clear-due` 清除提醒。CLI 对一次 add 的短暂故障重试复用同一个 Idempotency-Key，后端幂等重放仍会重新确认闹钟。API 请求失败且客户端随后消失的未确认注册不属于自动恢复承诺。

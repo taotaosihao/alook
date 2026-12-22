@@ -1,3 +1,4 @@
+import { buildUnreadWakeCommand } from "@alook/shared/wake-dispatch"
 import { DurableObject } from "cloudflare:workers"
 import { createDb, queries, withD1Retry } from "@alook/shared/db"
 import { createLogger, WS_EVENTS, type HostCommand } from "@alook/shared"
@@ -24,10 +25,12 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
 
   private async syncAlarmFromD1(ownerUserId: string, nowMs: number): Promise<number | null> {
     const db = createDb(this.env.DB)
-    const nextAlarmMs = await withD1Retry(
-      () => queries.communitySchedule.getEarliestNextRunMs(db, ownerUserId),
-      { route: "owner-schedule:earliest-next-run" },
-    )
+    const [scheduleAlarm, todoAlarm] = await Promise.all([
+      withD1Retry(() => queries.communitySchedule.getEarliestNextRunMs(db, ownerUserId), { route: "owner-schedule:earliest-next-run" }),
+      withD1Retry(() => queries.communityTodo.earliest(db, ownerUserId), { route: "owner-schedule:earliest-todo" }),
+    ])
+    const times = [scheduleAlarm, todoAlarm].filter((value): value is number => value !== null)
+    const nextAlarmMs = times.length ? Math.min(...times) : null
     if (nextAlarmMs !== null) {
       await Promise.all([
         this.ctx.storage.put(OWNER_USER_ID_KEY, ownerUserId),
@@ -89,7 +92,7 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
 
   private async pushAgentEventToMachine(
     machineId: string,
-    command: Extract<HostCommand, { type: "agent:event" }>,
+    command: HostCommand,
     doNamesCache?: Map<string, Promise<string[]>>,
   ): Promise<{ sent: number }> {
     const db = createDb(this.env.DB)
@@ -209,6 +212,27 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
 
     const db = createDb(this.env.DB)
     const nowMs = Date.now()
+    const dueTodos = await queries.communityTodo.due(db, ownerUserId, nowMs)
+    for (const todo of dueTodos) {
+      const message = await queries.communityTodo.deliver(db, ownerUserId, todo, nowMs)
+      if (!message) continue
+      try {
+        const wake = await buildUnreadWakeCommand(db, { messageId: message.id, botUserId: todo.botUserId })
+        if (wake.state === "ready") await this.pushAgentEventToMachine(wake.machineId, wake.command)
+      } catch (error) {
+        log.warn("todo_wake_failed", { todoId: todo.id, error: String(error) })
+      }
+      await Promise.all([ownerUserId, todo.botUserId].map(async (userId) => {
+        try {
+          const stub = this.env.WS_DO.get(this.env.WS_DO.idFromName("user:" + userId))
+          const response = await stub.fetch(createInternalBrowserBroadcastRequest(userId, { type: WS_EVENTS.UNREAD_BUMP, userId, channelId: todo.channelId }))
+          await response.body?.cancel()
+          if (!response.ok) throw new Error("todo unread broadcast rejected")
+        } catch (error) {
+          log.warn("todo_unread_broadcast_failed", { todoId: todo.id, userId, error: String(error) })
+        }
+      }))
+    }
     const dueEvents = await withD1Retry(
       () => queries.communitySchedule.listDueEventsForOwner(db, ownerUserId, nowMs, ALARM_EVENT_BATCH_LIMIT),
       { route: "owner-schedule:list-due" },

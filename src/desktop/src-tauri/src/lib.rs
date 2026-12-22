@@ -6,6 +6,8 @@ mod daemon_commands;
 #[cfg(desktop)]
 mod daemon_local_machines;
 #[cfg(desktop)]
+mod daemon_autostart;
+#[cfg(desktop)]
 mod daemon_pair_guard;
 #[cfg(any(desktop, test))]
 mod desktop_chrome;
@@ -231,6 +233,8 @@ fn run_desktop(mut builder: tauri::Builder<tauri::Wry>) {
         daemon_commands::daemon_runtime_capability,
         daemon_local_machines::daemon_local_machines,
         daemon_local_machines::daemon_start_local,
+        daemon_autostart::daemon_autostart_status,
+        daemon_autostart::daemon_autostart_change,
         daemon_commands::daemon_pair,
         local_bridge::daemon_local_bridge_status,
         local_bridge::daemon_local_bridge_push_wakes,

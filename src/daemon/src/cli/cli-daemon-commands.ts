@@ -78,6 +78,20 @@ export function registerDaemonCommands(program: Command): void {
       });
     });
 
+  const autostart = silentCommand(daemon, "autostart", "manage Alook startup at sign-in");
+  for (const action of ["install", "enable", "disable", "uninstall", "status", "run"] as const) {
+    silentCommand(autostart, action, action === "run" ? undefined : `${action} Alook startup`, action === "run" ? { hidden: true } : undefined)
+      .option("--id <machineId>", "saved machine id (required when more than one is paired)")
+      .option("--base-dir <path>", "data directory (or ALOOK_DATA_DIR env)")
+      .action(async function (this: Command) {
+        const { daemonAutostartChange, daemonAutostartStatus, daemonAutostartRun } = await import("./daemon-autostart.js");
+        const opts = this.opts();
+        const options = { id: opts.id as string | undefined, baseDir: opts.baseDir as string | undefined };
+        const result = action === "status" ? daemonAutostartStatus(options) : action === "run" ? await daemonAutostartRun(options) : daemonAutostartChange(options, action);
+        printEnvelope({ success: result });
+      });
+  }
+
   silentCommand(daemon, "run", undefined, { hidden: true }).action(async () => {
     const { daemonRunFromIpc } = await import("./daemon-start.js");
     await daemonRunFromIpc();

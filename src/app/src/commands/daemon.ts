@@ -37,5 +37,13 @@ export function daemonCommand(): Command {
     .argument("[id]")
     .action((id) => delegate(["status", ...(id ? [id] : [])]));
 
+  daemon
+    .command("autostart")
+    .description("Manage Alook startup at sign-in")
+    .allowUnknownOption()
+    .passThroughOptions()
+    .argument("[args...]")
+    .action((args) => delegate(["autostart", ...args]));
+
   return daemon;
 }

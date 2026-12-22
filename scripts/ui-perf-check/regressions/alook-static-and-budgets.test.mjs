@@ -142,7 +142,7 @@ export function NewCard() {
 })
 
 test('Alook surface-inventory enforces community overlays, /c routes, and frozen ceilings', () => {
-  assert.equal(ALL_DECLARED_SURFACES.length, 24)
+  assert.equal(ALL_DECLARED_SURFACES.length, 25)
   assert.equal(LEGACY_BACKLOG_HARD_CEILING, 47)
   assert.equal(PRIMITIVE_WRAPPER_HARD_CEILING, 6)
 

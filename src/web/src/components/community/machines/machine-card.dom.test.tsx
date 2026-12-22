@@ -5,6 +5,13 @@ import type { MachineSummary } from "@/hooks/community/use-machines"
 
 const stable: MachineSummary = { id: "machine", hostname: "host", displayName: "Computer", platform: "darwin", arch: "arm64", osRelease: "24", daemonVersion: "1", createdAt: "created", updatedAt: "updated" }
 describe("restored machine observations", () => {
+  it("offers startup only when the local account grants a matching owner", () => {
+    const view = render(<MachineCard machine={stable} onDelete={() => {}} onReconnect={() => {}} />)
+    expect(view.queryByRole("button", { name: "Startup" })).toBeNull()
+    view.rerender(<MachineCard machine={stable} autostartOwnerId="owner" onDelete={() => {}} onReconnect={() => {}} />)
+    expect(view.getByRole("button", { name: "Startup" })).toBeTruthy()
+  })
+
   it("offers Refresh separately from Update and Stop", async () => {
     const onRefresh = vi.fn()
     const onUpdate = vi.fn()

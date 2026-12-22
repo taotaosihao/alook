@@ -1,0 +1,12 @@
+<resources>
+    <string name="pc_start_control">开启控制</string>
+    <string name="pc_stop_control">停止控制</string>
+    <string name="pc_offline">控制已停止，请手动开启。</string>
+    <string name="pc_unlock_required">手机已锁屏，解锁后可继续控制。</string>
+    <string name="pc_accessibility_required">请在系统无障碍设置中开启 Alook · 手机操作。</string>
+    <string name="pc_connecting">正在连接…</string>
+    <string name="pc_online">在线</string>
+    <string name="pc_reconnecting">连接中断，正在重连…</string>
+    <string name="pc_notify_required">请允许通知，以便随时停止控制。</string>
+    <string name="pc_pair_again">请使用新链接重新配对。</string>
+</resources>

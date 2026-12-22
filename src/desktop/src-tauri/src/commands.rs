@@ -801,8 +801,8 @@ mod tests {
         let app_source = include_str!("lib.rs");
         let cargo_manifest = include_str!("../Cargo.toml");
         for removed in ["autostart", "global_shortcut"] {
-            assert!(!app_source.contains(removed));
-            assert!(!cargo_manifest.contains(&removed.replace('_', "-")));
+            assert!(!app_source.contains(&format!("tauri_plugin_{removed}")));
+            assert!(!cargo_manifest.contains(&format!("tauri-plugin-{}", removed.replace('_', "-"))));
         }
     }
 

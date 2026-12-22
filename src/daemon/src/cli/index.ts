@@ -19,6 +19,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkSupportedNodeVersion } from "./node-version.js";
 import { registerPlatformCommands } from "./platform.js";
+import { registerTodoCommands } from "./todo.js";
 import { registerScheduleCommands } from "./schedule.js";
 import { registerUseCommands } from "./use.js";
 import { registerPiiCommands } from "./pii.js";
@@ -42,6 +43,7 @@ import {
 import { registerCommunityCommands } from "./cli-community-commands.js";
 import { registerSettingCommands } from "./cli-setting-commands.js";
 import { registerDaemonCommands, renderDaemonList } from "./cli-daemon-commands.js";
+import { registerPhoneCommands } from "./cli-phone-commands.js";
 import { registerComputerCommands, setComputerRuntimeForTesting } from "./cli-computer-commands.js";
 
 export {
@@ -76,6 +78,7 @@ function buildProgram(stdin: CliInputStream): Command {
       maxBytes: stdinOpts?.maxBytes ?? BOT_FEEDBACK_MAX_BYTES,
     });
   });
+  registerTodoCommands(program, getApi, printEnvelope);
   registerScheduleCommands(program, getApi, printEnvelope);
   registerUseCommands(program, printEnvelope);
   registerPiiCommands(program, printEnvelope);
@@ -86,6 +89,7 @@ function buildProgram(stdin: CliInputStream): Command {
   registerSettingCommands(program, stdin);
   registerDaemonCommands(program);
   registerComputerCommands(program, stdin);
+  registerPhoneCommands(program);
 
   return program;
 }
@@ -101,6 +105,7 @@ export async function main(argv = process.argv.slice(2), io: CliIo = {}): Promis
       if (err.code === "commander.helpDisplayed" || err.code === "commander.help") {
         // Human help is plain text; agent outcomes use one-line JSON.
         process.stdout.write(getHelpText(program, argv) + "\n");
+        if (argv[0] === "daemon" && argv[1] === "autostart") return 0;
       } else if (err.code === "commander.unknownCommand") {
         printEnvelope({ error: `unknown command: ${argv.join(" ") || "(none)"}. Run \`alook help\`.` });
       } else if (err.code === "commander.unknownOption" && (err.message.includes("--remind-after") || err.message.includes("--follow") || err.message.includes("--unfollow"))) {
@@ -123,10 +128,7 @@ export async function main(argv = process.argv.slice(2), io: CliIo = {}): Promis
         platformDetails: (err as { platformDetails?: Record<string, unknown> }).platformDetails,
       });
     }
-    // Public agent-facing commands keep their JSON-only result contract. The
-    // two hidden replacement primitives additionally need a process status so
-    // the parent helper can distinguish ready from bounded rollback failure.
-    if (argv[0] === "daemon" && (argv[1] === "resume" || argv[1] === "replace" || argv[1] === "refresh-run")) {
+    if (argv[0] === "daemon" && (argv[1] === "resume" || argv[1] === "replace" || argv[1] === "refresh-run" || argv[1] === "autostart")) {
       internalExitCode = 1;
     }
   }

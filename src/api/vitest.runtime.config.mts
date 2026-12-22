@@ -9,9 +9,20 @@ function okStub(): Response {
 }
 
 const wsDoWorkerScript = `
+const todoAlarmFailures = new Map();
 export default {
   fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/__todo_alarm_test") {
+      return request.json().then(({ owner, failures }) => { todoAlarmFailures.set(owner, failures); return Response.json({ ok: true }); });
+    }
+    if (url.pathname.endsWith("/sync-alarm")) {
+      return request.json().then(({ ownerUserId }) => {
+        const failures = todoAlarmFailures.get(ownerUserId) || 0;
+        if (failures) { todoAlarmFailures.set(ownerUserId, failures - 1); return Response.json({ error: "test alarm unavailable" }, { status: 503 }); }
+        return Response.json({ nextAlarmMs: Date.now() + 1000 });
+      });
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -56,6 +67,7 @@ export default defineProject({
         bindings: {
           TEST_MIGRATIONS: migrations,
           BETTER_AUTH_SECRET: "api-runtime-test-secret",
+          ALOOK_PUBLIC_URL: "https://agents.example.com",
           ALOOK_PAGE_ORIGIN: "https://alook.page",
           ALOOK_PAGE_SERVICE_KEY: "runtime-page-service-key-32bytes-ok",
           ENCRYPTION_KEY: "api-runtime-encryption-key",

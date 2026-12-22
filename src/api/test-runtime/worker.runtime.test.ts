@@ -10,6 +10,7 @@ const runtimeEnv = env as unknown as {
   DB: D1Database
   COMMUNITY_MEDIA: R2Bucket
   BUG_REPORTS: R2Bucket
+  WS_DO_WORKER: Fetcher
   BETTER_AUTH_SECRET: string
 }
 const worker = (exports as unknown as {
@@ -2003,4 +2004,75 @@ describe("alook-api workerd runtime", () => {
     }
     expect(afterDeleteJson.message.embeds?.[0]?.items?.[0]?.pages?.map((p) => p.id)).toEqual([docPageId])
   })
+})
+
+it("manages owner todos with real bot credentials and denies cross-owner access", async () => {
+  const db = getPrimaryDb(runtimeEnv.DB)
+  async function household() {
+    const owner = await queries.user.createUser(db, { name: "TodoOwner", email: `${crypto.randomUUID()}@todo.test` })
+    const id = `cm_${crypto.randomUUID().slice(0,12)}`
+    const now = new Date().toISOString()
+    await runtimeEnv.DB.prepare("INSERT INTO community_machine (id,user_id,display_name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,owner.id,"todo-machine",now,now).run()
+    const bot = await queries.communityBot.createBot(db, { ownerId: owner.id, machineId: id, name: "TodoBot", runtime: "codex-cli" })
+    const { runnerKey } = await queries.communityMachine.mintAgentRunnerKey(db,{ userId: owner.id, machineId:id, agentId:bot.botId })
+    return { owner, bot, headers:{ Authorization:`Bearer ${runnerKey}`, "Content-Type":"application/json" } }
+  }
+  const a = await household(); const b = await household()
+  const send = (path:string, method:string, body?:unknown, headers=a.headers) => worker.fetch(new Request(`https://alook.ai/api/community/todos${path}`,{method,headers, ...(body===undefined ? {} : {body:JSON.stringify(body)})}))
+  await runtimeEnv.WS_DO_WORKER.fetch(new Request("https://test/__todo_alarm_test", { method: "POST", body: JSON.stringify({ owner: a.owner.id, failures: 2 }) }))
+  const plain = await send("", "POST", { title: "No reminder" })
+  expect(plain.status).toBe(201)
+  const plainTodo = await plain.json() as { todo: { id: string } }
+  await runtimeEnv.DB.prepare("DELETE FROM community_todos WHERE owner_user_id=? AND id=?").bind(a.owner.id, plainTodo.todo.id).run()
+  const creationHeaders = { ...a.headers, "Idempotency-Key": crypto.randomUUID() }
+  const input = { title: "Runtime todo", dueAt: "2099-01-01T00:00:00Z" }
+  const failed = await send("", "POST", input, creationHeaders)
+  expect(failed.status).toBe(503)
+  const saved = await failed.json() as { todo: { id: string }; code: string; hint: string }
+  expect(saved.code).toBe("TODO_REMINDER_UNCONFIRMED")
+  expect(saved.hint).toContain(saved.todo.id)
+  expect((await send("", "POST", input, creationHeaders)).status).toBe(503)
+  const created = await send("", "POST", input, creationHeaders)
+  expect(created.status).toBe(201)
+  expect(created.headers.get("Idempotency-Replayed")).toBe("true")
+  const {todo} = await created.json() as {todo:{id:string}}
+  expect(todo.id).toBe(saved.todo.id)
+  expect((await send("","GET",undefined,b.headers)).status).toBe(200)
+  const other = await (await send("","GET",undefined,b.headers)).json() as {todos:unknown[]}
+  expect(other.todos).toEqual([])
+  expect((await send(`/${todo.id}`,"PATCH",{title:"stolen"},b.headers)).status).toBe(404)
+  await runtimeEnv.WS_DO_WORKER.fetch(new Request("https://test/__todo_alarm_test", { method: "POST", body: JSON.stringify({ owner: a.owner.id, failures: 1 }) }))
+  expect((await send(`/${todo.id}`, "PATCH", { title: "Renamed while DO unavailable" })).status).toBe(200)
+  const patchFailure = await send(`/${todo.id}`, "PATCH", { dueAt: null })
+  expect(patchFailure.status).toBe(503)
+  expect(await patchFailure.json()).toMatchObject({ code: "TODO_REMINDER_UNCONFIRMED", todo: { id: todo.id, dueAt: null } })
+  for(const patch of [{dueAt:null},{status:"done"},{status:"open",dueAt:"2099-02-01T00:00:00Z"}]) expect((await send(`/${todo.id}`,"PATCH",patch)).status).toBe(200)
+  const listed = await (await send("","GET")).json() as {todos:Array<{id:string;dueAt:string}>}
+  expect(listed.todos).toHaveLength(1)
+  expect(listed.todos[0]).toMatchObject({id:todo.id,dueAt:"2099-02-01T00:00:00.000Z"})
+  expect(listed.todos[0]).not.toHaveProperty("channelId")
+  expect((await send(`/${todo.id}`,"PATCH",{dueAt:"bad"})).status).toBe(400)
+})
+
+
+it.each(["http://127.0.0.1:15210", "http://agents.example.com"])("creates a scoped work project through configured HTTPS origin at %s", async (upstream) => {
+  const db = getPrimaryDb(runtimeEnv.DB)
+  const owner = await queries.user.createUser(db, { name: "ProxyOwner", email: `${crypto.randomUUID()}@proxy.test` })
+  const token = `proxy_${crypto.randomUUID()}`
+  const now = new Date().toISOString()
+  await db.insert(schema.session).values({ id: `proxy_${crypto.randomUUID()}`, userId: owner.id, token, expiresAt: "2099-01-01T00:00:00.000Z", createdAt: now, updatedAt: now })
+  const id = `cm_${crypto.randomUUID().slice(0,12)}`
+  await runtimeEnv.DB.prepare("INSERT INTO community_machine (id,user_id,display_name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,owner.id,"proxy-machine",now,now).run()
+  const cookie = await signSessionCookie(token, runtimeEnv.BETTER_AUTH_SECRET)
+  const send = (origin: string) => worker.fetch(new Request(`${upstream}/api/work/projects`, {
+    method: "POST",
+    headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+    body: JSON.stringify({ machineId: id, name: "Proxy project", cwd: "/workspace/proxy" }),
+  }))
+  expect((await send("https://evil.example")).status).toBe(403)
+  const created = await send("https://agents.example.com")
+  expect(created.status).toBe(201)
+  const projects = await queries.communityWorkThread.listWorkProjectsForOwner(db, owner.id)
+  expect(projects).toHaveLength(1)
+  expect(projects[0]).toMatchObject({ machineId: id, cwd: "/workspace/proxy" })
 })
