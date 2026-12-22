@@ -38,7 +38,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\" && bun build src/index.ts src/cli/index.ts --outdir dist --root src --target node --format esm --splitting --minify --external commander --external ws --external quickjs-emscripten-core --external @jitl/quickjs-wasmfile-release-sync --external @jsquash/png --external @jsquash/jpeg --external @jsquash/webp --external @jsquash/resize --external omggif && node scripts/prepare-dist.mjs",
+    "build": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\" && bun build src/index.ts src/cli/index.ts --outdir dist --root src --target node --format esm --splitting --minify --define \"process.env.NODE_ENV=process.env.NODE_ENV\" --external commander --external ws --external quickjs-emscripten-core --external @jitl/quickjs-wasmfile-release-sync --external @jsquash/png --external @jsquash/jpeg --external @jsquash/webp --external @jsquash/resize --external omggif && node scripts/prepare-dist.mjs",
     "prepack": "node ../../scripts/ci/runners/run-turbo.mjs run @alook/daemon#build",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "pnpm test:unit && pnpm test:packed",
