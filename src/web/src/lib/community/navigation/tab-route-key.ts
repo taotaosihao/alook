@@ -1,4 +1,4 @@
-import { machineTool, toolHref, toolTitles } from "./machine-tools"
+import { machineTool, retiredToolHref, toolHref, toolTitles } from "./machine-tools"
 import { resolveCommunityModulePlan } from "./community-route"
 
 type BuiltInTabKind =
@@ -195,7 +195,13 @@ function matchBuiltInCommunityRoute(
   }
 
   if (plan.route === "me-machines") {
-    const tool = machineTool(new URLSearchParams(search))
+    const params = new URLSearchParams(search)
+    const moved = retiredToolHref(params)
+    if (moved) {
+      const target = splitPathnameAndSearch(moved)
+      return matchBuiltInCommunityRoute(target.pathname, target.search, hints)
+    }
+    const tool = machineTool(params)
     const routeKey = toolHref(tool)
     return {
       routeKey,
@@ -238,7 +244,7 @@ function matchBuiltInCommunityRoute(
     const routeKey = "/c/me/schedule"
     return {
       routeKey,
-      href: routeKey,
+      href: buildAllowedHref(routeKey, search, ["tab"]),
       kind: "home",
       ephemeral: false,
       supportsAnchorSeq: false,

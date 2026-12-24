@@ -7,7 +7,7 @@ import { saveFile } from "@/lib/file-save"
 import { SESSION_ACCOUNT_HEADER } from "@/lib/session-account"
 import { CommunityTestProvider } from "@/test/community-owner-fixture"
 import { createCommunityQueryOwner } from "@/test/community-query-owner"
-import { act, fireEvent, render, screen, setupUser, waitFor } from "@/test/react-dom-harness"
+import { act, fireEvent, render, screen, setupUser, waitFor, within } from "@/test/react-dom-harness"
 import { DeviceFiles } from "./device-files"
 
 vi.mock("@/lib/file-save", async (importOriginal) => ({
@@ -50,7 +50,7 @@ function transferFile(name: string, contents: string, path = "") {
 
 async function chooseDestination(name: string) {
   const user = setupUser()
-  await user.click(await screen.findByRole("combobox", { name: "Destination" }))
+  await user.click(await screen.findByRole("combobox", { name: "Send to" }))
   await user.click(await screen.findByRole("option", { name }))
 }
 
@@ -100,16 +100,16 @@ describe("Device files", () => {
 
     const picker = screen.getByTestId("device-files-source")
     const openPicker = vi.spyOn(picker, "click")
-    fireEvent.click(screen.getByRole("button", { name: "Choose file" }))
+    fireEvent.click(screen.getByRole("button", { name: "Choose files" }))
     expect(openPicker).toHaveBeenCalledOnce()
     fireEvent.change(picker, { target: { files: [transferFile(file.name, payload)] } })
-    expect(screen.getByRole("button", { name: "Send file" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled()
     await chooseDestination("Web / Desktop")
-    fireEvent.click(screen.getByRole("button", { name: "Send file" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
 
-    expect(await screen.findByText("Sent to Web / Desktop")).toBeVisible()
+    expect(await screen.findByText(`Sent ${file.name} to Web / Desktop`)).toBeVisible()
     expect(await screen.findByRole("button", { name: `Download ${file.name}` })).toBeEnabled()
-    expect(screen.getByRole("button", { name: "Send file" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled()
     expect(fetchFiles.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
   })
 
@@ -142,8 +142,8 @@ describe("Device files", () => {
         transferFile("空.txt", "", "project/docs/空.txt"),
       ] } })
       await chooseDestination("K70")
-      fireEvent.click(screen.getByRole("button", { name: "Send ZIP" }))
-      expect(await screen.findByText("Sent to K70")).toBeVisible()
+      fireEvent.click(screen.getByRole("button", { name: "Send" }))
+      expect(await screen.findByText("Sent project.zip to K70")).toBeVisible()
       expect(screen.getByText("No files yet")).toBeVisible()
     } finally {
       if (original) Object.defineProperty(HTMLInputElement.prototype, "webkitdirectory", original)
@@ -212,5 +212,58 @@ describe("Device files", () => {
     expect(await screen.findByText("No files yet")).toBeVisible()
     expect(screen.queryByRole("button", { name: `Download ${file.name}` })).toBeNull()
     expect(saveFile).not.toHaveBeenCalled()
+  })
+
+  it("sends several dropped files one by one and keeps only the failed one for another try", async () => {
+    const handle = routeRequests()
+    let reject = true
+    fetchFiles.mockImplementation(async (path, init) => {
+      if (init?.method !== "POST") return handle(path, init)
+      const name = new URL(String(path), "https://alook.test").searchParams.get("name")!
+      if (name === "b.txt" && reject) return json({ error: "storage" }, 500)
+      return json({ file: fileEntry(name, name, "phone-1") }, 201)
+    })
+    render(withOwner(await createCommunityQueryOwner(accountId)))
+    await chooseDestination("K70")
+    const files = ["a.txt", "b.txt", "c.txt"].map((name) => transferFile(name, name))
+    fireEvent.drop(screen.getByTestId("device-files-drop"), { dataTransfer: { types: ["Files"], items: [], files } })
+    fireEvent.click(await screen.findByRole("button", { name: "Send 3 files" }))
+    expect(await screen.findByText("Sent 2. The rest are still in the list.")).toBeVisible()
+    const queue = within(screen.getByTestId("device-files-queue"))
+    expect(queue.getAllByRole("listitem")).toHaveLength(1)
+    expect(queue.getByText("b.txt")).toBeVisible()
+    expect(queue.getByRole("alert")).toHaveTextContent("Couldn’t confirm it was sent.")
+    reject = false
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText("Sent b.txt to K70")).toBeVisible()
+    expect(screen.queryByTestId("device-files-queue")).toBeNull()
+  })
+
+  it("refuses a dropped folder with a way forward", async () => {
+    routeRequests()
+    render(withOwner(await createCommunityQueryOwner(accountId)))
+    fireEvent.drop(await screen.findByTestId("device-files-drop"), { dataTransfer: {
+      types: ["Files"], items: [{ webkitGetAsEntry: () => ({ isDirectory: true }) }], files: [transferFile("photos", "")],
+    } })
+    expect(await screen.findByRole("alert")).toHaveTextContent("use Choose folder")
+    expect(screen.queryByTestId("device-files-queue")).toBeNull()
+  })
+
+  it("deletes a received file only after confirmation", async () => {
+    const file = fileEntry()
+    let incoming = [file]
+    const handle = routeRequests(() => incoming)
+    fetchFiles.mockImplementation(async (path, init) => {
+      if (init?.method !== "DELETE") return handle(path, init)
+      expect(path).toBe(`${prefix}/${file.id}`)
+      incoming = []
+      return json({ ok: true })
+    })
+    render(withOwner(await createCommunityQueryOwner(accountId)))
+    fireEvent.click(await screen.findByRole("button", { name: `Delete ${file.name}` }))
+    const dialog = within(await screen.findByRole("alertdialog"))
+    expect(fetchFiles.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false)
+    fireEvent.click(dialog.getByRole("button", { name: "Delete file" }))
+    expect(await screen.findByText("No files yet")).toBeVisible()
   })
 })

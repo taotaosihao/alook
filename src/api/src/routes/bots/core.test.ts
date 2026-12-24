@@ -38,6 +38,7 @@ const q = vi.hoisted(() => ({
     updateBotAllowRemoteMachines: vi.fn(),
     listAllowedMachineIdsByBotForOwner: vi.fn(),
     replaceAllowedMachineIdsForBot: vi.fn(),
+    findUnownedMachineId: vi.fn(),
     softDeleteBot: vi.fn(),
     listBotServerMemberships: vi.fn(),
     listBotChannelFollowTargets: vi.fn(),
@@ -603,5 +604,23 @@ describe("community bots core routes", () => {
     expect(deactTeardowns).toHaveLength(1)
     expect(deactTeardowns[0]!.url).toContain("/community-machine/by-id/cm_B/push")
     expect((deactTeardowns[0]!.body as { issuedAt?: number }).issuedAt).toBeTypeOf("number")
+  })
+
+  it("rejects phone access to an unknown machine before creating or changing the bot", async () => {
+    q.productPlan.getBotCapacitySummary.mockResolvedValue({ ownedCount: 0, activeCount: 0, limit: 5, plan: { id: "pro", displayName: "Pro" }, isFounder: false })
+    q.communityBot.getMachineForOwner.mockResolvedValue({ id: "cm_A", displayName: "A", status: "online", availableRuntimes: [{ id: "claude", status: "healthy" }] })
+    q.communityBot.findUnownedMachineId.mockResolvedValue("cm_gone")
+    const created = await req.human("POST", "/api/community/bots", {
+      body: { name: "Rem", machineId: "cm_A", runtime: "claude", allowedMachineIds: ["cm_gone"] },
+    })
+    expect(created.status).toBe(400)
+    expect(q.communityBot.createBot).not.toHaveBeenCalled()
+
+    q.communityBot.getBotOwnedBy.mockResolvedValue({ id: "bot-rem", name: "Rem", discriminator: "1001", description: "", image: null, avatarVersion: 0, avatarObjectKey: null, ownerUserId: "owner-1", machineId: "cm_A", runtime: "claude", modelName: null, reasoningEffort: null, runtimeConfigRevision: 0, isActive: true, allowRemoteMachines: true })
+    const patched = await req.human("PATCH", "/api/community/bots/bot-rem", {
+      body: { description: "New", allowedMachineIds: ["cm_gone"] },
+    })
+    expect(patched.status).toBe(400)
+    expect(q.communityBot.updateBot).not.toHaveBeenCalled()
   })
 })

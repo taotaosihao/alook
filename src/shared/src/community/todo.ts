@@ -18,4 +18,6 @@ export interface CommunityTodo {
   doneAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** When the current reminder was delivered. */
+  remindedAt: string | null;
 }

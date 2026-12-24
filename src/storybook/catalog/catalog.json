@@ -3994,7 +3994,7 @@
         "Files",
         "MeMachinesPage",
         "Pages",
-        "Tasks"
+        "PhoneFiles"
       ],
       "kind": "composition",
       "examples": [
@@ -4027,34 +4027,16 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
-      "source": "src/web/src/components/community/machines/tools-machines.tsx",
-      "application": "Web",
-      "candidates": [
-        "ToolMachines"
-      ],
-      "kind": "composition",
-      "examples": [
-        {
-          "story": "web-pages-community-shell--live-screen",
-          "region": "Phone sharing setup and paired Android screens"
-        }
-      ],
-      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
-    },
-    {
       "source": "src/web/src/components/community/machines/tools-menu.tsx",
       "application": "Web",
       "candidates": [
-        "MachineTools",
-        "PhoneAction",
-        "ToolRow",
-        "ToolsMenu"
+        "MachineTools"
       ],
       "kind": "composition",
       "examples": [
         {
-          "story": "web-pages-community-shell--workbench",
-          "region": "Task, schedule, pinned Page and Android tool navigation"
+          "story": "web-pages-community-shell--device-tools",
+          "region": "File, pinned page and phone tool navigation"
         }
       ],
       "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -4069,8 +4051,8 @@
       "kind": "composition",
       "examples": [
         {
-          "story": "web-pages-community-shell--pinned-tools",
-          "region": "Account-local Page pinning form and links"
+          "story": "web-pages-community-shell--pinned-pages",
+          "region": "Account-wide page pinning form and links"
         }
       ],
       "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -4085,8 +4067,8 @@
       "kind": "composition",
       "examples": [
         {
-          "story": "web-pages-community-shell--tasks-and-reminders",
-          "region": "Active and completed task filters and reminder editor"
+          "story": "web-pages-community-shell--to-dos",
+          "region": "Open and completed filters and reminder editor"
         }
       ],
       "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -5922,7 +5904,9 @@
       "source": "src/web/src/components/community/schedule/me-schedule-route.tsx",
       "application": "Web",
       "candidates": [
-        "MeSchedulePage"
+        "MeSchedulePage",
+        "ScheduleCalendar",
+        "Todos"
       ],
       "kind": "environment",
       "examples": [],
@@ -6011,6 +5995,22 @@
         }
       ],
       "reason": "Mounted through ScheduleWorkspace, ScheduleWeekView, and ScheduleAgendaView for zero-task and zero-bot schedule states."
+    },
+    {
+      "source": "src/web/src/components/community/schedule/schedule-sections.tsx",
+      "application": "Web",
+      "candidates": [
+        "ScheduleSections",
+        "ScheduleSectionsSkeleton"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--to-dos",
+          "region": "Calendar and To-dos section tabs"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
     },
     {
       "source": "src/web/src/components/community/schedule/schedule-skeleton.tsx",
@@ -14992,33 +14992,21 @@
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {
-      "id": "web-pages-community-shell--workbench",
+      "id": "web-pages-community-shell--pinned-pages",
       "title": "Web/Pages/Community shell",
-      "name": "Workbench",
+      "name": "Pinned Pages",
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {
-      "id": "web-pages-community-shell--device-settings",
+      "id": "web-pages-community-shell--to-dos",
       "title": "Web/Pages/Community shell",
-      "name": "Device Settings",
+      "name": "To Dos",
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {
-      "id": "web-pages-community-shell--pinned-tools",
+      "id": "web-pages-community-shell--device-tools",
       "title": "Web/Pages/Community shell",
-      "name": "Pinned Tools",
-      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
-    },
-    {
-      "id": "web-pages-community-shell--live-screen",
-      "title": "Web/Pages/Community shell",
-      "name": "Live Screen",
-      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
-    },
-    {
-      "id": "web-pages-community-shell--tasks-and-reminders",
-      "title": "Web/Pages/Community shell",
-      "name": "Tasks And Reminders",
+      "name": "Device Tools",
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {

@@ -49,3 +49,14 @@ it("uses scoped inbox and bounded expiry indexes even with unrelated and unfinis
   expect(await files.listExpiredDeviceFiles(db, 50)).toHaveLength(1);
   expect(await files.listDeviceFileInbox(db, "a", "phone", 50)).toEqual([item]);
 });
+
+it("deletes a file only from its own mailbox", async () => {
+  const { db } = fixture;
+  await files.reserveDeviceFile(db, { ...item, ownerUserId: "a" });
+  await files.publishDeviceFile(db, "a", item.id, 1);
+  await files.deleteDeviceFile(db, "b", "phone", item.id);
+  await files.deleteDeviceFile(db, "a", "other", item.id);
+  expect(await files.listDeviceFileInbox(db, "a", "phone", 1)).toEqual([item]);
+  await files.deleteDeviceFile(db, "a", "phone", item.id);
+  expect(await files.listDeviceFileInbox(db, "a", "phone", 1)).toEqual([]);
+});

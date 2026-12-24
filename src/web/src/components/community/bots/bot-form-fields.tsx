@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch"
 import { Dices } from "@/components/icons/lucide"
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import type { AvatarDraft } from "@/components/avatar"
 import { BotAvatarPickerDialog } from "@/components/avatar/bot-avatar-picker-dialog"
 import {
@@ -102,17 +103,18 @@ export function BotRemoteMachinesField({
   onCheckedChange: (checked: boolean) => void
   disabled?: boolean
 }) {
+  const t = useT()
   return (
     <div className="flex items-start justify-between gap-3 border-t border-border/60 pt-4">
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="text-sm font-medium text-foreground">Work on other machines</div>
+        <div className="text-sm font-medium text-foreground">{t("bots.remoteTitle")}</div>
         <p className="text-xs leading-snug text-muted-foreground">
-          Allow this bot to work on your other online machines. Turning this off stops it on other machines right away.
+          {t("bots.remoteDesc")}
         </p>
       </div>
       <Switch
         data-testid={tid.botAllowRemoteMachinesSwitch}
-        aria-label="Work on other machines"
+        aria-label={t("bots.remoteTitle")}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
@@ -132,7 +134,11 @@ export function BotAllowedDevicesField({
   onChange: (next: string[]) => void
   disabled?: boolean
 }) {
+  const t = useT()
   const selected = new Set(selectedIds)
+  // Only Android phones accept direct control; the setting has no effect on other machines.
+  const phones = machines.filter((machine) => machine.platform === "android")
+  if (phones.length === 0) return null
   function toggle(id: string) {
     const next = new Set(selected)
     if (next.has(id)) next.delete(id)
@@ -142,16 +148,13 @@ export function BotAllowedDevicesField({
   return (
     <div className="space-y-2 border-t border-border/60 pt-4">
       <div className="space-y-1">
-        <div className="text-sm font-medium text-foreground">Allowed devices</div>
+        <div className="text-sm font-medium text-foreground">{t("bots.phonesTitle")}</div>
         <p className="text-xs leading-snug text-muted-foreground">
-          Choose which of your paired devices (such as Android phones) this bot is allowed to control.
+          {t("bots.phonesDesc")}
         </p>
       </div>
-      {machines.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No paired devices yet.</p>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {machines.map((machine) => {
+        <div className="flex flex-col gap-2">
+          {phones.map((machine) => {
             const label = machine.displayName || machine.hostname || machine.id
             const isSelected = selected.has(machine.id)
             const online = machine.status === "online"
@@ -163,11 +166,11 @@ export function BotAllowedDevicesField({
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium text-foreground">{label}</div>
                   <div className="text-xs text-muted-foreground">
-                    {machine.platform || "device"} · {online ? "Online" : "Offline"}
+                    {t(online ? "machines.online" : "machines.offline")}
                   </div>
                 </div>
                 <Switch
-                  aria-label={`Allow access to ${label}`}
+                  aria-label={t("bots.phoneAria", { name: label })}
                   checked={isSelected}
                   disabled={disabled}
                   onCheckedChange={() => toggle(machine.id)}
@@ -176,7 +179,6 @@ export function BotAllowedDevicesField({
             )
           })}
         </div>
-      )}
     </div>
   )
 }

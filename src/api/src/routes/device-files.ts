@@ -167,6 +167,15 @@ function createDeviceFilesRoutes(
       const files = await fileQueries.listDeviceFileInbox(db, ownerUserId, targetMachineId, Date.now())
       return c.json({ files })
     })
+    .delete("/:id", async (c) => {
+      const { ownerUserId, targetMachineId } = getMailbox(c)
+      const db = getPrimaryDb(c.env.DB)
+      const file = await fileQueries.getDeviceFile(db, ownerUserId, targetMachineId, c.req.param("id"), Date.now())
+      if (!file) return c.json({ error: "file not found" }, 404)
+      await c.env.COMMUNITY_MEDIA.delete(deviceFileObjectKey(ownerUserId, file.id))
+      await fileQueries.deleteDeviceFile(db, ownerUserId, targetMachineId, file.id)
+      return c.json({ ok: true })
+    })
     .get("/:id/download", async (c) => {
       const { ownerUserId, targetMachineId } = getMailbox(c)
       const db = getInboxDb(c.env.DB, targetMachineId)

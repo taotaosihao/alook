@@ -7,9 +7,9 @@ const stable: MachineSummary = { id: "machine", hostname: "host", displayName: "
 describe("restored machine observations", () => {
   it("offers startup only when the local account grants a matching owner", () => {
     const view = render(<MachineCard machine={stable} onDelete={() => {}} onReconnect={() => {}} />)
-    expect(view.queryByRole("button", { name: "Startup" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Start with computer" })).toBeNull()
     view.rerender(<MachineCard machine={stable} autostartOwnerId="owner" onDelete={() => {}} onReconnect={() => {}} />)
-    expect(view.getByRole("button", { name: "Startup" })).toBeTruthy()
+    expect(view.getByRole("button", { name: "Start with computer" })).toBeTruthy()
   })
 
   it("offers Refresh separately from Update and Stop", async () => {

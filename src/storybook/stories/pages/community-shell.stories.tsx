@@ -1,8 +1,10 @@
 import { http } from "msw"
 import { communityJson } from "../../preview/community-response"
 import { CommunityPreviewNavigation } from "@/components/community/shell/community-preview-navigation"
-import { toolHref, type MachineTool } from "@/lib/community/navigation/machine-tools"
+import { TODOS_HREF, toolHref, type MachineTool } from "@/lib/community/navigation/machine-tools"
 import MeMachinesPage from "@/components/community/machines/me-machines-route"
+import { MachineTools } from "@/components/community/machines/tools-menu"
+import MeSchedulePage from "@/components/community/schedule/me-schedule-route"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { BusinessFixtures } from "../../preview/business-fixtures"
 import { PreviewCommunityShell } from "../../preview/community-shell"
@@ -31,14 +33,19 @@ function PersonalTool({ tool }: { tool: MachineTool }) {
   )
 }
 
-export const Workbench: Story = { render: () => <PersonalTool tool="workbench" /> }
-export const DeviceSettings: Story = { render: () => <PersonalTool tool="settings" /> }
-export const PinnedTools: Story = { render: () => <PersonalTool tool="pages" /> }
-export const LiveScreen: Story = { render: () => <PersonalTool tool="preview" /> }
-export const TasksAndReminders: Story = {
+const emptyPins = http.get("*/api/community/pinned-pages", () => communityJson({ pages: [] }))
+export const PinnedPages: Story = { parameters: { msw: { handlers: [emptyPins] } }, render: () => <PersonalTool tool="pages" /> }
+export const ToDos: Story = {
   parameters: { msw: { handlers: [http.get("*/api/community/todos", () => communityJson({ todos: [], hasMore: false, nextCursor: null }))] } },
-  render: () => <PersonalTool tool="tasks" />,
+  render: () => (
+    <PreviewCommunityShell href={TODOS_HREF}>
+      <CommunityPreviewNavigation value={false}>
+        <MeSchedulePage />
+      </CommunityPreviewNavigation>
+    </PreviewCommunityShell>
+  ),
 }
+export const DeviceTools: Story = { render: () => <div className="mx-auto max-w-2xl p-6"><MachineTools phone /></div> }
 export const FileTransfer: Story = {
   parameters: { msw: { handlers: [
     http.get("*/api/community/device-files/inbox", () => communityJson({ files: [] })),

@@ -1,6 +1,5 @@
 "use client"
 
-import { machineTool, toolHref, toolSection } from "@/lib/community/navigation/machine-tools"
 import { usePhoneTools } from "@/lib/community/phone-tools"
 import { useCallback, useMemo, useState } from "react"
 import { startAnalyticsTimer } from "@/lib/analytics-foundation"
@@ -20,7 +19,7 @@ import { useRouteChannelProjection } from "@/lib/community-db/projections"
 import type { DM } from "@/lib/community/models/people"
 import { toastApiError } from "@/lib/api/client"
 
-export function MeSidebar({ pathname, search = "", routeCommitted }: { pathname: string; search?: string; routeCommitted: boolean }) {
+export function MeSidebar({ pathname, routeCommitted }: { pathname: string; routeCommitted: boolean }) {
   usePhoneTools()
   const communityRuntime = useCommunityRuntime()
   const main = resolveCommunityModulePlan(pathname).main
@@ -47,11 +46,6 @@ export function MeSidebar({ pathname, search = "", routeCommitted }: { pathname:
     communityRuntime.ui.get().uiHandlers.navigatePath?.("/c/me/machines")
   }, [communityRuntime.ui])
 
-  const onShowTools = useCallback((tool: "workbench" | "settings") => {
-    communityRuntime.ui.actions.setCurrentChannelId(null)
-    communityRuntime.ui.get().uiHandlers.navigatePath?.(toolHref(tool))
-  }, [communityRuntime.ui])
-
   if (routeIsThreads) {
     return (
       <WorkThreadsSidebar
@@ -59,7 +53,6 @@ export function MeSidebar({ pathname, search = "", routeCommitted }: { pathname:
         onSelectThread={enterWorkThread}
         onDeletedActiveThread={handleDeletedActiveThread}
         onOpenMachines={onShowMachines}
-        onOpenTools={() => onShowTools("workbench")}
       />
     )
   }
@@ -67,29 +60,23 @@ export function MeSidebar({ pathname, search = "", routeCommitted }: { pathname:
   return (
     <MeDmSidebar
       pathname={pathname}
-      section={pathname === "/c/me/machines" ? toolSection(machineTool(new URLSearchParams(search))) : null}
       routeCommitted={routeCommitted}
       routeDmId={main.kind === "dm" ? main.dmId : null}
       onShowMachines={onShowMachines}
-      onShowTools={onShowTools}
     />
   )
 }
 
 function MeDmSidebar({
-  section,
   pathname,
   routeCommitted,
   routeDmId,
   onShowMachines,
-  onShowTools,
 }: {
-  section: ReturnType<typeof toolSection>
   pathname: string
   routeCommitted: boolean
   routeDmId: string | null
   onShowMachines: () => void
-  onShowTools: (tool: "workbench" | "settings") => void
 }) {
   const communityRuntime = useCommunityRuntime()
   const {
@@ -109,7 +96,7 @@ function MeDmSidebar({
 
   useFriendsPresence(routeCommitted)
 
-  const machinesActive = pathname === "/c/me/machines" && !section
+  const machinesActive = pathname === "/c/me/machines"
   const privacyActive = pathname === "/c/me/privacy"
   const scheduleActive = pathname === "/c/me/schedule"
   const botsActive = pathname === "/c/me/bots"
@@ -181,8 +168,6 @@ function MeDmSidebar({
         onShowFriends={onShowFriends}
         friendRequestCount={friendRequestCount}
         onShowMachines={onShowMachines}
-        onShowTools={onShowTools}
-        activeTool={section}
         onShowBots={onShowBots}
         onShowPrivacy={onShowPrivacy}
         onShowSchedule={onShowSchedule}

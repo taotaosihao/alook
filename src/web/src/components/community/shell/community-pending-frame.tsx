@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 import { BotListSkeleton } from "@/components/community/bots/bot-list-skeleton"
 import { BotPiiSkeleton } from "@/components/community/bots/bot-pii-skeleton"
+import { ScheduleSectionsSkeleton } from "@/components/community/schedule/schedule-sections"
 import { SchedulePageSkeleton } from "@/components/community/schedule/schedule-skeleton"
 import { ConversationResolutionPendingFrame } from "@/components/community/channels/conversation-resolution-pending-frame"
 import { DmLoadingFrame } from "@/components/community/channels/dm/dm-loading-frame"
@@ -57,7 +58,7 @@ export function CommunityPendingFrame({
       content = <BotPiiSkeleton reserveBackSlot={reserveMeBackSlot} />
       break
     case "schedule":
-      content = <SchedulePageSkeleton reserveBackSlot={reserveMeBackSlot} />
+      content = <><ScheduleSectionsSkeleton reserveBackSlot={reserveMeBackSlot} /><SchedulePageSkeleton /></>
       break
     case "me-root":
       content = <MeRootPendingFrame />

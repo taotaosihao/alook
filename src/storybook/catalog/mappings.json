@@ -1340,18 +1340,8 @@
     "kind": "composition",
     "examples": [
       {
-        "story": "web-pages-community-shell--workbench",
-        "region": "Task, schedule, pinned Page and Android tool navigation"
-      }
-    ],
-    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
-  },
-  "src/web/src/components/community/machines/tools-machines.tsx": {
-    "kind": "composition",
-    "examples": [
-      {
-        "story": "web-pages-community-shell--live-screen",
-        "region": "Phone sharing setup and paired Android screens"
+        "story": "web-pages-community-shell--device-tools",
+        "region": "File, pinned page and phone tool navigation"
       }
     ],
     "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -1360,8 +1350,8 @@
     "kind": "composition",
     "examples": [
       {
-        "story": "web-pages-community-shell--pinned-tools",
-        "region": "Account-local Page pinning form and links"
+        "story": "web-pages-community-shell--pinned-pages",
+        "region": "Account-wide page pinning form and links"
       }
     ],
     "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -1370,8 +1360,8 @@
     "kind": "composition",
     "examples": [
       {
-        "story": "web-pages-community-shell--tasks-and-reminders",
-        "region": "Active and completed task filters and reminder editor"
+        "story": "web-pages-community-shell--to-dos",
+        "region": "Open and completed filters and reminder editor"
       }
     ],
     "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
@@ -7509,5 +7499,15 @@
     "kind": "environment",
     "examples": [],
     "reason": "自启管理依赖受信 Tauri 主窗口、当前账号的本机配对和真实 OS 注册。隔离 DOM 测试覆盖安装、开关、卸载和异常回读；视觉截图使用显式 IPC 模拟，不能替代真实 Native/OS 验收。"
+  },
+  "src/web/src/components/community/schedule/schedule-sections.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--to-dos",
+        "region": "Calendar and To-dos section tabs"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
   }
 }

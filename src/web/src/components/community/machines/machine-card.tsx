@@ -26,6 +26,7 @@ import {
   type MachineWithOptionalCapabilities,
   type RuntimeUpdateTarget,
 } from "@/lib/community/bots/runtime-updates"
+import { useT } from "@/lib/i18n"
 import { MachineRuntimes } from "./machine-runtimes"
 import { MachineAutostart } from "./machine-autostart"
 import { MachinePhonePreview } from "./machine-phone-preview"
@@ -35,7 +36,7 @@ function MachineCardFrame({ children }: { children: ReactNode }) {
 }
 
 function formatMachinePlatform(platform?: string | null, arch?: string | null): string {
-  const os = platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : platform || ""
+  const os = platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : platform === "android" ? "Android" : platform || ""
   const cpu = platform === "darwin" && arch === "arm64" ? "Apple Silicon" : arch === "x64" ? "Intel / x64" : arch || ""
   return [os, cpu].filter(Boolean).join(" · ")
 }
@@ -75,6 +76,7 @@ export function MachineCard({
   onTriggerRuntimeUpdate?: (input: RuntimeUpdateTarget) => unknown | Promise<unknown>
   onTriggerMachineRuntimeUpdates?: (machineId: string, runtimeIds: readonly string[]) => unknown | Promise<unknown>
 }) {
+  const t = useT()
   const [copiedFixPrompt, setCopiedFixPrompt] = useState(false)
   const [updatingClis, setUpdatingClis] = useState(false)
   const isOnline = isPresenceOnline(machine.status)
@@ -84,10 +86,10 @@ export function MachineCard({
   )
   const showUpdateClisButton = upgradableRuntimeIds.length > 0 && Boolean(onTriggerMachineRuntimeUpdates)
   const updateClisLabel = updatingClis
-    ? "Updating…"
+    ? t("machines.updating")
     : upgradableRuntimeIds.length === 1
-      ? "Update agent"
-      : `Update ${upgradableRuntimeIds.length} agents`
+      ? t("machines.updateAgent")
+      : t("machines.updateAgents", { count: upgradableRuntimeIds.length })
   const handleUpdateClis = async () => {
     if (!onTriggerMachineRuntimeUpdates || upgradableRuntimeIds.length === 0 || updatingClis) return
     setUpdatingClis(true)
@@ -98,8 +100,8 @@ export function MachineCard({
     }
   }
   const lastSeenLabel = useMemo(
-    () => machine.lastSeenAt === undefined ? "Checking last seen…" : machine.lastSeenAt ? `Last seen · ${timeAgo(machine.lastSeenAt)}` : "Not connected yet",
-    [machine.lastSeenAt]
+    () => machine.lastSeenAt === undefined ? t("machines.checkingLastSeen") : machine.lastSeenAt ? t("machines.lastSeen", { time: timeAgo(machine.lastSeenAt) }) : t("machines.neverConnected"),
+    [machine.lastSeenAt, t]
   )
   const platformLabel = formatMachinePlatform(machine.platform, machine.arch)
   const displayName = machineName(machine)
@@ -116,9 +118,9 @@ export function MachineCard({
     try {
       await copyTextToClipboard(prompt)
       setCopiedFixPrompt(true)
-      toast.success("Fix prompt copied")
+      toast.success(t("machines.fixPromptCopied"))
     } catch {
-      toast.error("Copy failed")
+      toast.error(t("machines.copyFailed"))
     }
   }
   const hoverCapable = useHoverCapable()
@@ -126,7 +128,7 @@ export function MachineCard({
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Machine actions"
+      aria-label={t("machines.actions")}
       data-testid={tid.machineActions(machine.id)}
       className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-8"
     >
@@ -151,7 +153,7 @@ export function MachineCard({
               <span className="truncate text-[15px] font-medium text-foreground">
                 {machineName(machine)}
               </span>
-              <PresenceStatus online={isOnline} known={machine.status !== undefined} label={machine.status === undefined ? "Checking…" : isOnline ? "Online" : "Offline"} />
+              <PresenceStatus online={isOnline} known={machine.status !== undefined} label={t(machine.status === undefined ? "machines.checking" : isOnline ? "machines.online" : "machines.offline")} />
             </div>
             <span className="truncate text-xs text-muted-foreground">
               {platformLabel}
@@ -181,12 +183,14 @@ export function MachineCard({
             {machine.lastRuntimeError && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/20 bg-destructive/5 p-2 text-xs text-destructive">
                 <div className="min-w-0 flex-1">
-                  <span className="font-medium">AI agent not ready</span>
+                  <span className="font-medium">{t("machines.agentNotReady")}</span>
                   <span className="ml-1 text-destructive/80">
-                    — needed {machine.lastRuntimeError.requested ? runtimeLabel(machine.lastRuntimeError.requested) : "an AI agent"}, found:{" "}
-                    {machine.lastRuntimeError.available.length > 0
-                      ? machine.lastRuntimeError.available.map(runtimeLabel).join(", ")
-                      : "none"}
+                    {t("machines.agentNeeded", {
+                      requested: machine.lastRuntimeError.requested ? runtimeLabel(machine.lastRuntimeError.requested) : t("machines.anAgent"),
+                      found: machine.lastRuntimeError.available.length > 0
+                        ? machine.lastRuntimeError.available.map(runtimeLabel).join(", ")
+                        : t("machines.none"),
+                    })}
                   </span>
                 </div>
                 <Button
@@ -197,7 +201,7 @@ export function MachineCard({
                   onClick={() => void copyLastRuntimeErrorPrompt()}
                 >
                   {copiedFixPrompt ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
-                  {copiedFixPrompt ? "Copied" : "Copy fix prompt"}
+                  {t(copiedFixPrompt ? "machines.copied" : "machines.copyFixPrompt")}
                 </Button>
               </div>
             )}
@@ -223,7 +227,7 @@ export function MachineCard({
             {hoverCapable ? (
               <Tooltip>
                 <DropdownMenuTrigger render={<TooltipTrigger render={actionsTriggerButton} />} />
-                <TooltipContent>Machine actions</TooltipContent>
+                <TooltipContent>{t("machines.actions")}</TooltipContent>
               </Tooltip>
             ) : (
               <DropdownMenuTrigger render={actionsTriggerButton} />
@@ -235,7 +239,7 @@ export function MachineCard({
                   onClick={onRefresh}
                   disabled={refreshing || stopping || updating}
                 >
-                  {refreshing ? "Restarting…" : "Restart…"}
+                  {t(refreshing ? "machines.restarting" : "machines.restartAction")}
                 </DropdownMenuItem>
               )}
               {(onUpdate || updating) && (
@@ -247,24 +251,24 @@ export function MachineCard({
                   {updating ? (
                     <span className="inline-flex items-center gap-1.5">
                       <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      Updating…
+                      {t("machines.updating")}
                     </span>
-                  ) : "Install update…"}
+                  ) : t("machines.updateAction")}
                 </DropdownMenuItem>
               )}
               {isOnline ? (
                 onStop && (
                   <DropdownMenuItem data-testid={tid.machineStop(machine.id)} onClick={onStop} disabled={stopping || refreshing || updating}>
-                    {stopping ? "Disconnecting…" : "Disconnect…"}
+                    {t(stopping ? "machines.disconnecting" : "machines.disconnectAction")}
                   </DropdownMenuItem>
                 )
               ) : (
                 <DropdownMenuItem onClick={onReconnect} disabled={refreshing || reconnecting || updating}>
-                  {reconnecting ? "Reconnecting…" : "Reconnect…"}
+                  {t(reconnecting ? "machines.reconnecting" : "machines.reconnectAction")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onClick={onDelete} disabled={refreshing || updating} className="text-destructive">
-                Delete
+                {t("machines.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -283,7 +287,7 @@ export function MachineCard({
             onClick={onReconnect}
           >
             {reconnecting ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
-            {reconnecting ? "Reconnecting…" : "Reconnect"}
+            {t(reconnecting ? "machines.reconnecting" : "machines.reconnect")}
           </Button> : null}
         </div>
       ) : null}

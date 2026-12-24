@@ -2,12 +2,11 @@
 
 import { EmptyState } from "../../empty-state"
 import { CommunityNavigationLink } from "../../shell/community-navigation-link"
-import { toolHref } from "@/lib/community/navigation/machine-tools"
 import { dmHref } from "@/lib/community/navigation/community-route"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { PinOff, type LucideIcon } from "lucide-react";
-import { Users, UserPlus, Ban, Monitor, Terminal, Settings, Bot, Shield, CalendarDays, MessagesSquare, Pin, Plus, ChevronRight } from "@/components/icons/lucide";
+import { Users, UserPlus, Ban, Monitor, Bot, Shield, CalendarDays, MessagesSquare, Pin, Plus, ChevronRight } from "@/components/icons/lucide";
 import { OpenInNewTabMenuItem, useOptionalDesktopTabActions } from "@/contexts/community/desktop-tabs"
 import { useSkeletonRevealMotion } from "@/hooks/use-surface-continuity-motion"
 import { ConversationResolutionErrorFrame } from "../conversation-resolution-error-frame"
@@ -251,7 +250,6 @@ const DmSidebarRow = memo(function DmSidebarRow({
 export const DmSidebar = memo(function DmSidebar({
   dms, activeDm, blockedUserIds, loading, onPickDm, onTogglePinDm, onCreateGroupDm, onNewFriend, onNewBot, onShowFriends, onShowMachines, onShowBots, onShowPrivacy, onShowSchedule,
   friendsActive, machinesActive, botsActive, privacyActive, scheduleActive,
-  onShowTools, activeTool,
   friendRequestCount = 0,
   loadError,
 }: {
@@ -267,8 +265,6 @@ export const DmSidebar = memo(function DmSidebar({
   onNewBot?: () => void
   onShowFriends: () => void
   onShowMachines?: () => void
-  onShowTools?: (tool: "workbench" | "settings") => void
-  activeTool?: "workbench" | "settings" | null
   onShowBots?: () => void
   onShowPrivacy?: () => void
   onShowSchedule?: () => void
@@ -283,7 +279,7 @@ export const DmSidebar = memo(function DmSidebar({
   const viewportRef = useRef<HTMLDivElement>(null)
   const listContentRef = useRef<HTMLDivElement>(null)
   useSkeletonRevealMotion({ ref: listContentRef, loading: Boolean(loading && dms.length === 0) })
-  const isFriendsActive = friendsActive ?? (activeDm === null && !activeTool && !machinesActive && !botsActive && !privacyActive && !scheduleActive)
+  const isFriendsActive = friendsActive ?? (activeDm === null && !machinesActive && !botsActive && !privacyActive && !scheduleActive)
   const requestCount = compactRequestCount(friendRequestCount)
   const shortcuts: Array<{
     href: string; label: string; Icon: LucideIcon; active?: boolean; onActivate: () => void
@@ -292,11 +288,9 @@ export const DmSidebar = memo(function DmSidebar({
     { href: "/c/me/friends", label: t("sidebar.friends"), Icon: Users, active: isFriendsActive, onActivate: onShowFriends,
       ariaLabel: requestCount ? t("sidebar.friendsRequestsAria", { count: requestCount }) : t("sidebar.friends"), badge: requestCount },
     ...(onShowMachines ? [{ href: "/c/me/machines", label: t("sidebar.machines"), Icon: Monitor, active: machinesActive, onActivate: onShowMachines }] : []),
-    ...(onShowTools ? [{ href: toolHref("workbench"), label: t("sidebar.workbench"), Icon: Terminal, active: activeTool === "workbench", onActivate: () => onShowTools("workbench") }] : []),
     ...(onShowBots ? [{ href: "/c/me/bots", label: t("sidebar.myBots"), Icon: Bot, active: botsActive, onActivate: onShowBots }] : []),
     ...(onShowSchedule ? [{ href: "/c/me/schedule", label: t("sidebar.schedule"), Icon: CalendarDays, active: scheduleActive, onActivate: onShowSchedule, testId: tid.scheduleShortcut }] : []),
     ...(onShowPrivacy ? [{ href: "/c/me/privacy", label: t("sidebar.privacy"), Icon: Shield, active: privacyActive, onActivate: onShowPrivacy }] : []),
-    ...(onShowTools ? [{ href: toolHref("settings"), label: t("sidebar.settings"), Icon: Settings, active: activeTool === "settings", onActivate: () => onShowTools("settings") }] : []),
   ]
   const activeShortcut = shortcuts.findIndex((shortcut) => shortcut.active)
   const dmOrderKey = useMemo(

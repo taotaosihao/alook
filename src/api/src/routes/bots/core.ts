@@ -218,6 +218,11 @@ export const botsCoreRoutes = new Hono<AppEnv>()
       return c.json({ error: "internal error" }, 500)
     }
 
+    if (body.allowedMachineIds?.length) {
+      const invalidMachineId = await queries.communityBot.findUnownedMachineId(db, authUser.userId, body.allowedMachineIds)
+      if (invalidMachineId !== null) return c.json({ error: `Unknown machine: ${invalidMachineId}` }, 400)
+    }
+
     const updated = await queries.communityBot.updateBot(db, id, authUser.userId, {
       name: body.name,
       description: body.description,

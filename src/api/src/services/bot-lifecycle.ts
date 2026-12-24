@@ -254,6 +254,11 @@ export async function createBotFromValidatedBody(
   const machine = await queries.communityBot.getMachineForOwner(db, body.machineId, userId)
   if (!machine) return Response.json({ error: "machine not found" }, { status: 404 })
 
+  if (body.allowedMachineIds?.length) {
+    const invalidMachineId = await queries.communityBot.findUnownedMachineId(db, userId, body.allowedMachineIds)
+    if (invalidMachineId !== null) return Response.json({ error: `Unknown machine: ${invalidMachineId}` }, { status: 400 })
+  }
+
   const runtime = machine.availableRuntimes.find((r) => r.id === body.runtime)
   const modelName = body.model ?? null
   let effortResolution: ReturnType<typeof resolveBotCreationConfiguration>

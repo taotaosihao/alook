@@ -4,10 +4,12 @@ import { COMMUNITY_BOT_ACTOR_HEADER, COMMUNITY_CONTRACT_HEADER, COMMUNITY_CONTRA
 import { SESSION_ACCOUNT_HEADER } from "@/lib/session-account"
 import { CommunityTestProvider } from "@/test/community-owner-fixture"
 import { fireEvent, render, screen, setupUser, waitFor, within } from "@/test/react-dom-harness"
+import { toast } from "sonner"
 import { WorkbenchTodos } from "./workbench-todos"
 
 const botQuery = vi.hoisted(() => ({ useBots: vi.fn() }))
 vi.mock("@/hooks/community/use-bots", () => botQuery)
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const todoPath = "/api/community/todos"
 const timestamp = "2026-12-22T09:10:00.000Z"
@@ -19,7 +21,7 @@ const bots = [
 ]
 
 function todo(id: string, title: string, dueAt: string | null): CommunityTodo {
-  return { id, title, dueAt, doneAt: null, createdAt: timestamp, updatedAt: timestamp }
+  return { id, title, dueAt, doneAt: null, createdAt: timestamp, updatedAt: timestamp, remindedAt: null }
 }
 
 function json(body: unknown, status = 200): Response {
@@ -34,8 +36,9 @@ function workbench(handle: (path: string, init: RequestInit) => Response | Promi
   const api = vi.fn(handle)
   vi.stubGlobal("fetch", api)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<CommunityTestProvider userId={account} client={client}><WorkbenchTodos /></CommunityTestProvider>)
-  return api
+  const ui = () => <CommunityTestProvider userId={account} client={client}><WorkbenchTodos /></CommunityTestProvider>
+  const view = render(ui())
+  return Object.assign(api, { remount: () => { view.unmount(); render(ui()) } })
 }
 
 beforeEach(() => {
@@ -44,7 +47,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe("Workbench tasks and reminders", () => {
+describe("To-dos", () => {
   it("uses the chosen owned bot and updates the reminder through completion and reopening", async () => {
     botQuery.useBots.mockReturnValue({ bots, isPending: false, isError: false })
     let saved: CommunityTodo | undefined
@@ -63,16 +66,16 @@ describe("Workbench tasks and reminders", () => {
       return taskList(saved && Boolean(saved.doneAt) === path.includes("completed=1") ? [saved] : [])
     })
     const user = setupUser()
-    await screen.findByText("No open tasks")
-    await user.click(screen.getByRole("button", { name: "New task" }))
-    const create = within(await screen.findByRole("dialog", { name: "New task" }))
+    await screen.findByText("Nothing to do")
+    await user.click(screen.getByRole("button", { name: "New to-do" }))
+    const create = within(await screen.findByRole("dialog", { name: "New to-do" }))
     fireEvent.change(create.getByLabelText("Title"), { target: { value: "  Send the report  " } })
     fireEvent.change(create.getByLabelText(/Reminder time/), { target: { value: "2099-02-01T14:30" } })
-    expect(create.getByRole("button", { name: "Add task" })).toBeDisabled()
-    await user.click(create.getByRole("combobox", { name: "Bot" }))
+    expect(create.getByRole("button", { name: "Add to-do" })).toBeDisabled()
+    await user.click(create.getByRole("combobox", { name: "Reminder from" }))
     expect(screen.queryByRole("option", { name: "Fox" })).not.toBeInTheDocument()
     await user.click(await screen.findByRole("option", { name: "Cedar" }))
-    await user.click(create.getByRole("button", { name: "Add task" }))
+    await user.click(create.getByRole("button", { name: "Add to-do" }))
 
     const expectedDue = new Date("2099-02-01T14:30").toISOString()
     const createRequest = api.mock.calls.find(([, init]) => init.method === "POST")
@@ -84,20 +87,20 @@ describe("Workbench tasks and reminders", () => {
 
     const editButton = await screen.findByRole("button", { name: "Edit Send the report" })
     await user.click(editButton)
-    const edit = within(await screen.findByRole("dialog", { name: "Edit task" }))
+    const edit = within(await screen.findByRole("dialog", { name: "Edit to-do" }))
     expect(edit.getByLabelText(/Reminder time/)).toHaveValue("2099-02-01T14:30")
     await user.click(edit.getByRole("button", { name: "Clear" }))
     fireEvent.change(edit.getByLabelText("Title"), { target: { value: "Review the report" } })
     await user.click(edit.getByRole("button", { name: "Save changes" }))
     const complete = await screen.findByRole("button", { name: "Complete Review the report" })
     await user.click(complete)
-    await screen.findByText("No open tasks")
+    await screen.findByText("Nothing to do")
     await user.click(screen.getByRole("button", { name: "Completed" }))
     await user.click(await screen.findByRole("button", { name: "Reopen Review the report" }))
-    const reopen = within(await screen.findByRole("dialog", { name: "Reopen task" }))
+    const reopen = within(await screen.findByRole("dialog", { name: "Reopen to-do" }))
     fireEvent.change(reopen.getByLabelText(/Reminder time/), { target: { value: "2099-02-02T14:30" } })
-    await user.click(reopen.getByRole("button", { name: "Reopen task" }))
-    await screen.findByText("No completed tasks")
+    await user.click(reopen.getByRole("button", { name: "Reopen to-do" }))
+    await screen.findByText("No completed to-dos")
     await user.click(screen.getByRole("button", { name: "Open" }))
     await screen.findByRole("button", { name: "Complete Review the report" })
     const edits = api.mock.calls.filter(([, init]) => init.method === "PATCH")
@@ -123,18 +126,18 @@ describe("Workbench tasks and reminders", () => {
       if (path === `${todoPath}/todo-saved/retry-reminder` && init.method === "POST") return json({ todo: saved })
       return taskList(saved ? [saved] : [])
     })
-    fireEvent.click(screen.getByRole("button", { name: "New task" }))
-    const create = within(await screen.findByRole("dialog", { name: "New task" }))
+    fireEvent.click(screen.getByRole("button", { name: "New to-do" }))
+    const create = within(await screen.findByRole("dialog", { name: "New to-do" }))
     fireEvent.change(create.getByLabelText("Title"), { target: { value: "Call back" } })
     fireEvent.change(create.getByLabelText(/Reminder time/), { target: { value: "2099-02-01T09:30" } })
-    fireEvent.click(create.getByRole("button", { name: "Add task" }))
+    fireEvent.click(create.getByRole("button", { name: "Add to-do" }))
 
-    await screen.findByText("Task changes were saved. Reminder scheduling is unconfirmed.")
+    await screen.findByText("Saved, but the reminder may not arrive.")
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    const retry = await screen.findByRole("button", { name: "Retry reminder" })
+    const retry = await screen.findByRole("button", { name: "Set reminder again" })
     await waitFor(() => expect(retry).toBeEnabled())
     fireEvent.click(retry)
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry reminder" })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Set reminder again" })).not.toBeInTheDocument())
     const writes = api.mock.calls.filter(([, init]) => init.method)
     expect(writes.map(([path, init]) => [path, init.method])).toEqual([[todoPath, "POST"], [`${todoPath}/todo-saved/retry-reminder`, "POST"]])
     expect(writes[1]?.[1].body).toBeUndefined()
@@ -151,13 +154,13 @@ describe("Workbench tasks and reminders", () => {
       }
       return taskList(saved ? [saved] : [])
     })
-    fireEvent.click(screen.getByRole("button", { name: "New task" }))
-    const create = within(await screen.findByRole("dialog", { name: "New task" }))
+    fireEvent.click(screen.getByRole("button", { name: "New to-do" }))
+    const create = within(await screen.findByRole("dialog", { name: "New to-do" }))
     fireEvent.change(create.getByLabelText("Title"), { target: { value: "Check supplies" } })
-    fireEvent.click(create.getByRole("button", { name: "Add task" }))
+    fireEvent.click(create.getByRole("button", { name: "Add to-do" }))
     await create.findByRole("alert")
     expect(create.getByLabelText("Title")).toHaveValue("Check supplies")
-    fireEvent.click(create.getByRole("button", { name: "Add task" }))
+    fireEvent.click(create.getByRole("button", { name: "Add to-do" }))
     await screen.findByText("Check supplies")
     const attempts = api.mock.calls.filter(([, init]) => init.method === "POST")
     expect(attempts).toHaveLength(2)
@@ -175,9 +178,64 @@ describe("Workbench tasks and reminders", () => {
       return path.includes("cursor=") ? taskList([older]) : taskList([completed], cursor)
     })
     fireEvent.click(screen.getByRole("button", { name: "Completed" }))
-    fireEvent.click(await screen.findByRole("button", { name: "Load more tasks" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }))
     await screen.findByText("Older completed task")
     expect(screen.getByText("Newest completed task")).toBeInTheDocument()
     expect(api.mock.lastCall?.[0]).toBe(`${todoPath}?completed=1&cursor=${encodeURIComponent(cursor)}`)
+  })
+
+  it("undoes a completion with its original reminder", async () => {
+    const due = "2099-02-01T09:30:00.000Z"
+    let saved: CommunityTodo = todo("todo-undo", "Water plants", due)
+    const api = workbench((path, init) => {
+      if (init.method === "PATCH") {
+        const { status, ...fields } = JSON.parse(String(init.body)) as TodoUpdateRequest
+        saved = { ...saved, dueAt: null, ...fields, doneAt: status === "done" ? timestamp : null }
+        return json({ todo: saved })
+      }
+      return taskList(Boolean(saved.doneAt) === path.includes("completed=1") ? [saved] : [])
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Complete Water plants" }))
+    await screen.findByText("Nothing to do")
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    const options = vi.mocked(toast.success).mock.lastCall?.[1] as unknown as { action: { onClick: () => void } }
+    options.action.onClick()
+    await screen.findByRole("button", { name: "Complete Water plants" })
+    const undo = api.mock.calls.filter(([, init]) => init.method === "PATCH").at(-1)
+    expect(JSON.parse(String(undo?.[1].body))).toEqual({ status: "open", dueAt: due })
+  })
+
+  it("deletes only after confirmation and leaves other to-dos usable meanwhile", async () => {
+    let rows = [todo("todo-a", "Old note", null), todo("todo-b", "Keep me", null)]
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const api = workbench(async (path, init) => {
+      if (init.method === "DELETE") {
+        await held
+        rows = rows.filter((row) => !path.endsWith(row.id))
+        return json({ ok: true })
+      }
+      return taskList(rows)
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Old note" }))
+    const dialog = within(await screen.findByRole("alertdialog"))
+    expect(api.mock.calls.some(([, init]) => init.method === "DELETE")).toBe(false)
+    fireEvent.click(dialog.getByRole("button", { name: "Delete to-do" }))
+    await waitFor(() => expect(api.mock.calls.some(([path, init]) => init.method === "DELETE" && path === `${todoPath}/todo-a`)).toBe(true))
+    expect(screen.getByRole("button", { name: "Complete Old note", hidden: true })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Complete Keep me", hidden: true })).toBeEnabled()
+    release()
+    await waitFor(() => expect(screen.queryByText("Old note")).not.toBeInTheDocument())
+    expect(screen.getByText("Keep me")).toBeInTheDocument()
+  })
+
+  it("keeps warning about reminders that were never sent, including after leaving the page", async () => {
+    const overdue = todo("todo-late", "Pay rent", "2026-01-01T00:00:00.000Z")
+    const sent = { ...todo("todo-sent", "Call home", "2026-01-01T00:00:00.000Z"), remindedAt: "2026-01-01T00:00:01.000Z" }
+    const api = workbench(() => taskList([overdue, sent]))
+    expect(await screen.findAllByText("Saved, but the reminder may not arrive.")).toHaveLength(1)
+    expect(screen.getByText(/^Reminded /)).toBeInTheDocument()
+    api.remount()
+    expect(await screen.findAllByText("Saved, but the reminder may not arrive.")).toHaveLength(1)
   })
 })

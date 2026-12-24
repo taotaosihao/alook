@@ -2,7 +2,7 @@ import { withIdempotency } from "../services/idempotency"
 import { Hono, type Context } from "hono"
 import { queries } from "@alook/shared/db"
 import { TodoCreateRequestSchema, TodoUpdateRequestSchema } from "@alook/shared"
-import { requireCommunityActor } from "../middleware/auth"
+import { requireCommunityActor, requireHumanAuth } from "../middleware/auth"
 import { scheduleOwnerUserId } from "../services/schedule"
 import { wsDoFetch } from "../services/ws-do-client"
 import { getDb, getPrimaryDb } from "../services/db"
@@ -70,6 +70,10 @@ export const todosRoutes = new Hono<AppEnv>()
     if (!todo) return c.json({ error: "todo not found" }, 404)
     const response = c.json({ todo: queries.communityTodo.presentTodo(todo) })
     return body.dueAt !== undefined || body.status !== undefined ? confirmTodoAlarm(c, owner, response) : response
+  })
+  .delete("/:id", requireHumanAuth(), async (c) => {
+    const removed = await queries.communityTodo.remove(getPrimaryDb(c.env.DB), c.get("humanAuth")!.userId, c.req.param("id"))
+    return removed ? c.json({ ok: true }) : c.json({ error: "todo not found" }, 404)
   })
   .post("/:id/retry-reminder", requireCommunityActor(), async (c) => {
     const owner = scheduleOwnerUserId(c.get("actor")!)

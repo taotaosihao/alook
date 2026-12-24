@@ -57,6 +57,14 @@ export async function getDeviceFile(db: Database, ownerUserId: string, targetMac
   return file ?? null;
 }
 
+export async function deleteDeviceFile(db: Database, ownerUserId: string, targetMachineId: string, id: string) {
+  await db.delete(communityDeviceFile).where(and(
+    eq(communityDeviceFile.id, id),
+    eq(communityDeviceFile.ownerUserId, ownerUserId),
+    eq(communityDeviceFile.targetMachineId, targetMachineId),
+  ));
+}
+
 export function listExpiredDeviceFiles(db: Database, nowMs: number) {
   return db.select({ id: communityDeviceFile.id, ownerUserId: communityDeviceFile.ownerUserId })
     .from(communityDeviceFile)

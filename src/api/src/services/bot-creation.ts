@@ -50,6 +50,10 @@ export async function createBotForUser(
     return Response.json({ error: "Choose a model before saving" }, { status: 400 })
   }
 
+  if (body.allowedMachineIds?.length) {
+    return Response.json({ error: "Phone control can only be granted in bot settings" }, { status: 403 })
+  }
+
   const denied = await ctx.beforeCreate?.()
   if (denied) return denied
 

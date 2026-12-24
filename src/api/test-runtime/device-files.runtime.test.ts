@@ -284,6 +284,26 @@ describe("device files in workerd", () => {
     await expectDownload(emptyFile, machine.headers, empty)
   })
 
+  it("lets only the receiving mailbox delete a file and its stored bytes", async () => {
+    const owner = await human("Device File Delete")
+    const phone = await pair(owner.user.id, "Phone", "android")
+    const browser = owner.headers({ Origin: origin, [API_SESSION_ACCOUNT_HEADER]: owner.user.id })
+    const bytes = Buffer.from("remove me")
+    const sha256 = await hash(bytes)
+    const toPhone = await sent(await web.send(browser, phone.machineId, "phone.txt", sha256, bytes), owner.user.id)
+    const toWeb = await sent(await web.send(browser, webTarget.id, "web.txt", sha256, bytes), owner.user.id)
+    const remove = (base: string, id: string, headers: Record<string, string>) =>
+      worker.fetch(new Request(`${origin}${base}/${id}`, { method: "DELETE", headers }))
+    expect((await remove("/api/community/device-files", toPhone.id, browser)).status).toBe(404)
+    expect((await remove("/api/device-files", toWeb.id, phone.headers)).status).toBe(404)
+    expect((await remove("/api/community/device-files", toWeb.id, owner.headers({ Origin: "https://untrusted.alook.ai" }))).status).toBe(403)
+    expect((await remove("/api/community/device-files", toWeb.id, browser)).status).toBe(200)
+    expect((await remove("/api/device-files", toPhone.id, phone.headers)).status).toBe(200)
+    await expect((await web.read("/inbox", browser)).json()).resolves.toEqual({ files: [] })
+    await expect((await read("/inbox", phone.headers)).json()).resolves.toEqual({ files: [] })
+    await expect(runtimeEnv.COMMUNITY_MEDIA.head(deviceFileObjectKey(owner.user.id, toWeb.id))).resolves.toBeNull()
+  })
+
   it("hides pending and expired rows and retries expiry when deletion fails before removing D1 metadata", async () => {
     const owner = await human("Device File Expiry")
     const machine = await pair(owner.user.id, "Expiry", "linux")

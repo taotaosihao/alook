@@ -49,6 +49,7 @@ export * as communityThreadCreate from "./queries/community/thread-create-prefli
 export * as communityRefResolve from "./queries/community/ref-resolve";
 export * as communityMachine from "./queries/community/machine";
 export * as communityDeviceFile from "./queries/community/device-file";
+export * as communityPinnedPage from "./queries/community/pinned-page";
 export * as communityMachineSession from "./queries/community/machine-session-epoch";
 export * as communityBot from "./queries/community/bot";
 export * as communityBotCreation from "./queries/community/bot-creation";

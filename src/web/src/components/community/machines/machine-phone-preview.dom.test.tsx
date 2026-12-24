@@ -75,8 +75,8 @@ describe("Android machine phone preview", () => {
     const view = render(phoneCard(owner))
     expect(fetchFrame).not.toHaveBeenCalled()
 
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Start phone preview" })))
-    expect(view.getByRole("button", { name: "Stop phone preview" })).toHaveAttribute("aria-expanded", "true")
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
+    expect(view.getByRole("button", { name: "Hide phone screen" })).toHaveAttribute("aria-expanded", "true")
     expect(fetchFrame).toHaveBeenCalledTimes(1)
     const [url, request] = fetchFrame.mock.calls[0]!
     expect(url).toBe("/api/community/machines/phone/phone-preview")
@@ -87,13 +87,13 @@ describe("Android machine phone preview", () => {
     await advance(3_000)
     expect(fetchFrame).toHaveBeenCalledTimes(1)
     await act(async () => first.resolve(response(frame)))
-    expect(view.getByRole("img", { name: "Android phone virtual display" })).toHaveAttribute("src", `data:image/jpeg;base64,${jpeg}`)
+    expect(view.getByRole("img", { name: "Android phone phone screen" })).toHaveAttribute("src", `data:image/jpeg;base64,${jpeg}`)
     await advance(999)
     expect(fetchFrame).toHaveBeenCalledTimes(1)
     await advance(1)
     expect(fetchFrame).toHaveBeenCalledTimes(2)
 
-    fireEvent.click(view.getByRole("button", { name: "Stop phone preview" }))
+    fireEvent.click(view.getByRole("button", { name: "Hide phone screen" }))
     expect(fetchFrame.mock.calls[1]?.[1]?.signal?.aborted).toBe(true)
     expect(view.queryByRole("img")).toBeNull()
     await act(async () => late.resolve(response(frame)))
@@ -109,7 +109,7 @@ describe("Android machine phone preview", () => {
     vi.useFakeTimers()
     changeVisibility("hidden")
     const view = render(phoneCard(owner))
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Start phone preview" })))
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
     await advance(3_000)
     expect(fetchFrame).not.toHaveBeenCalled()
 
@@ -131,22 +131,22 @@ describe("Android machine phone preview", () => {
   })
 
   it.each([
-    { name: "the phone stops sharing", body: { available: false }, status: 200, message: "Share your virtual display in Alook on your phone, then try again." },
-    { name: "an off response includes a frame", body: { available: false, jpeg }, status: 200, message: "Couldn’t load phone preview. Try again." },
-    { name: "a sharing response omits the frame", body: { available: true }, status: 200, message: "Couldn’t load phone preview. Try again." },
-    { name: "a frame is malformed", body: { available: true, jpeg: "data:image/svg+xml;base64,aW52YWxpZA==" }, status: 200, message: "Couldn’t load phone preview. Try again." },
-    { name: "the request fails", body: { error: "MACHINE_OFFLINE" }, status: 503, message: "Couldn’t load phone preview. Try again." },
+    { name: "the phone stops sharing", body: { available: false }, status: 200, message: "Turn on Phone control and screen sharing in Alook on your phone, then try again." },
+    { name: "an off response includes a frame", body: { available: false, jpeg }, status: 200, message: "Couldn’t load the phone screen. Try again." },
+    { name: "a sharing response omits the frame", body: { available: true }, status: 200, message: "Couldn’t load the phone screen. Try again." },
+    { name: "a frame is malformed", body: { available: true, jpeg: "data:image/svg+xml;base64,aW52YWxpZA==" }, status: 200, message: "Couldn’t load the phone screen. Try again." },
+    { name: "the request fails", body: { error: "MACHINE_OFFLINE" }, status: 503, message: "Couldn’t load the phone screen. Try again." },
   ])("clears the previous frame and stops when $name", async ({ body, status, message }) => {
     const owner = await createCommunityQueryOwner()
     fetchFrame.mockResolvedValueOnce(response(frame)).mockResolvedValueOnce(response(body, status))
     vi.useFakeTimers()
     const view = render(phoneCard(owner))
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Start phone preview" })))
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
     expect(view.getByRole("img")).toBeVisible()
     await advance(1_000)
     expect(view.queryByRole("img")).toBeNull()
     expect(view.getByRole("status")).toHaveTextContent(message)
-    expect(view.getByRole("button", { name: "Start phone preview" })).toHaveAttribute("aria-expanded", "false")
+    expect(view.getByRole("button", { name: "View phone screen" })).toHaveAttribute("aria-expanded", "false")
     await advance(3_000)
     expect(fetchFrame).toHaveBeenCalledTimes(2)
   })
@@ -157,9 +157,9 @@ describe("Android machine phone preview", () => {
     fetchFrame.mockReturnValueOnce(late.promise)
     vi.useFakeTimers()
     const view = render(phoneCard(owner))
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Start phone preview" })))
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
     await advance(12_000)
-    expect(view.getByRole("status")).toHaveTextContent("Couldn’t load phone preview. Try again.")
+    expect(view.getByRole("status")).toHaveTextContent("Couldn’t load the phone screen. Try again.")
     expect(fetchFrame.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
     await act(async () => late.resolve(response(frame)))
     await advance(3_000)
@@ -174,11 +174,11 @@ describe("Android machine phone preview", () => {
     fetchFrame.mockReturnValueOnce(late.promise)
     vi.useFakeTimers()
     const view = render(phoneCard(owner))
-    await act(async () => fireEvent.click(view.getByRole("button", { name: "Start phone preview" })))
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
     view.rerender(event === "account change" ? phoneCard(nextOwner) : phoneCard(owner, { ...phone, status: "offline" }))
     expect(fetchFrame.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
-    if (event === "account change") expect(view.getByRole("button", { name: "Start phone preview" })).toBeVisible()
-    else expect(view.queryByRole("button", { name: /phone preview/i })).toBeNull()
+    if (event === "account change") expect(view.getByRole("button", { name: "View phone screen" })).toBeVisible()
+    else expect(view.queryByRole("button", { name: /phone screen/i })).toBeNull()
     await act(async () => late.resolve(response(frame)))
     await advance(3_000)
     expect(view.queryByRole("img")).toBeNull()

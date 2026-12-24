@@ -39,6 +39,7 @@ import {
   releasesSyncRoutes,
 } from "./routes/releases"
 import { todosRoutes } from "./routes/todos"
+import { pinnedPagesRoutes } from "./routes/pinned-pages"
 import { scheduleRoutes } from "./routes/schedule"
 import { serversRoutes } from "./routes/servers"
 import { stripeWebhookRoutes } from "./routes/stripe-webhook"
@@ -71,6 +72,7 @@ const apiApp = new Hono<AppEnv>()
   .route("/community/notifications", notificationsDevicesRoutes)
   .route("/community/schedule", scheduleRoutes)
   .route("/community/todos", todosRoutes)
+  .route("/community/pinned-pages", pinnedPagesRoutes)
   .route("/community/channel-ref", channelRefRoutes)
   .route("/community/share-image", shareImageRoutes)
   .route("/community/analytics", analyticsRoutes)

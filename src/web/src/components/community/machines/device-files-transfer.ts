@@ -3,11 +3,11 @@ import { z } from "zod"
 import { hasAccountDeletionAuthTransition, redirectToSignIn, type ApiRequestOptions } from "@/lib/api/client"
 import { ApiError, UnauthorizedError } from "@/lib/errors"
 import { SESSION_ACCOUNT_HEADER, SESSION_ACCOUNT_MISMATCH_HEADER } from "@/lib/session-account"
+import { DeviceFileError } from "./device-files-error"
 import { isDeviceFileName, packDeviceFileFolder, readDeviceFileFolder, type DeviceFileFolder } from "./device-files-zip"
 
 export const DEVICE_FILES_API = "/api/community/device-files"
 export const WEB_DEVICE_FILE_TARGET = "web"
-export const DEVICE_FILE_LIMIT = "16 MiB"
 export const DEVICE_FILE_TIMEOUT_MS = 120_000
 export const DEVICE_FILE_CONTENT_TYPE = "application/octet-stream"
 
@@ -34,18 +34,16 @@ export type DeviceFileSource =
   | { kind: "file"; name: string; size: number; file: File }
   | ({ kind: "folder" } & DeviceFileFolder)
 
-export class DeviceFileError extends Error {}
-
 export function selectDeviceFileSource(files: readonly File[], folder: boolean): DeviceFileSource {
   if (folder) return { kind: "folder", ...readDeviceFileFolder(files, MAX_FILE_BYTES) }
   const file = files[0]
-  if (!file || !isDeviceFileName(file.name)) throw new Error("Choose a file with a valid name.")
-  if (file.size > MAX_FILE_BYTES) throw new Error(`Choose a file up to ${DEVICE_FILE_LIMIT}.`)
+  if (!file || !isDeviceFileName(file.name)) throw new DeviceFileError("files.error.name")
+  if (file.size > MAX_FILE_BYTES) throw new DeviceFileError("files.error.size")
   return { kind: "file", name: file.name, size: file.size, file }
 }
 
 async function sha256(bytes: ArrayBuffer): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new DeviceFileError("Open Alook over HTTPS to verify files.")
+  if (!globalThis.crypto?.subtle) throw new DeviceFileError("files.error.https")
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
@@ -55,13 +53,13 @@ export async function prepareDeviceFile(source: DeviceFileSource, assertActive: 
     ? await packDeviceFileFolder(source, assertActive)
     : await source.file.arrayBuffer()
   assertActive()
-  if (bytes.byteLength !== source.size) throw new DeviceFileError("The selected file changed. Choose it again.")
+  if (bytes.byteLength !== source.size) throw new DeviceFileError("files.error.changed")
   const hash = await sha256(bytes)
   assertActive()
   return { bytes, hash }
 }
 
-type DownloadOptions = Pick<ApiRequestOptions, "assertActive" | "authenticationAccount" | "onUnauthorized"> & { signal: AbortSignal }
+type DownloadOptions = Pick<ApiRequestOptions, "assertActive" | "authenticationAccount" | "onUnauthorized"> & { signal: AbortSignal; onProgress?: (receivedBytes: number) => void }
 
 export async function downloadDeviceFile(file: WebInboxFile, options: DownloadOptions): Promise<Blob> {
   const account = options.authenticationAccount
@@ -71,7 +69,7 @@ export async function downloadDeviceFile(file: WebInboxFile, options: DownloadOp
     signal.throwIfAborted()
     options.assertActive?.()
   }
-  const invalid = () => new DeviceFileError("File verification failed. Refresh the inbox and try again.")
+  const invalid = () => new DeviceFileError("files.error.verify")
 
   assertActive()
   const response = await fetch(`${DEVICE_FILES_API}/${encodeURIComponent(file.id)}/download`, {
@@ -97,7 +95,7 @@ export async function downloadDeviceFile(file: WebInboxFile, options: DownloadOp
       redirectToSignIn(account)
       throw new UnauthorizedError()
     }
-    if (response.status === 404) throw new DeviceFileError("This file is unavailable. Refresh the inbox.")
+    if (response.status === 404) throw new DeviceFileError("files.error.gone")
     if (response.status === 502) throw invalid()
     if (!response.ok) throw new ApiError("Download failed", response.status)
     if (response.headers.get("X-Device-File-Size") !== String(file.size)
@@ -115,6 +113,7 @@ export async function downloadDeviceFile(file: WebInboxFile, options: DownloadOp
         if (end > bytes.length) throw invalid()
         bytes.set(chunk.value, offset)
         offset = end
+        options.onProgress?.(offset)
       }
     } finally {
       reader?.releaseLock()

@@ -2,6 +2,7 @@
 
 import type { MachineSummary } from "@/hooks/community/use-machines"
 import { machineName } from "@/lib/community/bots/machine-name"
+import { useT } from "@/lib/i18n"
 import { tid } from "@/lib/community/testids"
 import {
   AlertDialog,
@@ -19,19 +20,20 @@ export function MachineRefreshDialog({ machine, onOpenChange, onConfirm }: {
   onOpenChange: (open: boolean) => void
   onConfirm: (machine: MachineSummary) => void
 }) {
+  const t = useT()
   return (
     <AlertDialog open={Boolean(machine)} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Restart {machine ? machineName(machine) : "machine"}?</AlertDialogTitle>
+          <AlertDialogTitle>{t("machines.restartTitle", { name: machine ? machineName(machine) : t("machines.machineWord") })}</AlertDialogTitle>
           <AlertDialogDescription>
-            Restarts Alook on this machine so it picks up newly installed AI agents or sign-in changes. Active bots will pause briefly and reconnect automatically.
+            {t("machines.restartDesc")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("machines.cancel")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" data-testid={tid.machineRefreshConfirm} onClick={() => machine && onConfirm(machine)}>
-            Restart
+            {t("machines.restart")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

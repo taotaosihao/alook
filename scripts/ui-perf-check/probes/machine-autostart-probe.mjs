@@ -2,19 +2,17 @@ import { settleFrames } from '../lib.mjs'
 import { withAlookCdpTrace } from './shell-and-channel-probes.mjs'
 
 export async function runMachineAutostartProbe({ page, cdp, coveredSurfaces, scenarioTraces }) {
-  const trigger = page.getByRole('button', { name: 'Startup', exact: true }).first()
+  const trigger = page.getByRole('button', { name: 'Start with computer', exact: true }).first()
   await trigger.waitFor({ state: 'visible', timeout: 15000 })
   const { analysis } = await withAlookCdpTrace(cdp, page, 'machine_autostart_dialog', async () => {
     await trigger.click()
     const dialog = page.getByTestId('machine-autostart-dialog')
     await dialog.waitFor({ state: 'visible' })
-    await dialog.getByRole('button', { name: 'Install startup', exact: true }).click()
     const toggle = dialog.getByRole('switch')
-    await toggle.waitFor()
-    await toggle.click()
-    await dialog.getByText('Startup is installed and turned off.', { exact: true }).waitFor()
-    await dialog.getByRole('button', { name: 'Uninstall startup', exact: true }).click()
-    await dialog.getByText('Startup is not installed.', { exact: true }).waitFor()
+    for (const state of ['true', 'false']) {
+      await toggle.click()
+      await dialog.locator(`[role="switch"][aria-checked="${state}"]`).waitFor()
+    }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     await settleFrames(page, 2)

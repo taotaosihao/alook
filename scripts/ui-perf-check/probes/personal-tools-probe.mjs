@@ -2,11 +2,11 @@ import { settleFrames } from '../lib.mjs'
 import { withAlookCdpTrace } from './shell-and-channel-probes.mjs'
 
 export async function runPersonalToolsProbe({ page, cdp, baseUrl, coveredSurfaces, scenarioTraces }) {
-  for (const [tool, label, surface] of [
-    ['pages', 'Pin Page', 'workbench_pages'],
-    ['tasks', 'New task', 'workbench_todos'],
+  for (const [path, label, surface] of [
+    ['/c/me/machines?tool=pages', 'Pin page', 'workbench_pages'],
+    ['/c/me/schedule?tab=tasks', 'New to-do', 'workbench_todos'],
   ]) {
-    await page.goto(`${baseUrl}/c/me/machines?tool=${tool}`, { waitUntil: 'domcontentloaded' })
+    await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
     const button = page.getByRole('button', { name: label, exact: true })
     await button.waitFor({ state: 'visible' })
     const dialog = page.getByRole('dialog', { name: label, exact: true })

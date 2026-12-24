@@ -62,7 +62,7 @@ import { selectOwnerScopedBotIds } from "./bot-remote";
 
 export { recordBotModelObservation } from "./bot-model-observation";
 export {
-  getMachineForOwner,
+  findUnownedMachineId, getMachineForOwner,
   hasBotMachineAccess,
   listAllowedMachineIdsByBotForOwner,
   listAllowedMachineIdsForBot,

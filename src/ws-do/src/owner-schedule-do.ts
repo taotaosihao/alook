@@ -17,19 +17,21 @@ const log = createLogger({ service: "owner-schedule-do" })
 const OWNER_USER_ID_KEY = "ownerUserId"
 const ALARM_EVENT_BATCH_LIMIT = 25
 const RESYNC_RUN_BATCH_LIMIT = 50
+const TODO_RETRY_DELAY_MS = 60_000
 
 type ScheduleChangeReason = "created" | "updated" | "deleted" | "run_updated"
 
 export class OwnerScheduleDurableObject extends DurableObject<Env> {
   private readonly inFlightRuns = new Set<string>()
 
-  private async syncAlarmFromD1(ownerUserId: string, nowMs: number): Promise<number | null> {
+  private async syncAlarmFromD1(ownerUserId: string, nowMs: number, overdueTodoRetryMs = nowMs): Promise<number | null> {
     const db = createDb(this.env.DB)
     const [scheduleAlarm, todoAlarm] = await Promise.all([
       withD1Retry(() => queries.communitySchedule.getEarliestNextRunMs(db, ownerUserId), { route: "owner-schedule:earliest-next-run" }),
       withD1Retry(() => queries.communityTodo.earliest(db, ownerUserId), { route: "owner-schedule:earliest-todo" }),
     ])
-    const times = [scheduleAlarm, todoAlarm].filter((value): value is number => value !== null)
+    const nextTodoAlarm = todoAlarm !== null && todoAlarm <= nowMs ? overdueTodoRetryMs : todoAlarm
+    const times = [scheduleAlarm, nextTodoAlarm].filter((value): value is number => value !== null)
     const nextAlarmMs = times.length ? Math.min(...times) : null
     if (nextAlarmMs !== null) {
       await Promise.all([
@@ -212,10 +214,25 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
 
     const db = createDb(this.env.DB)
     const nowMs = Date.now()
-    const dueTodos = await queries.communityTodo.due(db, ownerUserId, nowMs)
+    // A todo that cannot be delivered must not hold back the owner's schedule or re-arm the alarm at once.
+    let retryTodosLater = false
+    const dueTodos = await withD1Retry(
+      () => queries.communityTodo.due(db, ownerUserId, nowMs),
+      { route: "owner-schedule:list-due-todos" },
+    ).catch((error: unknown) => {
+      retryTodosLater = true
+      log.warn("todo_list_due_failed", { ownerUserId, error: String(error) })
+      return []
+    })
     for (const todo of dueTodos) {
-      const message = await queries.communityTodo.deliver(db, ownerUserId, todo, nowMs)
-      if (!message) continue
+      const message = await queries.communityTodo.deliver(db, ownerUserId, todo, nowMs).catch((error: unknown) => {
+        log.warn("todo_deliver_failed", { todoId: todo.id, error: String(error) })
+        return null
+      })
+      if (!message) {
+        retryTodosLater = true
+        continue
+      }
       try {
         const wake = await buildUnreadWakeCommand(db, { messageId: message.id, botUserId: todo.botUserId })
         if (wake.state === "ready") await this.pushAgentEventToMachine(wake.machineId, wake.command)
@@ -245,7 +262,7 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
       : []
     const runsToDispatch = claimed.filter((item) => item.run.status === "pending")
 
-    await this.syncAlarmFromD1(ownerUserId, nowMs)
+    await this.syncAlarmFromD1(ownerUserId, nowMs, retryTodosLater ? nowMs + TODO_RETRY_DELAY_MS : nowMs)
 
     const doNamesCache = new Map<string, Promise<string[]>>()
     const dispatchCache = createPrivateInboxDispatchCache()

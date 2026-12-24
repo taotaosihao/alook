@@ -325,12 +325,19 @@ it.each(["offline", "wake-error", "bot-broadcast-error"])("broadcasts owner unre
   mocks.todoEarliest.mockReset().mockResolvedValue(null)
 })
 
-it("leaves failed durable writes for the platform alarm retry without marking delivery complete", async () => {
-  const storage = { get: vi.fn(async () => "owner"), deleteAll: vi.fn(), deleteAlarm: vi.fn(), setAlarm: vi.fn() }
-  mocks.todoDue.mockResolvedValueOnce([{ id: "todo_failed" }])
-  mocks.todoDeliver.mockRejectedValueOnce(new Error("D1 write unavailable"))
-  const obj = new OwnerScheduleDurableObject({ storage } as unknown as DurableObjectState, { DB: {} } as Env)
-  await expect(obj.alarm()).rejects.toThrow("D1 write unavailable")
-  expect(storage.deleteAlarm).not.toHaveBeenCalled()
-  expect(storage.deleteAll).not.toHaveBeenCalled()
+it("retries a failed reminder a minute later without holding back other reminders or schedules", async () => {
+  const storage = { get: vi.fn(async () => "owner"), put: vi.fn(), deleteAll: vi.fn(), deleteAlarm: vi.fn(), setAlarm: vi.fn(async (_at: number) => undefined) }
+  mocks.todoDue.mockResolvedValueOnce([{ id: "todo_failed" }, { id: "todo_ok", botUserId: "bot", channelId: "dm" }])
+  mocks.todoDeliver.mockReset().mockRejectedValueOnce(new Error("D1 write unavailable")).mockResolvedValueOnce({ id: "reminder" })
+  mocks.buildWake.mockReset().mockResolvedValue({ state: "blocked" })
+  mocks.todoEarliest.mockResolvedValueOnce(1000)
+  mocks.getEarliestNextRunMs.mockResolvedValueOnce(null)
+  mocks.listDueEventsForOwner.mockClear()
+  const env = { DB: {}, WS_DO: { idFromName: (name: string) => name, get: () => ({ fetch: async () => Response.json({}) }) } } as unknown as Env
+  const before = Date.now()
+  await new OwnerScheduleDurableObject({ storage } as unknown as DurableObjectState, env).alarm()
+  expect(mocks.todoDeliver).toHaveBeenCalledTimes(2)
+  expect(mocks.listDueEventsForOwner).toHaveBeenCalledOnce()
+  expect(storage.setAlarm).toHaveBeenCalledOnce()
+  expect(storage.setAlarm.mock.calls[0]![0]).toBeGreaterThanOrEqual(before + 60_000)
 })

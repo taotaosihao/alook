@@ -83,12 +83,22 @@ describe("tab-route-key", () => {
   })
 
   it("keeps tool tabs distinct without retaining unrecognized actions or reconnect requests", () => {
-    expect(normalizeTabRouteKey("/c/me/machines?tool=tasks&reconnect=demo")).toMatchObject({
-      routeKey: "/c/me/machines?tool=tasks",
-      href: "/c/me/machines?tool=tasks",
-      defaultTitle: "Tasks & reminders",
+    expect(normalizeTabRouteKey("/c/me/machines?tool=pages&reconnect=demo")).toMatchObject({
+      routeKey: "/c/me/machines?tool=pages",
+      href: "/c/me/machines?tool=pages",
+      defaultTitle: "Pinned pages",
     })
     expect(normalizeTabRouteKey("/c/me/machines?tool=constructor")?.href).toBe("/c/me/machines")
+  })
+
+  it("sends saved links for moved tools to their new page", () => {
+    expect(normalizeTabRouteKey("/c/me/machines?tool=tasks")).toMatchObject({
+      routeKey: "/c/me/schedule",
+      href: "/c/me/schedule?tab=tasks",
+    })
+    for (const tool of ["workbench", "settings", "preview", "startup"]) {
+      expect(normalizeTabRouteKey(`/c/me/machines?tool=${tool}`)?.href).toBe("/c/me/machines")
+    }
   })
 
   it("canonicalizes percent-encoded and raw path segments to the same routeKey", () => {

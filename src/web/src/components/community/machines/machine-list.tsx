@@ -51,6 +51,7 @@ import { dismissWebDesktopDownloadPrompt } from "@/lib/community/web-desktop-dow
 import { trackDesktopDownloadClicked } from "@/lib/analytics"
 import { tid } from "@/lib/community/testids"
 import { removeCommunityParam } from "@/lib/community/navigation/community-route"
+import { useT } from "@/lib/i18n"
 import { MachineCapacityUsage, MachineLimitDialog } from "./machine-capacity"
 import { HOME_TAB_COLUMN_CLASS } from "../home-tab-layout"
 import { useSkeletonRevealMotion } from "@/hooks/use-surface-continuity-motion"
@@ -104,14 +105,16 @@ export function MachineUpdateDialog({
   onOpenChange: (open: boolean) => void
   onConfirm: (machine: MachineSummary) => void
 }) {
+  const t = useT()
   return (
     <ConfirmDialog
       alert
       open={!!machine}
       onOpenChange={onOpenChange}
-      title={`Update ${machine ? machineName(machine) : "this machine"}?`}
-      description="Alook on this machine will install the latest update and restart. Active bots on this machine will pause and reconnect automatically when the update finishes."
-      confirmLabel="Install update"
+      title={t("machines.updateTitle", { name: machine ? machineName(machine) : t("machines.thisMachine") })}
+      description={t("machines.updateDesc")}
+      cancelLabel={t("machines.cancel")}
+      confirmLabel={t("machines.updateConfirm")}
       confirmTestId={tid.machineUpdateConfirm}
       onConfirm={() => { if (machine) onConfirm(machine) }}
     />
@@ -119,6 +122,7 @@ export function MachineUpdateDialog({
 }
 
 export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: ReactNode } = {}) {
+  const t = useT()
   const { router, searchParams, routeCommitted } = useCommunityModuleLocation()
   const queryClient = useQueryClient()
   const origin = useCommunityMutationOrigin()
@@ -218,7 +222,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
     if (!isSelfHosted) {
       if (!capacity) {
         void queryClient.invalidateQueries({ queryKey: communityKeys.machines() })
-        toast.error("Couldn’t load your machine allowance. Refresh and try again.")
+        toast.error(t("machines.allowanceError"))
         return
       }
       if (capacity.ownedCount >= capacity.limit) {
@@ -230,7 +234,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
     setConnectedHostname(null)
     getCommunityRuntime(queryClient).ui.actions.setAcceptedMachinePairing(null)
     setPairOpen(true)
-  }, [capacity, isSelfHosted, queryClient, setConnectedHostname, setLimitOpen, setPairMode, setPairOpen, setPendingTokenId])
+  }, [capacity, isSelfHosted, queryClient, setConnectedHostname, setLimitOpen, setPairMode, setPairOpen, setPendingTokenId, t])
 
   const closePair = useCallback((open: boolean) => {
     setPairOpen(open)
@@ -251,9 +255,9 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
       setLimitOpen(true)
     } catch {
       try { assert() } catch { return }
-      toast.error("Couldn’t refresh your machine allowance. Refresh and try again.")
+      toast.error(t("machines.allowanceRefreshError"))
     }
-  }, [closePair, queryClient, setLimitOpen, source])
+  }, [closePair, queryClient, setLimitOpen, source, t])
 
   const openReconnectSheet = useCallback((machine: MachineSummary) => {
     setPairMode({
@@ -313,7 +317,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
       try { assert() } catch { return }
       if (error instanceof DOMException && error.name === "AbortError") return
       toast.error(error instanceof Error && error.message === "MACHINE_HAS_BOTS"
-        ? "This machine now has bots on it — delete or move them first" : getErrorMessage(error, "Couldn't delete the machine"))
+        ? t("machines.deleteHasBots") : getErrorMessage(error, t("machines.deleteError")))
     }
   }
 
@@ -368,14 +372,14 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
       void queryClient.invalidateQueries({ queryKey: communityKeys.machines(), exact: true })
       try { assert.assertOwner() } catch { return }
       if (getMachineUpdateSnapshot(queryClient).get(machine.id)?.phase === "accepted") {
-        toast.success("Update requested — the machine will restart and reconnect")
+        toast.success(t("machines.updateRequested"))
       }
     } catch (error) {
       if (!isOwnerCurrent()) {
         clearMachineUpdates(queryClient, { machineId: machine.id, requestId })
         return
       }
-      const reason = formatMachineUpdateRequestError(error, "Couldn't start the update")
+      const reason = formatMachineUpdateRequestError(error, t("machines.updateStartError"))
       settleMachineUpdates(queryClient, requestId, [], [machine.id], { [machine.id]: reason })
       try { assert.assertOwner() } catch { return }
       toast.error(reason)
@@ -392,11 +396,11 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
     try {
       await machineCommand.mutateAsync({ kind, id: machine.id, token, assert })
       assert()
-      toast.success(kind === "stop" ? "Disconnect requested" : "Restart requested")
+      toast.success(t(kind === "stop" ? "machines.disconnectRequested" : "machines.restartRequested"))
     } catch (error) {
       if (kind === "stop" && !wasSuppressed) clearSuppressedLocalAutoRestart(machine.id)
       try { assert() } catch { return }
-      if (!(error instanceof DOMException && error.name === "AbortError")) toast.error(getErrorMessage(error, kind === "stop" ? "Couldn't disconnect this machine" : "Couldn't restart this machine"))
+      if (!(error instanceof DOMException && error.name === "AbortError")) toast.error(getErrorMessage(error, t(kind === "stop" ? "machines.disconnectError" : "machines.restartError")))
     } finally {
       setPendingCommands((current) => { const next = new Map(current); next.delete(machine.id); return next })
     }
@@ -406,7 +410,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
     ? bots.filter((b) => b.machineId === confirmDelete.id)
     : []
 
-  const backBar = <HomeMobileHeader title="Machines" onBack={onBack} />
+  const backBar = <HomeMobileHeader title={t("machines.title")} onBack={onBack} />
   const limitDialog = isSelfHosted ? null : <MachineLimitDialog open={limitOpen} onOpenChange={setLimitOpen} onViewPlan={viewPlan} summary={capacity} offers={billing.data?.offers} reconnect={pairMode.kind === "reconnect"} />
   const usage = isSelfHosted ? null : <MachineCapacityUsage summary={capacity} onViewPlan={viewPlan} />
   const isAtCapacity = !isSelfHosted && Boolean(capacity && capacity.limit > 0 && capacity.ownedCount >= capacity.limit)
@@ -424,7 +428,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
       <div className="flex min-h-0 flex-1 flex-col">
         {backBar}
         {tools}
-        <ConversationResolutionErrorFrame as="div" title="Couldn't load your machines" retrying={retryingMachines} onRetry={() => { void retryMachines() }} />
+        <ConversationResolutionErrorFrame as="div" title={t("machines.loadError")} retrying={retryingMachines} onRetry={() => { void retryMachines() }} />
       </div>
     )
   }
@@ -444,7 +448,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
         <div data-slot="home-tab-column" className={cn(HOME_TAB_COLUMN_CLASS, "flex flex-col gap-6", isEmpty && "flex-1")}>
           <header data-slot="community-machines-heading" className={MACHINE_LIST_HEADING_CLASS}>
             <div data-slot="community-machines-heading-copy" className={MACHINE_LIST_HEADING_COPY_CLASS}>
-              <h1 className={onBack ? "text-xl font-medium text-foreground max-sm:sr-only" : "text-xl font-medium text-foreground"}>Machines</h1>
+              <h1 className={onBack ? "text-xl font-medium text-foreground max-sm:sr-only" : "text-xl font-medium text-foreground"}>{t("machines.title")}</h1>
               {usage}
             </div>
             {!isEmpty ? (
@@ -460,12 +464,12 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
                   title={
                     isAtCapacity
                       ? canUpgradeMachines
-                        ? "Machine limit reached — click to upgrade or free a slot"
-                        : "Machine limit reached — remove a machine to free a slot"
+                        ? t("machines.limitUpgrade")
+                        : t("machines.limitRemove")
                       : undefined
                   }
                 >
-                  Connect a machine
+                  {t("machines.connect")}
                 </Button>
               </div>
             ) : null}
@@ -517,10 +521,10 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
               </div>
               <div className="flex flex-col items-center gap-1.5">
                 <h2 className="text-lg font-medium tracking-tight text-foreground">
-                  No machines yet
+                  {t("machines.emptyTitle")}
                 </h2>
                 <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-                  Connect a computer to run local coding agents and keep your bots online.
+                  {t("machines.emptyDesc")}
                 </p>
               </div>
               <div
@@ -534,7 +538,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
                   onClick={openPair}
                   disabled={capacityPending}
                 >
-                  Connect a machine
+                  {t("machines.connect")}
                 </Button>
                 {!isDesktopApp ? (
                   <Button
@@ -554,7 +558,7 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
                       />
                     }
                   >
-                    Download Desktop app
+                    {t("machines.downloadDesktop")}
                     <ArrowUpRight aria-hidden="true" className="size-4" />
                   </Button>
                 ) : null}
@@ -591,9 +595,10 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
         alert
         open={Boolean(confirmStop)}
         onOpenChange={(open) => !open && setStopMachineId(null)}
-        title={`Disconnect ${confirmStop ? machineName(confirmStop) : "this machine"}?`}
-        description="Bots running on this machine will go offline until you reconnect it."
-        confirmLabel="Disconnect"
+        title={t("machines.disconnectTitle", { name: confirmStop ? machineName(confirmStop) : t("machines.thisMachine") })}
+        description={t("machines.disconnectDesc")}
+        cancelLabel={t("machines.cancel")}
+        confirmLabel={t("machines.disconnect")}
         onConfirm={() => {
           if (!confirmStop) return
           const target = confirmStop
@@ -606,13 +611,15 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
         open={!!confirmDelete}
         onOpenChange={(o) => !o && setConfirmDelete(null)}
         title={botsToDelete.length > 0
-          ? `Can't delete ${confirmDelete?.hostname || "machine"}`
-          : `Delete ${confirmDelete?.hostname || "machine"}?`}
+          ? t("machines.deleteBlockedTitle", { name: confirmDelete?.hostname || t("machines.machineWord") })
+          : t("machines.deleteTitle", { name: confirmDelete?.hostname || t("machines.machineWord") })}
         description={botsToDelete.length > 0
-          ? `This machine still has ${botsToDelete.length === 1 ? `a bot ("${botsToDelete[0].name}")` : `${botsToDelete.length} bots (${botsToDelete.map((b) => b.name).join(", ")})`} running on it. Delete ${botsToDelete.length === 1 ? "it" : "them"} from the My Bots page first — machines can't be deleted while they still have bots on them.`
-          : "Alook on this machine will disconnect right away. You'll need to connect it again if you want to use it later."}
-        cancelLabel={botsToDelete.length > 0 ? "Close" : "Cancel"}
-        confirmLabel={botsToDelete.length > 0 ? "Manage bots" : "Delete"}
+          ? botsToDelete.length === 1
+            ? t("machines.deleteOneBot", { name: botsToDelete[0].name })
+            : t("machines.deleteManyBots", { count: botsToDelete.length, names: botsToDelete.map((b) => b.name).join(", ") })
+          : t("machines.deleteDesc")}
+        cancelLabel={t(botsToDelete.length > 0 ? "machines.close" : "machines.cancel")}
+        confirmLabel={t(botsToDelete.length > 0 ? "machines.manageBots" : "machines.delete")}
         confirmVariant={botsToDelete.length > 0 ? "default" : "destructive"}
         onConfirm={() => {
           if (botsToDelete.length > 0) {

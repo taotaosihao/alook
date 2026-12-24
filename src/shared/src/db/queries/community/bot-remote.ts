@@ -109,28 +109,34 @@ export async function listAllowedMachineIdsByBotForOwner(
   return map;
 }
 
+function uniqueMachineIds(machineIds: readonly string[]): string[] {
+  return Array.from(new Set(machineIds.map((id) => id.trim()).filter(Boolean)));
+}
+
+export async function findUnownedMachineId(
+  db: Database,
+  ownerUserId: string,
+  machineIds: readonly string[],
+): Promise<string | null> {
+  const unique = uniqueMachineIds(machineIds);
+  if (unique.length === 0) return null;
+  const owned = await db
+    .select({ id: communityMachine.id })
+    .from(communityMachine)
+    .where(and(eq(communityMachine.userId, ownerUserId), inArray(communityMachine.id, unique)));
+  const ownedSet = new Set(owned.map((row) => row.id));
+  return unique.find((id) => !ownedSet.has(id)) ?? null;
+}
+
 export async function replaceAllowedMachineIdsForBot(
   db: Database,
   ownerUserId: string,
   botUserId: string,
   machineIds: readonly string[],
 ): Promise<{ ok: true; allowedMachineIds: string[] } | { ok: false; invalidMachineId: string }> {
-  const unique = Array.from(new Set(machineIds.map((id) => id.trim()).filter(Boolean)));
-  if (unique.length > 0) {
-    const owned = await db
-      .select({ id: communityMachine.id })
-      .from(communityMachine)
-      .where(
-        and(
-          eq(communityMachine.userId, ownerUserId),
-          inArray(communityMachine.id, unique),
-        ),
-      );
-    const ownedSet = new Set(owned.map((row) => row.id));
-    for (const id of unique) {
-      if (!ownedSet.has(id)) return { ok: false, invalidMachineId: id };
-    }
-  }
+  const unique = uniqueMachineIds(machineIds);
+  const invalidMachineId = await findUnownedMachineId(db, ownerUserId, unique);
+  if (invalidMachineId !== null) return { ok: false, invalidMachineId };
   const clear = db.delete(communityBotMachineAccess).where(
     and(
       eq(communityBotMachineAccess.ownerUserId, ownerUserId),

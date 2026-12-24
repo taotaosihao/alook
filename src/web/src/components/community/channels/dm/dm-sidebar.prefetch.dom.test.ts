@@ -63,7 +63,7 @@ describe("DmSidebar navigation intent", () => {
     const pending = render(createElement(DmSidebarSkeleton))
     expect(pending.queryByText("Direct Messages")).toBeNull()
     expect(pending.container.querySelector('[data-slot="skeleton"].w-24')).toBeNull()
-    expect(pending.container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(22)
+    expect(pending.container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(20)
   })
 
   it("keeps shortcuts outside the independently scrolling DM list", () => {
@@ -144,21 +144,6 @@ describe("DmSidebar navigation intent", () => {
     expect(onShowMachines).toHaveBeenCalledTimes(2)
     expect(onShowBots).toHaveBeenCalledTimes(2)
 
-  })
-
-  it("links directly to tools, keeping only the active section selected", () => {
-    const onShowTools = vi.fn()
-    const view = render(createElement(DmSidebar, {
-      dms: [], activeDm: null, onPickDm: vi.fn(), onShowFriends: vi.fn(), onShowMachines: vi.fn(),
-      onShowTools, activeTool: "workbench",
-    }))
-    const workbench = view.getByRole("link", { name: "Tools" })
-    expect(workbench).toHaveAttribute("aria-current", "page")
-    expect(workbench).toHaveAttribute("href", "/c/me/machines?tool=workbench")
-    expect(view.getByRole("link", { name: "Friends" })).not.toHaveAttribute("aria-current")
-    const settings = view.getByRole("link", { name: "Settings" })
-    fireEvent.click(settings)
-    expect(onShowTools).toHaveBeenCalledWith("settings")
   })
 
   it("places Privacy directly after My Bots without navigating on hover", () => {

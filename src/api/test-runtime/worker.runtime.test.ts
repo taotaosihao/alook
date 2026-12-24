@@ -2105,6 +2105,9 @@ it("lets a browser owner select their bot and recover a saved reminder after an 
   await expect(retried.json()).resolves.toMatchObject({ todo: expected })
   expect(await queries.communityTodo.get(db, owner.ownerId, todo.id)).toEqual(newer)
   await expect((await owner.request("", "GET")).json()).resolves.toMatchObject({ todos: [expected] })
+  expect((await other.request(`/${todo.id}`, "DELETE")).status).toBe(404)
+  expect((await owner.request(`/${todo.id}`, "DELETE")).status).toBe(200)
+  await expect((await owner.request("", "GET")).json()).resolves.toMatchObject({ todos: [] })
 })
 
 

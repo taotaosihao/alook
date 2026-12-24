@@ -9,7 +9,7 @@ import { createMessage, getMessageByAuthorAndNonce } from "./message";
 
 export type StoredTodo = typeof communityTodo.$inferSelect;
 export function presentTodo(row: StoredTodo): CommunityTodo {
-  return { id: row.id, title: row.title, dueAt: row.dueAtMs === null ? null : new Date(row.dueAtMs).toISOString(), doneAt: row.doneAtMs === null ? null : new Date(row.doneAtMs).toISOString(), createdAt: new Date(row.createdAtMs).toISOString(), updatedAt: new Date(row.updatedAtMs).toISOString() };
+  return { id: row.id, title: row.title, dueAt: row.dueAtMs === null ? null : new Date(row.dueAtMs).toISOString(), doneAt: row.doneAtMs === null ? null : new Date(row.doneAtMs).toISOString(), createdAt: new Date(row.createdAtMs).toISOString(), updatedAt: new Date(row.updatedAtMs).toISOString(), remindedAt: row.alarmSentAtMs === null ? null : new Date(row.alarmSentAtMs).toISOString() };
 }
 export async function list(db: Database, ownerUserId: string, completed = false, cursor?: { at: number; id: string }) {
   return db.select().from(communityTodo).where(and(eq(communityTodo.ownerUserId, ownerUserId), completed ? isNotNull(communityTodo.doneAtMs) : isNull(communityTodo.doneAtMs), cursor ? lt(sql`(${communityTodo.createdAtMs}, ${communityTodo.id})`, sql`(${cursor.at}, ${cursor.id})`) : undefined)).orderBy(desc(communityTodo.createdAtMs), desc(communityTodo.id)).limit(201);
@@ -26,6 +26,10 @@ export async function update(db: Database, ownerUserId: string, id: string, inpu
   if (input.status !== undefined) patch.doneAtMs = input.status === "done" ? now : null;
   const rows = await db.update(communityTodo).set(patch).where(and(eq(communityTodo.ownerUserId, ownerUserId), eq(communityTodo.id, id))).returning();
   return rows[0] ?? null;
+}
+export async function remove(db: Database, ownerUserId: string, id: string) {
+  const rows = await db.delete(communityTodo).where(and(eq(communityTodo.ownerUserId, ownerUserId), eq(communityTodo.id, id))).returning({ id: communityTodo.id });
+  return rows.length > 0;
 }
 function pending(ownerUserId: string, now?: number) {
   return and(eq(communityTodo.ownerUserId, ownerUserId), isNull(communityTodo.doneAtMs), isNull(communityTodo.alarmSentAtMs), isNotNull(communityTodo.dueAtMs), now === undefined ? undefined : lte(communityTodo.dueAtMs, now));

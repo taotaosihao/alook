@@ -35,7 +35,11 @@ export function DmSidebarSkeleton() {
     >
       <div className="shrink-0 px-2 pt-4">
         <div className="flex flex-col gap-1">
-          {Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-9 w-full rounded-md" />)}
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
         </div>
         <Separator className="my-2" />
       </div>

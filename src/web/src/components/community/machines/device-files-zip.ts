@@ -1,3 +1,5 @@
+import { DeviceFileError } from "./device-files-error"
+
 const LOCAL_HEADER_BYTES = 30
 const CENTRAL_HEADER_BYTES = 46
 const END_RECORD_BYTES = 22
@@ -38,11 +40,11 @@ export type DeviceFileFolder = {
 export function readDeviceFileFolder(files: readonly File[], maxBytes: number): DeviceFileFolder {
   const root = files[0]?.webkitRelativePath.split("/")[0]
   if (!root || !files[0]?.webkitRelativePath.includes("/")) {
-    throw new Error("Choose a folder containing files, or choose a ZIP file instead.")
+    throw new DeviceFileError("files.error.folderEmpty")
   }
   const name = `${root}.zip`
-  if (!isDeviceFileName(name)) throw new Error("Choose a folder with a shorter, valid name.")
-  if (files.length > MAX_ZIP_ENTRIES) throw new Error("This folder has too many files to send.")
+  if (!isDeviceFileName(name)) throw new DeviceFileError("files.error.folderName")
+  if (files.length > MAX_ZIP_ENTRIES) throw new DeviceFileError("files.error.folderCount")
 
   let centralOffset = 0
   let centralSize = END_RECORD_BYTES
@@ -51,13 +53,13 @@ export function readDeviceFileFolder(files: readonly File[], maxBytes: number): 
     const segments = file.webkitRelativePath.split("/")
     if (segments.length < 2 || segments[0] !== root || segments.at(-1) !== file.name
       || segments.some((segment) => !isDeviceFileName(segment) || segment.includes(":"))) {
-      throw new Error("This folder contains a file with an invalid name.")
+      throw new DeviceFileError("files.error.folderEntry")
     }
     const path = encoder.encode(file.webkitRelativePath)
-    if (path.length > 0xffff) throw new Error("This folder contains a path that is too long.")
+    if (path.length > 0xffff) throw new DeviceFileError("files.error.folderPath")
     centralOffset += LOCAL_HEADER_BYTES + path.length + file.size
     centralSize += CENTRAL_HEADER_BYTES + path.length
-    if (centralOffset + centralSize > maxBytes) throw new Error("The folder ZIP exceeds the transfer limit.")
+    if (centralOffset + centralSize > maxBytes) throw new DeviceFileError("files.error.folderSize")
     entries.push({ file, path })
   }
 
@@ -73,7 +75,7 @@ export async function packDeviceFileFolder(folder: DeviceFileFolder, assertActiv
     assertActive()
     const bytes = new Uint8Array(await file.arrayBuffer())
     assertActive()
-    if (bytes.length !== file.size) throw new Error("The selected file changed.")
+    if (bytes.length !== file.size) throw new DeviceFileError("files.error.changed")
     const crc = checksum(bytes)
 
     header.setUint32(local, 0x04034b50, true)

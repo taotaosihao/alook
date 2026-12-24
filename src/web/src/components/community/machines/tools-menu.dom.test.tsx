@@ -1,42 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render } from "@/test/react-dom-harness"
-import { MachineTools, ToolsMenu } from "./tools-menu"
+import { MachineTools } from "./tools-menu"
 
-const { push, open } = vi.hoisted(() => ({ push: vi.fn(), open: vi.fn() }))
+const { push, open, toastError } = vi.hoisted(() => ({ push: vi.fn(), open: vi.fn(), toastError: vi.fn() }))
 vi.mock("@/contexts/community/module-route", () => ({ useCommunityRouter: () => ({ push }) }))
 vi.mock("@/lib/community/phone-tools", () => ({ openPhoneTool: open }))
+vi.mock("sonner", () => ({ toast: { error: toastError } }))
 
-describe("Main phone tools", () => {
+describe("Machine tools", () => {
   beforeEach(() => {
     push.mockReset()
     open.mockReset()
+    toastError.mockReset()
   })
 
-  it("only opens a fixed phone action after a tap and keeps shared tasks inside the shell", () => {
-    const view = render(<ToolsMenu section="workbench" phone />)
+  it.each([
+    [/Phone control/, "control"],
+    [/Linux on this phone/, "desktop"],
+    [/Phone rules/, "rules"],
+    [/Phone settings/, "settings"],
+    ["File transfer", "files"],
+  ])("opens %s in the phone app only after a tap", (name, tool) => {
+    const view = render(<MachineTools phone />)
     expect(open).not.toHaveBeenCalled()
-    fireEvent.click(view.getByRole("button", { name: /Linux desktop/ }))
-    expect(open).toHaveBeenCalledWith("desktop")
-    fireEvent.click(view.getByRole("link", { name: /Tasks & reminders/ }))
-    expect(push).toHaveBeenCalledWith("/c/me/machines?tool=tasks")
-    expect(open).toHaveBeenCalledTimes(1)
-    view.rerender(<ToolsMenu section="settings" phone />)
-    fireEvent.click(view.getByRole("button", { name: /Device permissions/ }))
-    expect(open).toHaveBeenLastCalledWith("permissions")
-    view.rerender(<MachineTools phone />)
-    fireEvent.click(view.getByRole("button", { name: "Phone control" }))
-    expect(open).toHaveBeenLastCalledWith("control")
+    fireEvent.click(view.getByRole("button", { name }))
+    expect(open).toHaveBeenCalledExactlyOnceWith(tool)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it("offers only working actions on the web and says where the phone ones are", () => {
+    const view = render(<MachineTools phone={false} />)
+    expect(view.getAllByRole("button").map((button) => button.textContent)).toEqual(["File transfer", "Pinned pages"])
     fireEvent.click(view.getByRole("button", { name: "File transfer" }))
     expect(push).toHaveBeenLastCalledWith("/c/me/machines?tool=files")
+    fireEvent.click(view.getByRole("button", { name: "Pinned pages" }))
+    expect(push).toHaveBeenLastCalledWith("/c/me/machines?tool=pages")
+    expect(view.getByText(/in the Alook app on your Android phone/)).toBeVisible()
+    expect(open).not.toHaveBeenCalled()
   })
 
-  it("explains phone-only destinations on Web without calling the native bridge", () => {
-    const view = render(<ToolsMenu section="workbench" phone={false} />)
-    const button = view.getByRole("button", { name: /Automation rules/ })
-    fireEvent.click(button)
-    expect(button).toHaveAttribute("aria-expanded", "true")
-    expect(button).toHaveTextContent("On Android")
-    expect(open).not.toHaveBeenCalled()
-    expect(push).not.toHaveBeenCalled()
+  it("explains when the phone app cannot be reached", () => {
+    open.mockImplementation(() => { throw new Error("no bridge") })
+    const view = render(<MachineTools phone />)
+    fireEvent.click(view.getByRole("button", { name: /Phone rules/ }))
+    expect(toastError).toHaveBeenCalledOnce()
   })
 })

@@ -28,6 +28,15 @@ describe("owner todo durable behavior", () => {
     const reopened = await todo.update(fixture.db, "owner", row.id, { status: "open", dueAt: new Date(2000).toISOString() });
     expect(reopened).toMatchObject({ doneAtMs: null, alarmSentAtMs: null, dueAtMs: 2000 });
   });
+  it("deletes only the owner's todo and reports when its reminder was sent", async () => {
+    const row = await create();
+    expect(todo.presentTodo(row).remindedAt).toBeNull();
+    await todo.deliver(fixture.db, "owner", row, 1000);
+    expect(todo.presentTodo((await todo.get(fixture.db, "owner", row.id))!).remindedAt).toBe(new Date(1000).toISOString());
+    expect(await todo.remove(fixture.db, "other", row.id)).toBe(false);
+    expect(await todo.remove(fixture.db, "owner", row.id)).toBe(true);
+    expect(await todo.get(fixture.db, "owner", row.id)).toBeNull();
+  });
   it("clears an unsent past reminder when reopening an early completed todo", async () => {
     const row = await create();
     await todo.update(fixture.db, "owner", row.id, { status: "done" }, 500);

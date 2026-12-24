@@ -1,6 +1,10 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Skeleton } from "@/components/ui/skeleton"
+import { createPreloadableLazy } from "@/lib/preloadable-lazy"
+import { TODOS_HREF } from "@/lib/community/navigation/machine-tools"
 import { useCommunityModuleLocation } from "@/contexts/community/module-route"
 import { useBots } from "@/hooks/community/use-bots"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
@@ -24,12 +28,41 @@ import type {
   ScheduleSourceMessageView,
   ScheduleViewMode,
 } from "./schedule-types"
+import { HOME_TAB_COLUMN_CLASS } from "../home-tab-layout"
+import { ScheduleSections, type ScheduleSection } from "./schedule-sections"
 import { ScheduleWorkspace } from "./schedule-workspace"
+
+const Todos = createPreloadableLazy(
+  () => import("../machines/workbench-todos").then((module) => module.WorkbenchTodos),
+  () => <Skeleton className="h-36 w-full" />,
+).Component
 
 const ASK_BOT_SCHEDULE_PROMPT =
   "Help me set up a recurring or one-time schedule for yourself. First ask me what task I want scheduled, when it should run, and which conversation to post in."
 
 export default function MeSchedulePage() {
+  const handlers = useUiHandlers()
+  const { router, searchParams } = useCommunityModuleLocation()
+  const section: ScheduleSection = searchParams.get("tab") === "tasks" ? "todos" : "calendar"
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <ScheduleSections
+        section={section}
+        onSectionChange={(next) => router.replace(next === "todos" ? TODOS_HREF : "/c/me/schedule")}
+        onBack={() => handlers.goBackMobile?.()}
+      />
+      {section === "calendar" ? <ScheduleCalendar /> : (
+        <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade-y scroll-fade-4" contentClassName="p-4 sm:p-6">
+          <div className={HOME_TAB_COLUMN_CLASS}>
+            <div className="mx-auto max-w-2xl"><Todos /></div>
+          </div>
+        </ScrollArea>
+      )}
+    </div>
+  )
+}
+
+function ScheduleCalendar() {
   const handlers = useUiHandlers()
   const { router } = useCommunityModuleLocation()
   const bots = useBots()
@@ -175,7 +208,6 @@ export default function MeSchedulePage() {
       onRetry={() => {
         void scheduleQuery.refetch()
       }}
-      onBack={() => handlers.goBackMobile?.()}
       selectedOccurrenceKey={selectedOccurrenceKey}
       onSelectedOccurrenceKeyChange={setSelectedOccurrenceKey}
       boundMessage={boundMessage}
