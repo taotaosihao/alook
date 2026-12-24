@@ -8,9 +8,13 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.widget.Toast
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
 import java.security.KeyStore
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -23,24 +27,72 @@ internal object AndroidMachine {
     private val main = Handler(Looper.getMainLooper())
     private val client by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .pingInterval(25,TimeUnit.SECONDS).build() }
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var connecting = false
     @Volatile private var connectedToServer = false
     @Volatile private var login: PersonalApi? = null
+    @Volatile private var runtime: ((String) -> Unit)? = null
+    private val fileSession = MutableStateFlow<DeviceFileSession?>(null)
+    val deviceFiles = fileSession.asStateFlow()
     @Volatile var owner = ""
         private set
     var status = "未连接"
         private set
-    var machineId = ""
+    @Volatile var machineId = ""
         private set
 
     fun authorized() = owner.isNotEmpty() && login?.current() == true
     fun online() = connectedToServer && authorized()
 
+    class DeviceFileSession(
+        val machineId: String,
+        private val ownerId: String,
+        private val connection: WebSocket,
+        private val api: PersonalApi,
+        internal val bearer: String,
+    ) {
+        private fun connected() = fileSession.value === this && connectedToServer && socket === connection &&
+            owner == ownerId && AndroidMachine.machineId == machineId
+
+        fun current() = connected() && api.current()
+
+        fun requireCurrent() {
+            check(current()) { "device_file_pairing_required" }
+        }
+
+        fun <T> request(route: String, upload: File? = null, checkActive: () -> Unit, read: (InputStream) -> T): T {
+            checkActive()
+            requireCurrent()
+            return try {
+                api.requestDeviceFile(route, bearer, upload, {
+                    checkActive()
+                    check(connected()) { "device_file_pairing_required" }
+                }) { input ->
+                    requireCurrent()
+                    read(input)
+                }
+            } catch (error: DeviceFileHttpException) {
+                if (error.status == 401) unauthorized(connection)
+                throw error
+            }
+        }
+    }
+
+    var previewConnection: Any? = null
+        private set
+
+    private fun endPreview() {
+        runtime = null
+        previewConnection = null
+        PhoneControlService.current?.takeIf { it.preview.sharing }?.sharePreview(false)
+    }
+
     fun unauthorized(expectedSocket: WebSocket? = socket) {
         main.post {
             if (socket !== expectedSocket) return@post
+            endPreview()
             connectedToServer = false
+            fileSession.value = null
             connecting = false
             owner = ""
             login = null
@@ -74,16 +126,39 @@ internal object AndroidMachine {
         .put("platform","android").put("arch","arm64").put("osRelease",Build.VERSION.RELEASE)
         .put("daemonVersion",BuildConfig.VERSION_NAME).put("runtimeReport",JSONArray())
 
+    private fun phoneReady() = metadata().put("type", "ready")
+        .put("capabilities", JSONArray().put("control-heartbeat-v1").put("phone-preview-v1").put("phone-control-v1"))
+
+    fun sendRuntime(session: DeviceFileSession, frame: JSONObject, receive: (String) -> Unit): Boolean {
+        if (!session.current()) return false
+        if (frame.optString("type") == "ready") {
+            val capabilities = frame.getJSONArray("capabilities")
+            capabilities.put("phone-preview-v1")
+            capabilities.put("phone-control-v1")
+            frame.put("platform", "android").put("hostname", "Android · ${Build.MODEL}")
+            runtime = receive
+        }
+        return socket?.send(frame.toString()) == true
+    }
+
+    fun detachRuntime(session: DeviceFileSession, receive: (String) -> Unit) {
+        if (runtime !== receive) return
+        runtime = null
+        if (session.current()) socket?.send(phoneReady().toString())
+    }
+
     fun resume(context: Context, enroll: Boolean = false) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(keyName,Context.MODE_PRIVATE)
         if (connecting || online()) return
         if (prefs.all.isEmpty() && !enroll) return
+        endPreview()
         connectedToServer = false
+        fileSession.value = null
         socket?.cancel()
         socket = null
-        val api = PersonalApi()
-        if (!api.current()) {
+        val api = PersonalApi().bindSession()
+        if (api == null) {
             owner = ""
             login = null
             LocalControl.connected?.stopListening()
@@ -117,13 +192,14 @@ internal object AndroidMachine {
                 val identity = bound ?: run {
                     val token = api.request("machines/pair",JSONObject()).getString("tokenId")
                     val issued = api.request("daemon/activate",metadata(),pairing=token)
-                    check(issued.getString("ownerUserId")==user)
+                    check(issued.getString("ownerUserId")==user && api.current())
                     check(prefs.edit().putString(slot,credential(issued.toString(),true)).commit())
                     issued
                 }
                 val id = identity.getString("machineId")
+                val bearer = identity.getString("credential")
                 val request = Request.Builder().url("wss://agents.gewulogic.com/api/ws/community-daemon")
-                    .header("Authorization","Bearer "+identity.getString("credential")).build()
+                    .header("Authorization", "Bearer $bearer").build()
                 main.post {
                     connecting = false
                     if (!api.current()) { status = "登录已变化"; return@post }
@@ -132,26 +208,74 @@ internal object AndroidMachine {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
                             main.post {
                                 if (socket !== webSocket || !api.current()) { webSocket.cancel(); return@post }
-                                val ready = metadata().put("type","ready").put("capabilities",JSONArray().put("control-heartbeat-v1"))
+                                val ready = phoneReady()
                                 if (!webSocket.send(ready.toString())) { webSocket.cancel(); return@post }
-                                connectedToServer = true
+                                previewConnection = Any()
                                 login = api
                                 owner = user
+                                connectedToServer = true
                                 status = "已连接"
+                                if (bearer.startsWith("cmk_")) fileSession.value = DeviceFileSession(id, user, webSocket, api, bearer)
                                 if (enroll) Toast.makeText(app,"Android Machine 已连接",Toast.LENGTH_SHORT).show()
                             }
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
+                            if (socket !== webSocket) return
                             if (!api.current() || msg.optString("type")=="error") { unauthorized(webSocket); return }
-                            if (msg.optString("type")=="machine:heartbeat")
+                            if (msg.optString("type") == "machine:phone_preview") main.post {
+                                if (socket !== webSocket || !online() || owner != user || machineId != id) return@post
+                                val requestId = msg.optString("requestId")
+                                if (msg.optString("machineId") != id || msg.optString("ownerUserId") != user ||
+                                    requestId.length != 36) return@post
+                                fun reply(preview: JSONObject) {
+                                    if (socket !== webSocket || !online() || owner != user || machineId != id) return
+                                    val result = if (api.current()) preview else {
+                                        PhoneControlService.current?.takeIf { it.preview.sharing }?.sharePreview(false)
+                                        JSONObject().put("available", false)
+                                    }
+                                    webSocket.send(JSONObject().put("type", "machine:tunnel_res")
+                                            .put("requestId", requestId).put("status", 200).put("phonePreview", result).toString())
+                                }
+                                val service = PhoneControlService.current
+                                val display = service?.display
+                                if (display == null || !api.current()) reply(JSONObject().put("available", false))
+                                else service.preview.request(display, msg, ::reply)
+                            }
+                            else if (msg.optString("type") == "machine:phone_tool") main.post {
+                                if (socket !== webSocket || !online() || owner != user || machineId != id) return@post
+                                val requestId = msg.optString("requestId")
+                                if (msg.optString("machineId") != id || msg.optString("ownerUserId") != user ||
+                                    requestId.length != 36) return@post
+                                fun replyTool(status: Int, result: JSONObject? = null, error: String? = null) {
+                                    if (socket !== webSocket || !online() || owner != user || machineId != id) return
+                                    val frame = JSONObject().put("type", "machine:tunnel_res")
+                                        .put("requestId", requestId)
+                                        .put("status", status)
+                                    if (result != null) frame.put("phoneTool", JSONObject().put("result", result))
+                                    if (error != null) frame.put("error", error)
+                                    webSocket.send(frame.toString())
+                                }
+                                val control = LocalControl.connected
+                                if (control == null || !control.remoteControlEnabled) {
+                                    replyTool(409, error = "Remote phone control is disabled on this phone.")
+                                    return@post
+                                }
+                                control.executePhoneTool(msg) { result ->
+                                    replyTool(200, result = result)
+                                }
+                            }
+                            else if (msg.optString("type")=="machine:heartbeat")
                                 webSocket.send(JSONObject().put("type","machine_heartbeat_ack").put("nonce",msg.optString("nonce")).toString())
+                            else runtime?.invoke(text)
                         }
                         private fun lost(ws: WebSocket, retry: Boolean) {
                             main.post {
                                 if (socket !== ws) return@post
-                                socket = null
+                                endPreview()
                                 connectedToServer = false
+                                fileSession.value = null
+                                socket = null
                                 if (!retry || !api.current()) {
                                     owner = ""
                                     login = null

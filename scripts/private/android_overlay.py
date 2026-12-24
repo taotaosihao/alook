@@ -5,6 +5,26 @@ from pathlib import Path
 KOTLIN_DIRS = ("screen", "control", "shizuku", "rules", "linux")
 
 
+def wire_main_tools(source: str):
+    replacements = (
+        ("    override val handleBackNavigation: Boolean = false", "    override val handleBackNavigation: Boolean = false\n    private var mainTools: MainTools? = null"),
+        ("        super.onResume()", "        super.onResume()\n        mainTools?.onResume()"),
+        ("        mainWebView = webView", "        mainTools?.close()\n        mainWebView = webView\n        mainTools = MainTools(this, webView, ::resizeWebView)"),
+        ("        mainWebView = null\n        clearStartupBackdrop()", "        mainTools?.close()\n        mainTools = null\n        mainWebView = null\n        clearStartupBackdrop()"),
+        ("            mainWebView = null\n            (deadWebView.parent", "            mainTools?.close()\n            mainTools = null\n            mainWebView = null\n            (deadWebView.parent"),
+        ("        if (params.height != height) {\n            params.height = height", "        val reserved = mainTools?.updateLayout(parent, availableInsets ?: ViewCompat.getRootWindowInsets(webView), height) ?: 0\n        val contentHeight = height - reserved\n        if (params.height != contentHeight) {\n            params.height = contentHeight"),
+        ("        val geometry = WebViewGeometry.fromWindow(\n            windowBounds.width(), windowBounds.height()", "        val reserved = mainTools?.reservedHeight ?: 0\n        val contentHeight = windowBounds.height() - reserved\n        val safeBottom = if (reserved > 0) 0 else chrome.bottom\n        val geometry = WebViewGeometry.fromWindow(\n            windowBounds.width(), contentHeight"),
+        ("webView.width, webView.height, chrome.left, chrome.top, chrome.right, chrome.bottom,", "webView.width, webView.height, chrome.left, chrome.top, chrome.right, safeBottom,"),
+        ("val nextGeometry = geometry.toJson(windowBounds.height(), chrome.bottom, viewTop)", "val nextGeometry = geometry.toJson(contentHeight, safeBottom, viewTop)"),
+        ("            rootView.setBackgroundColor(color)", "            rootView.setBackgroundColor(color)\n            mainTools?.applyTheme(dark, color)"),
+    )
+    for before, after in replacements:
+        if source.count(before) != 1:
+            raise ValueError(f"Private main tools hook changed: {before.strip()}")
+        source = source.replace(before, after)
+    return source
+
+
 def overlay_files(source: Path):
     for file in sorted(source.glob("*.kt")):
         yield file, Path("src/main/java/ai/alook/android") / file.name

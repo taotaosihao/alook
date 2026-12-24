@@ -2,6 +2,7 @@ package ai.alook.android
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -32,18 +33,57 @@ class PhoneBrowserActivity : Activity() {
     private var revision = ""
     private var loading = true
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AlookLocale.wrap(newBase))
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = intent.dataString?.takeIf(::webAddress) ?: return finish()
-        val bar = LinearLayout(this)
-        val address = TextView(this).apply { maxLines = 2; text = url }
-        bar.addView(address, LinearLayout.LayoutParams(0, -2, 1f))
-        bar.addView(Button(this).apply {
-            setText(R.string.pc_extra_back)
+        val palette = alookPalette()
+        AlookUi.applyWindowChrome(this, palette)
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundColor(palette.canvas)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val backBtn = TextView(this).apply {
+            text = "←"
+            contentDescription = getString(R.string.pc_extra_back)
+            gravity = android.view.Gravity.CENTER
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(palette.foreground)
+            background = AlookUi.ripple(android.graphics.Color.TRANSPARENT, dpF(10f), palette.ripple)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) }
             setOnClickListener { if (browser.canGoBack()) browser.goBack() else finish() }
-        })
-        bar.addView(Button(this).apply { setText(android.R.string.cancel); setOnClickListener { finish() } })
+        }
+        val address = TextView(this).apply {
+            text = url
+            setSingleLine()
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = AlookUi.monoTypeface
+            setTextColor(palette.mutedForeground)
+            background = AlookUi.rounded(palette.secondary, dpF(999f), palette.border, dp(1).coerceAtLeast(1))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            contentDescription = getString(android.R.string.cancel)
+            gravity = android.view.Gravity.CENTER
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(palette.mutedForeground)
+            background = AlookUi.ripple(android.graphics.Color.TRANSPARENT, dpF(10f), palette.ripple)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(6) }
+            setOnClickListener { finish() }
+        }
+        bar.addView(backBtn)
+        bar.addView(address, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(closeBtn)
+
         browser = WebView(this).apply {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -68,12 +108,16 @@ class PhoneBrowserActivity : Activity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
+            setBackgroundColor(palette.canvas)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                setOnApplyWindowInsetsListener { v, insets ->
+                    val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    insets
+                }
             }
             addView(bar)
+            addView(AlookUi.divider(this@PhoneBrowserActivity, palette))
             addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
         })
         browser.loadUrl(url)

@@ -10,7 +10,7 @@ version = sys.argv[1]
 if not re.fullmatch(r"[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}", version):
     raise ValueError("expected x.y.z")
 repo = Path.cwd()
-root = repo / ".git/dev-tools/private/daemon-build"
+root = repo / ".git/dev-tools/private" / ("phone-daemon-build" if os.environ.get("ALOOK_ANDROID_DAEMON") == "1" else "daemon-build")
 p = repo / "src/daemon"
 work = root / "src/daemon"
 work.mkdir(parents=True, exist_ok=True)
@@ -35,6 +35,16 @@ src.write_text(
     + """  return { file: process.execPath, prefixArgs: [path.resolve(path.dirname(process.argv[1]!), "../../update.mjs")] };"""
     + s[end:]
 )
+startup = work / "src/cli/daemon-autostart.ts"
+source = startup.read_text()
+entry = "path.resolve(process.argv[1]!)"
+if source.count(entry) != 1:
+    raise ValueError("unexpected startup launcher")
+startup.write_text(source.replace(entry, """(() => {
+      const current = fs.realpathSync(process.argv[1]!);
+      const managed = path.resolve(path.dirname(current), "../../../../runtime/dist/cli/index.js");
+      return fs.existsSync(managed) && fs.realpathSync(managed) === current ? managed : current;
+    })()"""))
 pkg = json.loads((p / "package.json").read_text())
 pkg["version"] = version
 (work / "package.json").write_text(json.dumps(pkg))

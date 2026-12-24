@@ -66,6 +66,8 @@ ALOOK_CONTENT_ORIGIN=https://content.example.com \
 node scripts/private/serve.cjs /absolute/path/to/prepared-state
 ```
 
+已有五个 Worker 的安装可沿用 ALOOK_SELF_HOSTED_DIR，启动器从 API 的 wrangler.toml 读取 ALOOK_PUBLIC_URL，环境变量优先。未准备 page-host 目录且未声明页面域名时，保留五个 Worker 和关闭的 Page Host 绑定。准备了独立 Page Host 时须配置两个页面域名。
+
 入口监听本机 15210–15215，最后一个端口用于 Page Host。`ALOOK_PUBLIC_URL` 必须设为浏览器访问的公网源，API 仅信任该明确配置的源，不从转发头推导可信源。Nginx 的代理 location 应包含 `include /absolute/path/to/scripts/private/proxy-headers.conf;`，以透传 `Host $host` 与 `X-Forwarded-Proto $scheme`；更新在线 Nginx 仍须单独执行并验收。`ALOOK_WEB_ORIGIN`、`ALOOK_PUBLIC_SHARE_ORIGIN` 与 `ALOOK_EMBED_ORIGINS` 可按部署域名显式传入。域名、反向代理、TLS、CSP 与受信来源配置须使用实际批准的私服设置，启动命令不会配置 DNS，也不会自动更新在线服务。停止进程会关闭本实例 Workers；D1/R2/DO 状态保留在准备目录的 `web/.wrangler/state/v3`。
 
 结构化待办新增迁移 `0166_community_todos.sql`，须随批准的后端更新应用迁移。仅发布 APK 不会启用新 API。Bot 可在本人私聊或私人群聊调用 `alook todo add/list/update/done/reopen`，列表支持 `--completed` 与 `--cursor`。到期写入唯一私聊提醒，并通过现有 daemon wake 唤醒 Bot；消息写入与待办标记同一 D1 事务，离线机器依靠已有未读拉取恢复，在线 WS 唤醒为 best-effort；无论机器是否在线都会尝试向 Owner 广播未读，不保留每 10 秒轮询的待办派发队列。原有日程与待办共享最早闹钟，待办完成/清期不会删除仍有效的日程闹钟。
@@ -74,3 +76,21 @@ node scripts/private/serve.cjs /absolute/path/to/prepared-state
 
 
 带到期时间的 Todo 创建、到期时间或状态变更的成功响应表示闹钟同步已经得到确认；无到期时间的创建、纯改标题不依赖闹钟服务。无参 `reopen` 会清除旧到期时间，需要新提醒时显式传 `--due-at`。若持续失败返回 `TODO_REMINDER_UNCONFIRMED`，待办可能已经保存，错误 hint 会给出 ID：不要再次 `add`，用该 ID 的 `update --due-at <原时间>` 重试或 `--clear-due` 清除提醒。CLI 对一次 add 的短暂故障重试复用同一个 Idempotency-Key，后端幂等重放仍会重新确认闹钟。API 请求失败且客户端随后消失的未确认注册不属于自动恢复承诺。
+
+Linux 用户服务在 systemd 250 及以上使用前台 daemon 和 ExitType=cgroup，保留升级替换进程。启用自启时服务退出 10 秒后自动重启。关闭或卸载不打断当前连接，后续停止时不再拉起。已有 oneshot 单元需通过新版 daemon 重新安装，并在机器空闲时切换到新服务。LargeDroid 没有用户 systemd 时使用 XDG 登录自启，依赖 Linux 桌面会话。
+
+## 虚拟屏预览、Linux 窗口和设备文件
+
+手机操作见 [Android 使用说明](android/README.md)。虚拟屏预览需要同时更新 Web、API、WS DO 和 APK。文件收件箱需要先应用 `0167_community_device_files.sql`，API 使用已有的 `COMMUNITY_MEDIA` 存储桶。对外站点地址由 `ALOOK_PUBLIC_URL` 指定。私服启动器和托管 Worker 的定时任务每 15 分钟分批清理到期文件，满 24 小时的条目即不可再下载。收件箱只列出最近 100 条未过期文件。
+
+在已配对机器的本地终端运行以下命令。多个配对时在 `file` 后增加 `--machine <本机配对ID>`。所有接收设备（包括 Android 手机）都使用 targets 返回的实际配对 ID。
+
+```sh
+alook file targets
+alook file send ./report.pdf --target <手机配对ID>
+alook file send ./work-notes --target <目标机器ID>
+alook file inbox
+alook file download <文件ID> --out ./received.zip
+```
+
+下载不会覆盖已有文件。只在本地终端使用机器配对凭据，受管 Bot 与工作线程不能直接调用这组文件命令。

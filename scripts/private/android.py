@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from android_overlay import clear_overlay, copy_overlay
+from android_overlay import clear_overlay, copy_overlay, wire_main_tools
 
 repo = Path.cwd()
 work = repo / ".git/dev-tools/android/work"
@@ -76,6 +76,10 @@ native = repo / "scripts/private/android"
 main = app / "src/main"
 kt = main / "java/ai/alook/android"
 copy_overlay(native, app)
+if os.environ.get("ALOOK_ANDROID_DAEMON", "1") == "1":
+    from runtime.package_runtime import package_runtime
+
+    package_runtime(repo, app, version)
 linux_jni = os.environ.get("ALOOK_LINUX_JNI")
 if linux_jni:
     source = Path(linux_jni) / "arm64-v8a/libtawcroot.so"
@@ -84,14 +88,37 @@ if linux_jni:
     shutil.copyfile(source, target)
 activity = kt / "MainActivity.kt"
 activity.write_text(
-    activity.read_text()
+    wire_main_tools(activity.read_text())
     .replace(
         "override fun onCreate(savedInstanceState: Bundle?) {",
-        'private fun takePrivateConversationUrl(): String? {\n        val id = intent.getStringExtra("alook-private-dm") ?: return null\n        intent.removeExtra("alook-private-dm")\n        return id.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) }?.let { "https://agents.gewulogic.com/c/me/$it" }\n    }\n\n    override fun onNewIntent(intent: android.content.Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n    }\n\n    override fun onCreate(savedInstanceState: Bundle?) {'
+        '''private fun takePrivateCommunityUrl(): String? {
+        val page = intent.getStringExtra(PHONE_TOOL_WEB_PAGE)
+        val id = intent.getStringExtra("alook-private-dm")
+        intent.removeExtra(PHONE_TOOL_WEB_PAGE)
+        intent.removeExtra("alook-private-dm")
+        val path = PhoneToolWebPage.entries.firstOrNull { it.name == page }?.path
+            ?: id?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) }?.let { "/c/me/$it" }
+        return path?.let { PHONE_TOOLS_ORIGIN + it }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {'''
     )
-    .replace("WebviewRecovery.consumePendingCrashNavigationUrl()", "takePrivateConversationUrl() ?: WebviewRecovery.consumePendingCrashNavigationUrl()")
+    .replace("WebviewRecovery.consumePendingCrashNavigationUrl()", "takePrivateCommunityUrl() ?: WebviewRecovery.consumePendingCrashNavigationUrl()")
     .replace(
-        "super.onResume()", "super.onResume()\n        takePrivateConversationUrl()?.let { target -> if (mainWebView != null) mainWebView?.loadUrl(target) else pendingCrashNavigationUrl = target }\n        AndroidMachine.resume(this)\n        if (getSharedPreferences(\"phone_rules\", 0).getBoolean(\"enabled\", false) && PhoneControlService.canNotify(this)) startForegroundService(android.content.Intent(this, PhoneRuleService::class.java))"
+        "mainTools?.onResume()",
+        '''mainTools?.onResume()
+        takePrivateCommunityUrl()?.let { target ->
+            val view = mainWebView
+            if (view == null) pendingCrashNavigationUrl = target
+            else if (view.url != target) view.loadUrl(target)
+        }
+        AndroidMachine.resume(this)
+        if (getSharedPreferences("phone_rules", 0).getBoolean("enabled", false) && PhoneControlService.canNotify(this)) startForegroundService(android.content.Intent(this, PhoneRuleService::class.java))'''
     )
     .replace(
         "StartupLog.foregroundChanged(true)",

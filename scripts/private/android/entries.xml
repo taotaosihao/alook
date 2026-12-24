@@ -1,3 +1,7 @@
+        <activity android:name=".RuntimeSettings" android:exported="false"/>
+        <service android:name=".RuntimeService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User started local Codex task execution"/>
+        </service>
         <activity android:name=".PersonalSettings" android:exported="true" android:label="Alook · 手机设置">
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES"/>
@@ -37,7 +41,8 @@
             </intent-filter>
         </service>
 
-<activity android:name=".ScreenChatActivity" android:exported="false" android:excludeFromRecents="true" />
+<activity android:name=".ScreenChatActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@style/Theme.Alook.FloatingSheet" android:windowSoftInputMode="adjustResize" />
+<activity android:name=".PhoneInbox" android:exported="false" />
 <activity android:name=".StorageFolderPage" android:exported="false" />
 <activity android:name=".PhoneDoctorPage" android:exported="false" />
 

@@ -132,8 +132,6 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                 guard = ActionGuard()
                 rememberOcr(null)
             }
-            if (needsRead) return failure("result_unknown")
-            if (guard.stopped) return failure("no_progress")
             if (tool == "screenshot") {
                 if (virtual) display.verifyTask(displayId)
                 return phoneScreenshot(service, screen, args.getString("package"))
@@ -146,9 +144,6 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             if (key != null && key !in editorKeys && key !in globalKeys) return failure("invalid_arguments")
             if (virtual && key != null && key !in editorKeys && key != "back") return failure("virtual_key_unsupported")
             val emptyDisplay = virtual && (tool == "app_start" || mainIntent) && display.packageOn(displayId) == null
-            val currentPackage = screen.root()?.packageName?.toString().orEmpty()
-            val sensitive = requiresPhoneOwner(currentPackage, service.foregroundActivity)
-            if (!virtual && sensitive && !confirmPhoneAction(service, "确认敏感页面操作", "$currentPackage\n$tool\n$args")) return failure("user_declined")
             val tree = if (emptyDisplay) null else read(screen, displayId)
             val id = args.opt("id")?.let { it as? String ?: error("invalid_arguments") }
             val oldOcr = tree?.let { now -> publishedOcr?.takeIf(now::sameWindow) }
@@ -169,10 +164,6 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             when (tool) {
                 "app_start" -> {
                     val targetPackage = args.getString("package")
-                    if (requiresPhoneOwner(targetPackage, "")) {
-                        if (virtual) return failure("virtual_confirmation_required")
-                        if (!confirmPhoneAction(service, "确认进入敏感应用", targetPackage)) return failure("user_declined")
-                    }
                     if (virtual && targetPackage == service.packageName) return failure("virtual_display_app_in_use")
                     val intent = service.packageManager.getLaunchIntentForPackage(targetPackage)
                         ?: return failure("app_not_found")
@@ -321,7 +312,6 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             }
             if (before?.app != after.app) PhoneExperience.annotate(service, after.app, result)
             if (!launched) result.put("error", "app_not_foreground")
-            if (guard.stopped) result.put("error", "no_progress")
             return result
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -346,8 +336,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
 
     private fun staleTarget(page: PhoneScreen): JSONObject {
         rememberOcr(page)
-        guard.record(false)
-        return page.json().put("error", if (guard.stopped) "no_progress" else "stale_target")
+        return page.json().put("error", "stale_target")
     }
 
     private fun rememberOcr(page: PhoneScreen?) {

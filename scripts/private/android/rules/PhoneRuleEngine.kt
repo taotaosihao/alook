@@ -13,7 +13,7 @@ internal fun phoneRuleMatches(selector: JSONObject, event: JSONObject): Boolean 
     if (selector.optString("type") != event.optString("type")) return false
     val ignored = setOf("latitude", "longitude", "radiusMeters", "alias", "summary")
     return selector.keys().asSequence().filter { it !in ignored }.all { key ->
-        selector.isNull(key) || selector.opt(key).toString() == event.opt(key).toString()
+        selector.isNull(key) || selector.opt(key)?.toString() == event.opt(key)?.toString()
     }
 }
 
@@ -56,7 +56,7 @@ internal class PhoneRuleEngine(private val app: Application, private val timersC
                 val description = selector.optString("alias").ifBlank { selector.getString("type") }
                 runCatching {
                     val control = rule.optBoolean("phoneControl")
-                    if (control) check(LocalControl.connected?.isListeningToBot(rule.getString("botId")) == true) { "对应助手手机控制未启用" }
+                    if (control) check(LocalControl.connected?.remoteControlEnabled == true) { "本机远程手机控制未开启" }
                     val prefix = if (control) "[手机任务] [Alook 手机规则]" else "[Alook 手机规则]"
                     ScreenChats.send(PersonalApi(), rule.getString("botId"), "$prefix $description\n${rule.getString("instruction")}\n$summary")
                 }

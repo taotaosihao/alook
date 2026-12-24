@@ -60,4 +60,58 @@ class ScreenBallTest {
             runBlocking { screenContent(true, { throw CancellationException() }) { null } }
         }
     }
+
+    @Test fun screenBallTonePrioritizesReviewAndReflectsPhases() {
+        assertEquals(AlookTone.WARNING, screenBallTone(reviewPending = true, reading = false, phase = ScreenTaskPhase.Running))
+        assertEquals(AlookTone.WARNING, screenBallTone(reviewPending = false, reading = false, phase = ScreenTaskPhase.Approval))
+        assertEquals(AlookTone.WARNING, screenBallTone(reviewPending = false, reading = false, phase = ScreenTaskPhase.Waiting))
+        assertEquals(AlookTone.DANGER, screenBallTone(reviewPending = false, reading = false, phase = ScreenTaskPhase.Failed))
+        assertEquals(AlookTone.SUCCESS, screenBallTone(reviewPending = false, reading = false, phase = ScreenTaskPhase.Done))
+        assertEquals(AlookTone.ACTIVE, screenBallTone(reviewPending = false, reading = true, phase = null))
+        assertEquals(AlookTone.ACTIVE, screenBallTone(reviewPending = false, reading = false, phase = ScreenTaskPhase.Running))
+        assertEquals(AlookTone.NEUTRAL, screenBallTone(reviewPending = false, reading = false, phase = null))
+    }
+
+    @Test fun paletteTokensSeparateLightAndDarkSurfaces() {
+        val light = alookPaletteFor(dark = false)
+        val dark = alookPaletteFor(dark = true)
+        assertEquals(0xFFFAF6EE.toInt(), light.canvas)
+        assertEquals(0xFF141210.toInt(), dark.canvas)
+        assertEquals(light.warning, light.toneForeground(AlookTone.WARNING))
+        assertEquals(dark.success, dark.toneDot(AlookTone.SUCCESS))
+    }
+
+    @Test fun phoneTaskPrefixToggleIsReversible() {
+        assertEquals("[手机任务] ", togglePhoneTaskPrefix(""))
+        assertEquals("[手机任务] 打开微信", togglePhoneTaskPrefix("打开微信"))
+        assertEquals("打开微信", togglePhoneTaskPrefix("[手机任务] 打开微信"))
+        assertEquals("", togglePhoneTaskPrefix("  [手机任务]  "))
+    }
+
+    @Test fun sourceLabelAndReviewCountdownFormatCleanly() {
+        assertEquals("mm", formatScreenSource("com.tencent.mm"))
+        assertEquals("", formatScreenSource("   "))
+        assertEquals("剩余 90 秒", formatReviewCountdown(90_000L))
+        assertEquals("剩余 1 秒", formatReviewCountdown(1L))
+        assertEquals("已超时", formatReviewCountdown(0L))
+        assertEquals("已超时", formatReviewCountdown(-500L))
+    }
+
+    @Test fun floatingSheetHeightUsesOneThirdWithMinimumFloorAndCompactCounterFormats() {
+        assertEquals(800, floatingSheetHeight(2400, 236))
+        assertEquals(236, floatingSheetHeight(600, 236))
+        assertEquals(236, floatingSheetHeight(0, 236))
+        assertEquals("0/32k", formatCompactCounter(0))
+        assertEquals("128/32k", formatCompactCounter(128))
+    }
+
+    @Test fun localeModeResolvesSystemAndManualOverridesAndEnglishCountdown() {
+        assertEquals(true, AlookLocale.isChineseFor(AlookLanguageMode.ZH, "en"))
+        assertEquals(false, AlookLocale.isChineseFor(AlookLanguageMode.EN, "zh"))
+        assertEquals(true, AlookLocale.isChineseFor(AlookLanguageMode.SYSTEM, "zh"))
+        assertEquals(true, AlookLocale.isChineseFor(AlookLanguageMode.SYSTEM, "zh-Hans"))
+        assertEquals(false, AlookLocale.isChineseFor(AlookLanguageMode.SYSTEM, "en"))
+        assertEquals("90s left", formatReviewCountdown(90_000L, zh = false))
+        assertEquals("Timed out", formatReviewCountdown(0L, zh = false))
+    }
 }

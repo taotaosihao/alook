@@ -11,6 +11,15 @@ class PhoneLinuxTest {
         assertTrue(args.contains("/data/work:/work")); assertTrue(args.contains("/data/root with space"))
         assertTrue(args.contains("HOME=/root")); assertTrue(args.contains("-i"))
     }
+    @Test fun daemonUsesExistingProfileAndTheSameNodeAsTheTerminal() {
+        val terminal = linuxArgs(File("/rootfs"), File("/work"), listOf("sh"))
+        val daemon = linuxArgs(File("/rootfs"), File("/work"), listOf("alook"), File("/rt/codex"))
+        assertTrue(daemon.contains("/rt/codex:/opt/alook/profile"))
+        assertFalse(terminal.contains("/rt/codex:/opt/alook/profile"))
+        val path = daemon.single { it.startsWith("PATH=") }
+        assertEquals("PATH=/opt/alook/node/bin", path.substringBefore(':'))
+        assertTrue(terminal.contains(path))
+    }
     @Test fun upgradingSamplesDoesNotOverwriteUserFiles() {
         val dir = java.nio.file.Files.createTempDirectory("linux-sample-").toFile()
         try {

@@ -10,15 +10,20 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Display
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
@@ -56,6 +61,14 @@ fun ScreenTaskPhase.label(): Int = when (this) {
     ScreenTaskPhase.Done -> R.string.pc_ball_done
     ScreenTaskPhase.Stopped -> R.string.pc_ball_stopped
     ScreenTaskPhase.Failed -> R.string.pc_ball_failed
+}
+
+internal fun screenBallTone(reviewPending: Boolean, reading: Boolean, phase: ScreenTaskPhase?): AlookTone = when {
+    reviewPending || phase == ScreenTaskPhase.Approval || phase == ScreenTaskPhase.Waiting -> AlookTone.WARNING
+    phase == ScreenTaskPhase.Failed -> AlookTone.DANGER
+    phase == ScreenTaskPhase.Done -> AlookTone.SUCCESS
+    reading || phase == ScreenTaskPhase.Running -> AlookTone.ACTIVE
+    else -> AlookTone.NEUTRAL
 }
 
 internal fun screenExcerpt(elements: Collection<Element>): String = elements.asSequence()
@@ -104,34 +117,76 @@ internal class DockRange(width: Int, height: Int, handleWidth: Int, handleHeight
     fun fraction(y: Int) = y.coerceIn(0, vertical).toFloat() / vertical.coerceAtLeast(1)
     fun dockLeft(fromLeft: Boolean, inward: Int) = if (inward > horizontal / 2) !fromLeft else fromLeft
 }
+
 internal class ScreenBall(private val service: LocalControl) {
     private val host = ScreenChats.forContext(service)
     private val wm = service.getSystemService(WindowManager::class.java)
     private val keyguard = service.getSystemService(KeyguardManager::class.java)
     private val prefs = service.getSharedPreferences("screen_ball", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private fun dp(value: Int) = (value * service.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int) = service.dp(value)
+    private fun dpF(value: Float) = service.dpF(value)
     private val fitInsets = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-    private val params = overlay(dp(14), dp(64))
-    private val grip = GradientDrawable().apply {
-        cornerRadius = dp(4).toFloat()
-        setStroke(dp(1), 0xCCFFFFFF.toInt())
+    private val params = overlay(dp(18), dp(68))
+    private val handleSurface = GradientDrawable()
+    private val gripBar = GradientDrawable().apply { cornerRadius = dpF(2f) }
+    private val statusDot = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val statusDotView = View(service).apply {
+        background = statusDot
+        visibility = View.GONE
+        layoutParams = LinearLayout.LayoutParams(dp(5), dp(5)).apply {
+            bottomMargin = dp(4)
+        }
     }
-    private val handle = View(service).apply {
-        background = android.graphics.drawable.InsetDrawable(grip, dp(3), dp(6), dp(3), dp(6))
+    private val gripBarView = View(service).apply {
+        background = gripBar
+        layoutParams = LinearLayout.LayoutParams(dp(3), dp(22))
+    }
+    private val handle = FrameLayout(service).apply {
+        background = handleSurface
+        elevation = dpF(3f)
         contentDescription = service.getString(R.string.pc_ball_title)
         systemGestureExclusionRects = listOf(Rect(0, 0, params.width, params.height))
+        val stack = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(statusDotView)
+            addView(gripBarView)
+        }
+        addView(stack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
-    private val capsuleParams = overlay(WindowManager.LayoutParams.WRAP_CONTENT, dp(48))
-    private val capsule = TextView(service).apply {
-        gravity = Gravity.CENTER
+
+    private val capsuleParams = overlay(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    private val capsuleBg = GradientDrawable()
+    private val capsuleDot = AlookUi.dot(service, 6, 0).apply {
+        (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+    }
+    private val capsuleLabel = TextView(service).apply {
         setSingleLine()
         ellipsize = TextUtils.TruncateAt.END
-        textSize = 13f
-        setTextColor(0xFFFFFFFF.toInt())
-        setPadding(dp(12), 0, dp(12), 0)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = AlookUi.mediumTypeface
+    }
+    private val capsuleChevron = TextView(service).apply {
+        text = "›"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(6)
+        }
+    }
+    private val capsule = LinearLayout(service).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = capsuleBg
+        elevation = dpF(4f)
+        minimumHeight = dp(38)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        addView(capsuleDot)
+        addView(capsuleLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(capsuleChevron)
         visibility = View.GONE
     }
+
     private val appVisible = MutableStateFlow(false)
     private val screenAvailable = MutableStateFlow(!keyguard.isKeyguardLocked)
     private var task: ScreenTaskStatus? = null
@@ -140,7 +195,7 @@ internal class ScreenBall(private val service: LocalControl) {
     private var showProgress = false
     private var dragging = false
     private var lastLabel: Int? = null
-    private val collapse = Runnable { capsule.visibility = View.GONE }
+    private val collapse = Runnable { hideCapsule() }
     private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             screenAvailable.value = intent.action != Intent.ACTION_SCREEN_OFF && !keyguard.isKeyguardLocked
@@ -169,24 +224,74 @@ internal class ScreenBall(private val service: LocalControl) {
     private fun canShow() = scope.isActive && screenAvailable.value && !keyguard.isKeyguardLocked &&
         !appVisible.value && !host.screenChatVisible.value
 
+    private fun updateHandleShape(left: Boolean, floating: Boolean) {
+        val r = dpF(10f)
+        handleSurface.cornerRadii = when {
+            floating -> floatArrayOf(r, r, r, r, r, r, r, r)
+            left -> floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            else -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+        }
+    }
+
+    private fun showCapsuleAnimated(left: Boolean) {
+        capsule.animate().cancel()
+        capsule.visibility = View.VISIBLE
+        if (!service.animationsEnabled()) {
+            capsule.alpha = 1f
+            capsule.translationX = 0f
+            return
+        }
+        capsule.alpha = 0f
+        capsule.translationX = if (left) -dpF(8f) else dpF(8f)
+        capsule.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(180L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun hideCapsule() {
+        capsule.animate().cancel()
+        if (capsule.visibility != View.VISIBLE) return
+        if (!service.animationsEnabled()) {
+            capsule.visibility = View.GONE
+            return
+        }
+        capsule.animate()
+            .alpha(0f)
+            .setDuration(140L)
+            .withEndAction {
+                capsule.visibility = View.GONE
+                capsule.alpha = 1f
+            }
+            .start()
+    }
+
     @android.annotation.SuppressLint("RtlHardcoded")
     fun place() {
         val range = dockRange()
-        params.gravity = Gravity.TOP or if (prefs.getBoolean("left", false)) Gravity.LEFT else Gravity.RIGHT
+        val left = prefs.getBoolean("left", false)
+        params.gravity = Gravity.TOP or if (left) Gravity.LEFT else Gravity.RIGHT
         params.x = 0
         params.y = range.top(prefs.getFloat("top", 0.35f))
+        updateHandleShape(left, floating = dragging)
         if (handle.isAttachedToWindow) wm.updateViewLayout(handle, params)
         capsuleParams.gravity = params.gravity
-        capsuleParams.x = params.width + dp(4)
-        capsuleParams.y = params.y + (params.height - capsuleParams.height) / 2
-        capsule.maxWidth = minOf(dp(230), (range.horizontal - dp(24)).coerceAtLeast(1))
+        capsuleParams.x = params.width + dp(8)
+        capsuleParams.y = params.y + (params.height - dp(38)) / 2
+        capsuleLabel.maxWidth = minOf(dp(200), (range.horizontal - dp(64)).coerceAtLeast(1))
         if (capsule.isAttachedToWindow) wm.updateViewLayout(capsule, capsuleParams)
+        render()
     }
 
     private fun render() {
+        val palette = service.alookPalette()
         val visible = canShow()
+        val left = prefs.getBoolean("left", false)
         val review = PhoneConfirmation.pending.value
         val phase = task?.phase
+        val tone = screenBallTone(review != null, showProgress || capturing, phase)
         val label = when {
             review != null && review.id != reviewOpened -> R.string.pc_ball_phone_review
             review != null -> null
@@ -194,28 +299,36 @@ internal class ScreenBall(private val service: LocalControl) {
             else -> phase?.label()
         }
         handle.visibility = if (visible) View.VISIBLE else View.GONE
-        handle.alpha = if (dragging || capturing || label != null) 1f else 0.7f
+        handle.alpha = if (dragging || capturing || label != null || tone != AlookTone.NEUTRAL) 1f else 0.86f
+        updateHandleShape(left, floating = dragging)
+
+        val borderColor = if (tone == AlookTone.NEUTRAL) palette.border else palette.toneDot(tone)
+        handleSurface.setColor(palette.card)
+        handleSurface.setStroke(dp(1).coerceAtLeast(1), borderColor)
+
+        val showDot = tone != AlookTone.NEUTRAL
+        statusDotView.visibility = if (showDot) View.VISIBLE else View.GONE
+        if (showDot) statusDot.setColor(palette.toneDot(tone))
+        gripBar.setColor(if (showDot) palette.toneDot(tone) else palette.mutedForeground)
+
         if (!visible || dragging || label == null) {
             capsule.removeCallbacks(collapse)
+            capsule.animate().cancel()
             capsule.visibility = View.GONE
             lastLabel = null
-            grip.setColor(0xFF40435B.toInt())
         } else if (label != lastLabel) {
             lastLabel = label
-            capsule.setText(label)
-            capsule.visibility = View.VISIBLE
+            capsuleLabel.setText(label)
+            capsuleLabel.setTextColor(palette.foreground)
+            capsuleChevron.setTextColor(palette.mutedForeground)
+            capsuleChevron.visibility = if (label == R.string.pc_ball_reading) View.GONE else View.VISIBLE
+            AlookUi.updateDot(capsuleDot, palette.toneDot(tone))
+            capsuleBg.cornerRadius = dpF(19f)
+            capsuleBg.setColor(palette.card)
+            capsuleBg.setStroke(dp(1).coerceAtLeast(1), borderColor)
             capsule.removeCallbacks(collapse)
-            if (label != R.string.pc_ball_reading) capsule.postDelayed(collapse, 3_000)
-            val color = when {
-                review != null || phase == ScreenTaskPhase.Approval || phase == ScreenTaskPhase.Waiting -> 0xFF754413.toInt()
-                phase == ScreenTaskPhase.Failed -> 0xFF862F33.toInt()
-                phase == ScreenTaskPhase.Done -> 0xFF276344.toInt()
-                else -> 0xFF27324B.toInt()
-            }
-            grip.setColor(color)
-            val pill = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(color) }
-            capsule.background = android.graphics.drawable.InsetDrawable(pill, 0, dp(6), 0, dp(6))
-            capsule.setPadding(dp(12), 0, dp(12), 0)
+            showCapsuleAnimated(left)
+            if (label != R.string.pc_ball_reading) capsule.postDelayed(collapse, 3_500)
         }
     }
 
@@ -280,7 +393,6 @@ internal class ScreenBall(private val service: LocalControl) {
                 }
                 dragging = false
                 place()
-                render()
             }
             true
         }
@@ -321,6 +433,7 @@ internal class ScreenBall(private val service: LocalControl) {
     fun close() {
         scope.cancel()
         capsule.removeCallbacks(collapse)
+        capsule.animate().cancel()
         service.unregisterReceiver(screenEvents)
         if (capsule.parent != null) wm.removeViewImmediate(capsule)
         if (handle.parent != null) wm.removeViewImmediate(handle)
