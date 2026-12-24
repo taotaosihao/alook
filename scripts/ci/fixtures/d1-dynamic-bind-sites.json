@@ -549,6 +549,9 @@
     "key": "src/shared/src/db/queries/community/delete-media.ts:prepareImpactedHumanGuards:notInArray:1"
   },
   {
+    "key": "src/shared/src/db/queries/community/device-file.ts:deleteExpiredDeviceFiles:inArray:1"
+  },
+  {
     "key": "src/shared/src/db/queries/community/dm.ts:dmChannelQuery:inArray:1"
   },
   {

@@ -43,6 +43,7 @@ import {
 import { registerCommunityCommands } from "./cli-community-commands.js";
 import { registerSettingCommands } from "./cli-setting-commands.js";
 import { registerDaemonCommands, renderDaemonList } from "./cli-daemon-commands.js";
+import { registerFileCommands } from "./cli-file-commands.js";
 import { registerPhoneCommands } from "./cli-phone-commands.js";
 import { registerComputerCommands, setComputerRuntimeForTesting } from "./cli-computer-commands.js";
 
@@ -90,6 +91,7 @@ function buildProgram(stdin: CliInputStream): Command {
   registerDaemonCommands(program);
   registerComputerCommands(program, stdin);
   registerPhoneCommands(program);
+  registerFileCommands(program);
 
   return program;
 }

@@ -61,6 +61,7 @@ export function createPageZip(entries: readonly PageZipInputEntry[], enclosingDi
 
   for (const entry of entries) {
     const fullName = enclosingDir ? `${enclosingDir}/${entry.path}` : entry.path;
+    const directory = fullName.endsWith("/");
     const nameBytes = Buffer.from(fullName, "utf8");
     const raw = Buffer.from(entry.data.buffer, entry.data.byteOffset, entry.data.byteLength);
     const checksum = crc32(raw);
@@ -89,7 +90,8 @@ export function createPageZip(entries: readonly PageZipInputEntry[], enclosingDi
     centralHeader.writeUInt32LE(payload.length, 20);
     centralHeader.writeUInt32LE(raw.length, 24);
     centralHeader.writeUInt16LE(nameBytes.length, 28);
-    centralHeader.writeUInt32LE(((0o100644 << 16) >>> 0), 38);
+    const mode = directory ? 0o040755 : 0o100644;
+    centralHeader.writeUInt32LE(((mode << 16) | (directory ? 0x10 : 0)) >>> 0, 38);
     centralHeader.writeUInt32LE(offset, 42);
 
     localParts.push(localHeader, nameBytes, payload);

@@ -10,6 +10,8 @@ import {
   shouldInstrumentServerTiming,
 } from "./middleware/server-timing"
 import { maintainAccounts } from "./services/account-maintenance/maintain"
+import { getPrimaryDb } from "./services/db"
+import { DEVICE_FILE_EXPIRY_CRON, purgeExpiredDeviceFiles } from "./services/device-files"
 import {
   handleHtmlPreviewHost,
   resolveHtmlPreviewRequestUrl,
@@ -261,7 +263,11 @@ const worker: ExportedHandler<ApiEnv> = {
 
     return await fetchApp(sanitized, url, env, ctx)
   },
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
+    if (event.cron === DEVICE_FILE_EXPIRY_CRON) {
+      await purgeExpiredDeviceFiles(getPrimaryDb(env.DB), env.COMMUNITY_MEDIA)
+      return
+    }
     await maintainAccounts(env, ctx)
   },
 }

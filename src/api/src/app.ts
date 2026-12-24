@@ -11,6 +11,7 @@ import { billingRoutes } from "./routes/billing"
 import { botsRoutes } from "./routes/bots"
 import { channelsRoutes } from "./routes/channels"
 import { daemonRoutes } from "./routes/daemon"
+import { communityDeviceFilesRoutes, deviceFilesRoutes } from "./routes/device-files"
 import { friendsRoutes } from "./routes/friends"
 import { healthRoutes } from "./routes/health"
 import { internalRoutes } from "./routes/internal"
@@ -62,6 +63,7 @@ const apiApp = new Hono<AppEnv>()
   .route("/community/friends", friendsRoutes)
   .route("/community/bots", botsRoutes)
   .route("/community/daemon", daemonRoutes)
+  .route("/community/device-files", communityDeviceFilesRoutes)
   .route("/community/machines", machinesRoutes)
   .route("/community/runtimes", runtimesRoutes)
   .route("/community/automation", automationRoutes)
@@ -77,6 +79,7 @@ const apiApp = new Hono<AppEnv>()
   .route("/community/pages", pagesRoutes)
   .route("/community/memes", memesRoutes)
   .route("/community/billing", billingRoutes)
+  .route("/device-files", deviceFilesRoutes)
   .route("/public/pages", publicPagesRoutes)
   .route("/stripe", stripeWebhookRoutes)
   .route("/webhooks", webhooksRoutes)
