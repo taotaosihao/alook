@@ -9,6 +9,7 @@ import { TypewriterVisual } from "@/components/brand/typewriter-visual";
 import { useChunkErrorDiscovery, useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker";
 import { useHydratedClient } from "@/hooks/use-hydrated-client";
 import { isChunkLoadError, reloadForLatestDocument } from "@/lib/business-schema-lifecycle";
+import { useT } from "@/lib/i18n";
 import { resolveErrorHomeHref } from "@/lib/native-app-routes";
 
 export function ErrorContent({
@@ -22,6 +23,7 @@ export function ErrorContent({
 	hardHomeNavigation?: boolean;
 	homeHref?: string;
 }) {
+	const t = useT();
 	const pathname = usePathname();
 	const hydrated = useHydratedClient();
 	const isChunk = isChunkLoadError(error);
@@ -53,9 +55,9 @@ export function ErrorContent({
 									marginBottom: "12px",
 								}}
 							>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>From:</span>{" "}system@alook.ai</div>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>To:</span>{" "}you</div>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>Subject:</span>{" "}Something went wrong</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.from")}</span>{" "}system@alook.ai</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.to")}</span>{" "}{t("error.you")}</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.subject")}</span>{" "}{t("error.subjectUnexpected")}</div>
 							</div>
 							<div
 								className="tw-email-body"
@@ -66,7 +68,7 @@ export function ErrorContent({
 									lineHeight: 1.6,
 								}}
 							>
-								An unexpected error occurred. Our team has been notified. You can try again or head back home.
+								{t("error.bodyUnexpected")}
 							</div>
 						</>
 					}
@@ -75,17 +77,17 @@ export function ErrorContent({
 			<div className="mt-8 flex items-center gap-4">
 				{shouldReload ? (
 					<Button onClick={() => { void reloadForLatestDocument(); }} size="lg" className="h-11 px-5">
-						Reload
+						{t("error.reload")}
 					</Button>
 				) : (
 					<Button onClick={reset} size="lg" className="h-11 px-5">
-						Try again
+						{t("error.tryAgain")}
 					</Button>
 				)}
 				{hardHomeNavigation ? (
-					<a href={resolvedHomeHref} data-variant="secondary" data-size="lg" className={homeClassName}>Go home</a>
+					<a href={resolvedHomeHref} data-variant="secondary" data-size="lg" className={homeClassName}>{t("error.goHome")}</a>
 				) : (
-					<Link href={resolvedHomeHref} data-variant="secondary" data-size="lg" className={homeClassName}>Go home</Link>
+					<Link href={resolvedHomeHref} data-variant="secondary" data-size="lg" className={homeClassName}>{t("error.goHome")}</Link>
 				)}
 			</div>
 		</div>

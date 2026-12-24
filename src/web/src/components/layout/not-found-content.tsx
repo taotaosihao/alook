@@ -7,6 +7,7 @@ import technostalgia from "@/components/brand/technostalgia";
 import { buttonVariants } from "@/components/ui/button";
 import { TypewriterVisual } from "@/components/brand/typewriter-visual";
 import { useHydratedClient } from "@/hooks/use-hydrated-client";
+import { useT } from "@/lib/i18n";
 import { resolveErrorHomeHref } from "@/lib/native-app-routes";
 
 export function NotFoundContent({
@@ -16,6 +17,7 @@ export function NotFoundContent({
 	hardHomeNavigation?: boolean;
 	homeHref?: string;
 }) {
+	const t = useT();
 	const pathname = usePathname();
 	const hydrated = useHydratedClient();
 	const resolvedHomeHref = resolveErrorHomeHref(homeHref, pathname, hydrated && isTauri());
@@ -25,7 +27,7 @@ export function NotFoundContent({
 			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
 				<path d="M19 12H5M12 19l-7-7 7-7" />
 			</svg>
-			Go home
+			{t("error.goHome")}
 		</>
 	);
 
@@ -48,12 +50,12 @@ export function NotFoundContent({
 									marginBottom: "12px",
 								}}
 							>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>From:</span>{" "}postmaster@alook.ai</div>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>To:</span>{" "}you</div>
-								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>Subject:</span>{" "}Undeliverable — page not found</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.from")}</span>{" "}postmaster@alook.ai</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.to")}</span>{" "}{t("error.you")}</div>
+								<div className="tw-email-line"><span style={{ color: "var(--tn-ink, #1f1a15)" }}>{t("error.subject")}</span>{" "}{t("error.subjectNotFound")}</div>
 							</div>
 							<div className="tw-email-body" style={{ fontFamily: "var(--font-sans)", color: "var(--tn-ink, #1f1a15)", fontSize: "17px", lineHeight: 1.6 }}>
-								The page you&#39;re looking for doesn&#39;t exist or has been moved. Check the address and try again.
+								{t("error.bodyNotFound")}
 							</div>
 						</>
 					}

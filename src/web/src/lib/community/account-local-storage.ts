@@ -1,3 +1,4 @@
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/types"
 import { notifyAccountStorageReset } from "@/lib/account-storage-reset"
 import { clearAnalyticsAccountState } from "@/lib/analytics-foundation"
 import { clearPendingComposerDrafts } from "./messages/composer-draft"
@@ -30,6 +31,11 @@ export const LOCAL_STORAGE_EXEMPTIONS = [
     key: "alook:qc:invalidation",
     kind: "device-global",
     reason: "Random UUID cross-tab IndexedDB cache invalidation signal (no account data).",
+  },
+  {
+    key: LOCALE_STORAGE_KEY,
+    kind: "device-global",
+    reason: "Browser interface language preference shared before and after sign-in (no account data).",
   },
   {
     key: "alook-text-scale",

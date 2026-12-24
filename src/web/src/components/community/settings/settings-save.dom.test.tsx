@@ -13,6 +13,8 @@ import { captureCommunityLiveSnapshotToken, publishCommunityLiveSnapshot, publis
 import { createOwnerServerDeleteRouteToken } from "@/lib/community/channels/eject-server"
 import { serversProjectedQueryFn } from "@/hooks/community/use-servers"
 import { ServerSidebarSlot } from "../shell/server-sidebar-slot"
+import { tid } from "@/lib/community/testids"
+import { TERMS_OF_SERVICE } from "@/lib/terms"
 import { UserSettings } from "./user-settings"
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), toast: vi.fn(), error: vi.fn(), replace: vi.fn() }))
@@ -174,6 +176,29 @@ describe("profile draft acceptance", () => {
     const node = (overrides: Partial<React.ComponentProps<typeof UserSettings>> = {}) => <CommunityTestProvider client={owner.client} registry={owner.registry}><UserSettings {...props} {...overrides} /></CommunityTestProvider>
     return { ...owner, pending, onSave, node }
   }
+
+  it("keeps profile actions separate from logout and opens both legal tabs after Advanced", async () => {
+    const f = await fixture()
+    const view = render(f.node())
+    const nav = view.getByTestId(tid.settingsNav)
+    const cancel = view.getByRole("button", { name: "Cancel" })
+    const save = view.getByRole("button", { name: "Save changes" })
+    const remove = view.getByRole("button", { name: "Delete account" })
+    expect(nav).toContainElement(view.getByRole("button", { name: "Log out" }))
+    expect(nav).not.toContainElement(remove)
+    expect(cancel.parentElement).toHaveClass("flex", "items-center", "justify-end", "gap-2")
+    expect(cancel.nextElementSibling).toBe(save)
+    expect(remove.closest('[data-slot="settings-danger-zone"]')).toBe(save.parentElement?.nextElementSibling)
+    expect(remove).toHaveClass("shrink-0", "px-3", "text-destructive", "hover:text-destructive")
+    expect(remove).toHaveTextContent("Delete account")
+    expect(remove).toBe(view.getByTestId(tid.accountDeletionOpen))
+    const tabs = view.getAllByRole("tab")
+    expect(tabs.slice(-3).map(tab => tab.textContent)).toEqual(["Advanced", "Privacy Policy", "Terms of Service"])
+    fireEvent.click(view.getByRole("tab", { name: "Privacy Policy" }))
+    await waitFor(() => expect(view.getByRole("tabpanel").querySelector("[data-privacy-policy]")).toBeVisible())
+    fireEvent.click(view.getByRole("tab", { name: "Terms of Service" }))
+    await waitFor(() => expect(view.getByRole("tabpanel").querySelector("[data-terms-version]")).toHaveAttribute("data-terms-version", TERMS_OF_SERVICE.version))
+  })
 
   it("normalizes only unchanged submission fields and keeps later B dirty across a canonical echo", async () => {
     const f = await fixture(), view = render(f.node())

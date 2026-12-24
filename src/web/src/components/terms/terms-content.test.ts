@@ -1,4 +1,3 @@
-import rawContractInput0 from "../community/settings/user-settings.tsx?raw"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -25,12 +24,7 @@ describe("Terms of Service", () => {
     expect(body).not.toContain("report button")
   })
 
-  it("uses the same content in its own Settings tab and keeps public sharing metadata canonical", () => {
-    const settings = rawContractInput0
-    expect(settings).toMatch(/\{\s*value: "terms",\s*label: "Terms of Service",/)
-    expect(settings).toContain('<SettingsShellPanel value="terms">')
-    expect(settings).toContain("<TermsContent />")
-    expect(settings).toContain("<PrivacyPolicyContent />")
+  it("keeps public sharing metadata canonical", () => {
     expect(metadata.alternates).toMatchObject({ canonical: "https://alook.ai/terms" })
     expect(metadata.openGraph).toMatchObject({ url: "https://alook.ai/terms", title: `${TERMS_OF_SERVICE.title} — Alook` })
   })

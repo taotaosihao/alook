@@ -1,3 +1,4 @@
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n/types"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { registerAccountStorageResetListener } from "@/lib/account-storage-reset"
 import {
@@ -86,6 +87,7 @@ describe("account-local-storage", () => {
     backing.set("alook:wae-dau:user-a:web", "2026-12-21")
     backing.set("alook:first-human-message-pending", JSON.stringify({ accountId: "user-a", armedAt: 1 }))
     backing.set("alook-theme", "dark")
+    backing.set(LOCALE_STORAGE_KEY, "zh")
     scheduleComposerDraftWrite("ch_2", { type: "doc", content: [{ type: "paragraph" }] }, 500)
     const onReset = vi.fn()
     const unsubscribe = registerAccountStorageResetListener(onReset)
@@ -127,6 +129,7 @@ describe("account-local-storage", () => {
     expect(readComposerDraft("ch_2")).toBeNull()
     expect(backing.has(LOCAL_STORAGE_OWNER_KEY)).toBe(false)
     expect(backing.get("alook-theme")).toBe("dark")
+    expect(backing.get(LOCALE_STORAGE_KEY)).toBe("zh")
   })
 
   it("purges previous account localStorage when a different account binds on startup", () => {

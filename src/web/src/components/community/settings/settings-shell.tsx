@@ -10,6 +10,7 @@ import { ScrollAreaContent, ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useBreakpoint } from "@/hooks/use-mobile"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import {
   SETTINGS_NAV_CLASS,
   SETTINGS_NAV_FOOTER_CLASS,
@@ -62,6 +63,7 @@ export function SettingsShell<Value extends string>({
   children: ReactNode
 }) {
   const breakpoint = useBreakpoint()
+  const t = useT()
 
   return (
     <Tabs
@@ -73,7 +75,6 @@ export function SettingsShell<Value extends string>({
       data-alook="settings-shell"
     >
       <header data-alook="settings-header" className="col-start-1 row-start-1 flex h-16 min-w-0 items-center px-4 sm:col-start-2 sm:px-8">
-        {/* The title sits on the same column edge as the panel content (QA #20). */}
         <div className="min-w-0 flex-1"><h1 id={titleId} className="mx-auto w-full max-w-xl truncate text-lg font-medium tracking-tight">{title}</h1></div>
         <IconButton
           variant="ghost"
@@ -81,7 +82,7 @@ export function SettingsShell<Value extends string>({
           className="size-11 sm:size-8"
           onClick={onClose}
           disabled={disabled}
-          tooltip="Close settings"
+          tooltip={t("settings.close")}
           data-testid={tid.settingsClose}
         >
           <X className="size-4" />
