@@ -120,3 +120,63 @@ export function BotRemoteMachinesField({
     </div>
   )
 }
+
+export function BotAllowedDevicesField({
+  machines,
+  selectedIds,
+  onChange,
+  disabled = false,
+}: {
+  machines: Array<{ id: string; displayName: string; hostname: string; platform: string; status?: string }>
+  selectedIds: string[]
+  onChange: (next: string[]) => void
+  disabled?: boolean
+}) {
+  const selected = new Set(selectedIds)
+  function toggle(id: string) {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    onChange(Array.from(next))
+  }
+  return (
+    <div className="space-y-2 border-t border-border/60 pt-4">
+      <div className="space-y-1">
+        <div className="text-sm font-medium text-foreground">Allowed devices</div>
+        <p className="text-xs leading-snug text-muted-foreground">
+          Choose which of your paired devices (such as Android phones) this bot is allowed to control.
+        </p>
+      </div>
+      {machines.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No paired devices yet.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {machines.map((machine) => {
+            const label = machine.displayName || machine.hostname || machine.id
+            const isSelected = selected.has(machine.id)
+            const online = machine.status === "online"
+            return (
+              <label
+                key={machine.id}
+                className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 text-sm transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-foreground">{label}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {machine.platform || "device"} · {online ? "Online" : "Offline"}
+                  </div>
+                </div>
+                <Switch
+                  aria-label={`Allow access to ${label}`}
+                  checked={isSelected}
+                  disabled={disabled}
+                  onCheckedChange={() => toggle(machine.id)}
+                />
+              </label>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -19,6 +19,10 @@ const NON_D1_WRITE_MUTATION_ALLOWLIST: Readonly<Record<string, string>> = {
     "Reads bot wake context and dispatches WS agent:nap (zero D1 writes)",
   "src/api/src/routes/channels/participants-batch.ts:POST:/participants/batch":
     "Hot UI pure-read batch lookup for thread participants",
+  "src/api/src/routes/machines/control.ts:POST:/:id/autostart":
+    "Reads owned machine status and dispatches startup management over WS (zero D1 writes)",
+  "src/api/src/routes/machines/control.ts:POST:/:id/phone-preview":
+    "Reads owned Android machine status and requests an ephemeral WS preview (zero D1 writes)",
   "src/api/src/routes/machines/control.ts:POST:/:id/refresh":
     "Reads machine status and dispatches WS machine:refresh (zero D1 writes)",
   "src/api/src/routes/machines/control.ts:POST:/:id/reset-agents":

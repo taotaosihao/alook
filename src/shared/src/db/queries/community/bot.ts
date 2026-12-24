@@ -58,21 +58,20 @@ import { channelReadableSql } from "./channel";
 import { dmPeerReadableSql } from "./dm";
 import { CHANNEL_TRAITS, reachIsParticipantSet } from "../../../lib/community-roles";
 
-import {
-  getMachineForOwner,
-  listAllowedRemoteBotIdsForMachine,
-  normalizeMachineRuntimes,
-  selectOwnerScopedBotIds,
-  updateBotAllowRemoteMachines,
-} from "./bot-remote";
+import { selectOwnerScopedBotIds } from "./bot-remote";
 
 export { recordBotModelObservation } from "./bot-model-observation";
 export {
   getMachineForOwner,
+  hasBotMachineAccess,
+  listAllowedMachineIdsByBotForOwner,
+  listAllowedMachineIdsForBot,
+  listAllowedPhoneMachinesForBot,
   listAllowedRemoteBotIdsForMachine,
   normalizeMachineRuntimes,
+  replaceAllowedMachineIdsForBot,
   updateBotAllowRemoteMachines,
-};
+} from "./bot-remote";
 
 export type BotRow = {
   id: string;

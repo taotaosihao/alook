@@ -50,6 +50,8 @@ export type ConnectionState =
     runtimeUpdate?: boolean
     machineRefresh?: boolean
     machineStop?: boolean
+    phonePreview?: boolean
+    phoneControl?: boolean
     remoteClones?: boolean
     controlHeartbeat?: boolean
     lastHeartbeatAckAt?: number

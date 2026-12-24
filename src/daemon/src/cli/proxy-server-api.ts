@@ -734,6 +734,19 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
       return withTransientMutationRetry(() => requestJson("/api/community/todos", "POST", "todoAdd", req, { "Idempotency-Key": key }));
     },
     todoUpdate: (req) => withTransientMutationRetry(() => requestJson(`/api/community/todos/${encodeURIComponent(req.id)}`, "PATCH", "todoUpdate", req.patch)),
+    phoneTargets: () => requestJson("/api/community/machines/phone-targets", "GET", "phoneTargets"),
+    phoneToolCall: (req) =>
+      requestJson(
+        `/api/community/machines/${encodeURIComponent(req.machineId)}/phone-tool`,
+        "POST",
+        "phoneToolCall",
+        {
+          tool: req.tool,
+          ...(req.arguments ? { arguments: req.arguments } : {}),
+          ...(req.callId ? { callId: req.callId } : {}),
+          ...(req.unattended !== undefined ? { unattended: req.unattended } : {}),
+        },
+      ),
     scheduleList: callScheduleList,
     scheduleCreate: callScheduleCreate,
     scheduleUpdate: callScheduleUpdate,

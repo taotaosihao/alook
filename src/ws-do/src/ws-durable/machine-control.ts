@@ -9,6 +9,12 @@ import {
   isSamePhysicalHost,
   isValidCommunityUserTarget,
   MachineRefreshCommandSchema,
+  StartupCommandSchema,
+  PhonePreviewCommandSchema,
+  PhoneToolCommandSchema,
+  type PhonePreviewCommand,
+  type PhoneToolCommand,
+  type StartupCommand,
   MachineTunnelReqFrameSchema,
   MachineTunnelResFrameSchema,
   MachineUpdateRuntimeCommandSchema,
@@ -17,6 +23,7 @@ import {
   DiagnosticCollectCommandSchema,
   REMOTE_TUNNEL_INTERNAL_MAX_BYTES,
   REMOTE_TUNNEL_TIMEOUT_MS,
+  PHONE_TOOL_TUNNEL_TIMEOUT_MS,
   RuntimeModelDiscoveryCommandSchema,
   RUNTIME_MODEL_CATALOG_FINGERPRINT_HEADER,
   sameHostForbiddenBody,
@@ -150,8 +157,17 @@ export async function handleMachineControlFetch(
 
   if (url.pathname === "/tunnel" && request.method === "POST") {
     const input = await readBoundedJsonRequest(request, REMOTE_TUNNEL_INTERNAL_MAX_BYTES)
-    const parsed = MachineTunnelReqFrameSchema.safeParse(input.ok ? input.value : null)
+    const parsed = MachineTunnelReqFrameSchema.or(StartupCommandSchema)
+      .or(PhonePreviewCommandSchema)
+      .or(PhoneToolCommandSchema)
+      .safeParse(input.ok ? input.value : null)
     if (!parsed.success) return Response.json({ error: "invalid tunnel request", code: "INVALID_TUNNEL" }, { status: 400 })
+    if (parsed.data.type === "machine:phone_preview" || parsed.data.type === "machine:phone_tool") {
+      const identity = await context.ctx.storage.get<CommunityMachineIdentity>(IDENTITY_KEY)
+      if (identity?.machineId !== parsed.data.machineId || identity.userId !== parsed.data.ownerUserId) {
+        return Response.json({ error: "Phone unavailable" }, { status: 403 })
+      }
+    }
     const res = await dispatchMachineTunnel(context, parsed.data)
     return Response.json(res, { status: res.status })
   }
@@ -462,6 +478,8 @@ async function forceCloseCommunityMachine(
 }
 
 type MachineForwardCapability =
+  | "phonePreview"
+  | "phoneControl"
   | "modelDiscovery"
   | "runtimeUpdate"
   | "machineStop"
@@ -541,7 +559,7 @@ export function clearPendingTunnels(context: WsDurableContext): void {
 
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {
@@ -558,6 +576,8 @@ async function dispatchMachineTunnel(
   if (pending.has(frame.requestId)) {
     return tunnelErr(frame.requestId, 409, "duplicate tunnel requestId", "DUPLICATE_REQUEST_ID")
   }
+  const timeoutMs =
+    frame.type === "machine:phone_tool" ? PHONE_TOOL_TUNNEL_TIMEOUT_MS : REMOTE_TUNNEL_TIMEOUT_MS
   return new Promise((resolve) => {
     const entry = {
       resolve,
@@ -566,13 +586,21 @@ async function dispatchMachineTunnel(
           pending.delete(frame.requestId)
           resolve(tunnelErr(frame.requestId, 504, "remote tunnel timed out", "TUNNEL_TIMEOUT"))
         }
-      }, REMOTE_TUNNEL_TIMEOUT_MS),
+      }, timeoutMs),
     }
     pending.set(frame.requestId, entry)
+    const capability: MachineForwardCapability | undefined =
+      frame.type === "machine:phone_preview"
+        ? "phonePreview"
+        : frame.type === "machine:phone_tool"
+          ? "phoneControl"
+          : frame.type === "machine:autostart"
+            ? undefined
+            : "remoteClones"
     const { sent, unsupported } = forwardToCommunityMachine(
       context,
       JSON.stringify(frame),
-      "remoteClones",
+      capability,
     )
     if (sent === 0) {
       pending.delete(frame.requestId)

@@ -82,6 +82,21 @@ export const machineCoreRoutes = new Hono<AppEnv>()
       throw error
     }
   })
+  .get("/phone-targets", requireCommunityActor(), async (c) => {
+    const actor = c.get("actor")!
+    if (actor.kind !== "bot" || actor.delegatedByUserId) {
+      return c.json({ error: "forbidden: bot actor required" }, 403)
+    }
+    if (!actor.isActive) {
+      return c.json({ error: "forbidden: bot is inactive" }, 403)
+    }
+    const machines = await queries.communityBot.listAllowedPhoneMachinesForBot(
+      getDb(c.env.DB),
+      actor.ownerUserId,
+      actor.userId,
+    )
+    return c.json({ machines }, 200)
+  })
   .get("/:id", requireCommunityActor({ allowWorkThreadMachine: true }), async (c) => {
     const actor = c.get("actor")!
     const id = c.req.param("id")

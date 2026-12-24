@@ -1153,6 +1153,8 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         friendRequest: (c) => run("friendRequest", () => c.friendRequest({ agentId: "a1", username: "Alice#0042" })),
         friendRemove: (c) => run("friendRemove", () => c.friendRemove({ agentId: "a1", username: "Alice#0042" })),
         listFriends: (c) => run("listFriends", () => c.listFriends({ agentId: "a1" })),
+        phoneTargets: (c) => run("phoneTargets", () => c.phoneTargets!()),
+        phoneToolCall: (c) => run("phoneToolCall", () => c.phoneToolCall!({ machineId: "m_phone", tool: "screen" })),
         commit: (c) => run("commit", () => c.commit({ log: "reviewed", reset: false })),
       };
 
@@ -1207,6 +1209,7 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         "DELETE messages.properties": null,
         "POST friends.request": null,
         "DELETE friends.remove": null,
+        "POST machines.phoneTool": "piiJsonStrings",
       };
 
       const seenWriteKeys = new Set<string>();

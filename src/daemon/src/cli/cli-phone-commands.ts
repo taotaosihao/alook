@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Command } from "commander";
 import { silentCommand } from "./command-helpers.js";
-import { CliError, printEnvelope } from "./cli-runtime.js";
+import { CliError, getApi, printEnvelope } from "./cli-runtime.js";
 
 const execute = promisify(execFile);
 
@@ -57,4 +57,55 @@ export function registerPhoneCommands(program: Command) {
     .action((x1, y1, x2, y2) => gesture("swipe", x1, y1, x2, y2));
   silentCommand(phone, "back", "send Android Back").action(() => input("keyevent", "4"));
   silentCommand(phone, "home", "send Android Home").action(() => input("keyevent", "3"));
+
+  silentCommand(phone, "devices", "list Android phones this bot is allowed to control").action(async () => {
+    const api = getApi();
+    if (!api.phoneTargets) throw new CliError("Remote phone control is unavailable.");
+    const data = await api.phoneTargets();
+    printEnvelope({ success: data });
+  });
+
+  silentCommand(phone, "call <tool>", "invoke a structured phone tool on an allowed Android device")
+    .option("--machine <id>", "target Android machine id (auto-selected if only one is authorized)")
+    .option("--args <json>", "JSON object of tool arguments")
+    .option("--call-id <id>", "optional call id")
+    .option("--unattended", "run on virtual display when supported")
+    .action(async (tool: string, options: { machine?: string; args?: string; callId?: string; unattended?: boolean }) => {
+      const api = getApi();
+      if (!api.phoneToolCall || !api.phoneTargets) throw new CliError("Remote phone control is unavailable.");
+      let machineId = options.machine?.trim();
+      if (!machineId) {
+        const { machines } = await api.phoneTargets();
+        const online = machines.filter((m) => m.status === "online");
+        const candidates = online.length > 0 ? online : machines;
+        if (candidates.length === 1) {
+          machineId = candidates[0]!.id;
+        } else if (candidates.length === 0) {
+          throw new CliError("No Android phones are authorized for this bot. Enable device access in bot settings.");
+        } else {
+          throw new CliError("Multiple Android phones are authorized — pass --machine <id> (see alook phone devices).");
+        }
+      }
+      let parsedArgs: Record<string, unknown> | undefined;
+      if (options.args !== undefined) {
+        let raw: unknown;
+        try {
+          raw = JSON.parse(options.args);
+        } catch {
+          throw new CliError("--args must be a valid JSON object.");
+        }
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+          throw new CliError("--args must be a JSON object.");
+        }
+        parsedArgs = raw as Record<string, unknown>;
+      }
+      const data = await api.phoneToolCall({
+        machineId,
+        tool,
+        ...(parsedArgs ? { arguments: parsedArgs } : {}),
+        ...(options.callId ? { callId: options.callId } : {}),
+        ...(options.unattended ? { unattended: true } : {}),
+      });
+      printEnvelope({ success: data });
+    });
 }

@@ -36,6 +36,8 @@ const q = vi.hoisted(() => ({
     updateBot: vi.fn(),
     updateBotRuntimeConfig: vi.fn(),
     updateBotAllowRemoteMachines: vi.fn(),
+    listAllowedMachineIdsByBotForOwner: vi.fn(),
+    replaceAllowedMachineIdsForBot: vi.fn(),
     softDeleteBot: vi.fn(),
     listBotServerMemberships: vi.fn(),
     listBotChannelFollowTargets: vi.fn(),
@@ -98,6 +100,8 @@ describe("community bots core routes", () => {
     q.communityDm.listGroupDmPeerUserIds.mockResolvedValue([])
     q.communityMember.listMemberUserIds.mockResolvedValue(["owner-1"])
     q.communityMachine.listMachinesForUser.mockResolvedValue([])
+    q.communityBot.listAllowedMachineIdsByBotForOwner.mockResolvedValue(new Map())
+    q.communityBot.replaceAllowedMachineIdsForBot.mockResolvedValue([])
     q.communityMembersResolver.resolveChannelContentRecipientUserIds.mockResolvedValue(["owner-1"])
   })
 
@@ -491,6 +495,7 @@ describe("community bots core routes", () => {
           reasoningEffort: "medium",
           isActive: true,
           allowRemoteMachines: true,
+          allowedMachineIds: [],
           presence: "online",
           status: "idle",
           parallelCount: 0,

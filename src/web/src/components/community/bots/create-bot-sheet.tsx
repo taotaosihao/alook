@@ -29,7 +29,7 @@ import { randomBotName } from "@/lib/community/bots/bot-random-name"
 import { useMachines } from "@/hooks/community/use-machines"
 import { useCreateBot, useUploadBotAvatar } from "@/hooks/community/use-bots"
 import { useUiHandlers } from "@/stores/community"
-import { BotFormFields, BotRemoteMachinesField } from "./bot-form-fields"
+import { BotAllowedDevicesField, BotFormFields, BotRemoteMachinesField } from "./bot-form-fields"
 import { BotRuntimeFields } from "./bot-runtime-fields"
 import {
   type BotCreateFieldErrors,
@@ -85,6 +85,7 @@ export function CreateBotSheet({
   const [model, setModel] = useAtom(useCreateAtom<string | null>(null))
   const [reasoningEffort, setReasoningEffort] = useAtom(useCreateAtom<ReasoningEffort | null>(null))
   const [allowRemoteMachines, setAllowRemoteMachines] = useAtom(useCreateAtom(true))
+  const [allowedMachineIds, setAllowedMachineIds] = useAtom(useCreateAtom<string[]>([]))
   const [fieldErrors, setFieldErrors] = useAtom(useCreateAtom<BotCreateFieldErrors>({}))
   const [avatarDraft, setAvatarDraft] = useAtom(useCreateAtom<AvatarDraft>({
     kind: "procedural",
@@ -168,6 +169,7 @@ export function CreateBotSheet({
       model !== null ||
       reasoningEffort !== null ||
       !allowRemoteMachines ||
+      allowedMachineIds.length > 0 ||
       avatarDraft.kind !== "procedural" ||
       avatarDraft.image !== baseline.avatarImage
     ),
@@ -220,6 +222,7 @@ export function CreateBotSheet({
         model,
         reasoningEffort,
         allowRemoteMachines,
+        ...(allowedMachineIds.length > 0 ? { allowedMachineIds } : {}),
       })
       assert()
       // Bots don't have an id until creation resolves — the photo upload is
@@ -351,6 +354,14 @@ export function CreateBotSheet({
             onCheckedChange={setAllowRemoteMachines}
             disabled={isSubmitting}
           />
+          {machines.length > 0 && (
+            <BotAllowedDevicesField
+              machines={machines}
+              selectedIds={allowedMachineIds}
+              onChange={setAllowedMachineIds}
+              disabled={isSubmitting}
+            />
+          )}
     </CommunitySheet>
   )
 }

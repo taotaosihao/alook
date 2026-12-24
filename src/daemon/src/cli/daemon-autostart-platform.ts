@@ -80,9 +80,11 @@ export function renderAutostartRegistration(config: AutostartConfig): string {
       + `<key>StandardErrorPath</key><string>${xml(path.join(config.baseDir, "daemons", config.machineId, "autostart.log"))}</string>\n</dict></plist>\n`;
   }
   if (config.provider === "systemd") {
-    return `[Unit]\nDescription=Alook startup\n[Service]\nType=oneshot\nRemainAfterExit=yes\nKillMode=process\nEnvironment=ALOOK_AUTOSTART_REGISTRATION=${config.registrationId}\n`
+    const cwd = config.launcher.cwd;
+    if (cwd && (!path.posix.isAbsolute(cwd) || /[\r\n]|[\\\s]$/.test(cwd))) throw new Error("Invalid startup working directory");
+    return `[Unit]\nDescription=Alook startup\n[Service]\nType=exec\nExitType=cgroup\nRestart=${config.enabled ? "always" : "no"}\nRestartSec=10\nUMask=0077\nExecCondition=systemctl --user is-enabled --quiet %n\nEnvironment=ALOOK_AUTOSTART_REGISTRATION=${config.registrationId}\n`
       + environment.map(([key, value]) => `Environment=${systemdValue(`${key}=${value}`)}\n`).join("")
-      + (config.launcher.cwd ? `WorkingDirectory=${systemdValue(config.launcher.cwd)}\n` : "")
+      + (cwd ? `WorkingDirectory=${cwd.replaceAll("%", "%%")}\n` : "")
       + `ExecStart=${[config.launcher.file, ...args].map(systemdArg).join(" ")}\n[Install]\nWantedBy=default.target\n`;
   }
   return `[Desktop Entry]\nType=Application\nName=Alook\nX-Alook-Autostart=${config.registrationId}\nHidden=${!config.enabled}\nTerminal=false\n`
@@ -154,6 +156,8 @@ export function autostartRegistrationState(config: AutostartConfig, host: Autost
     return { enabled, issue: enabled === config.enabled ? null : "Startup registration needs repair. Reinstall startup." };
   }
   if (config.provider === "systemd") {
+    const load = host.exec("systemctl", ["--user", "show", "--property=LoadState", "--value", `${config.registrationId}.service`]);
+    if (load.status !== 0 || load.stdout.trim() !== "loaded") return { enabled: false, issue: "Startup registration needs repair. Reinstall startup." };
     const result = host.exec("systemctl", ["--user", "is-enabled", `${config.registrationId}.service`]);
     const state = result.stdout.trim();
     const known = ["enabled", "enabled-runtime", "disabled", "static", "indirect", "alias", "generated", "transient", "linked", "linked-runtime", "masked", "masked-runtime", "not-found"];

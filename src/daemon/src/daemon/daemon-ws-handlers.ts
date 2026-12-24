@@ -99,6 +99,8 @@ export function createDaemonImConnectorManager(deps: DaemonImConnectorDeps): ImC
 export interface RegisterDaemonWsHandlersDeps {
   opts: Pick<
     CreateDaemonOptions,
+    | "daemonDir"
+    | "ownerUserId"
     | "serverUrl"
     | "machineKey"
     | "handleRefresh"
@@ -191,6 +193,15 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
           error: String(err),
         });
       });
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:autostart") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      void import("../cli/daemon-autostart.js").then(({ remoteStartup }) => {
+        if (deps.isStopping()) throw new Error("stopping");
+        const startup = remoteStartup(command, selfMachineId, opts.ownerUserId, opts.daemonDir);
+        channel.reportMachineTunnelRes({ ...reply, status: 200, startup });
+      }).catch(() => channel.reportMachineTunnelRes({ ...reply, status: 503 }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type !== "machine:tunnel_req") return;

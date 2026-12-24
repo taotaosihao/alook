@@ -147,7 +147,8 @@ const cropRenders: CropProps[] = []
 vi.mock("@/components/community/image-crop-dialog", () => ({ ImageCropDialog: (props: CropProps) => { cropRenders.push(props); return React.createElement("div", { "data-crop-source": props.imageSrc }) } }))
 vi.mock("@/components/avatar/generated-avatar", () => ({ GeneratedAvatar: () => React.createElement("span") }))
 const botFormFieldsRenders: Array<{ avatarDraft: AvatarDraft & { image?: string }; onAvatarChange: (draft: AvatarDraft) => void }> = []
-vi.mock("./bot-form-fields", () => ({
+vi.mock("./bot-form-fields", async original => ({
+  ...await original<typeof import("./bot-form-fields")>(),
   BotFormFields: ({ avatarDraft, onAvatarChange }: { avatarDraft: AvatarDraft; onAvatarChange: (draft: AvatarDraft) => void }) => {
     botFormFieldsRenders.push({ avatarDraft, onAvatarChange })
     if (avatarFixture.renderPicker) return React.createElement(BotAvatarPickerDialog, { image: avatarDraft.kind === "photo" ? avatarDraft.previewUrl : avatarDraft.image, onChange: onAvatarChange })

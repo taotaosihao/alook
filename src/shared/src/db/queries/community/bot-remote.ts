@@ -1,6 +1,11 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { user } from "../../schema";
-import { communityBotBinding, communityMachine } from "../../community-machine-schema";
+import {
+  communityBotBinding,
+  communityBotMachineAccess,
+  communityMachine,
+} from "../../community-machine-schema";
+import { chunk, maxRowsPerInsert } from "../chunk";
 import type { Database } from "../..";
 import {
   extractMachineE2eePubKey,
@@ -65,6 +70,134 @@ export async function updateBotAllowRemoteMachines(
     .where(inArray(communityBotBinding.userId, ownerScopedIds))
     .returning({ botId: communityBotBinding.userId });
   return rows.length > 0;
+}
+
+export async function listAllowedMachineIdsForBot(
+  db: Database,
+  ownerUserId: string,
+  botUserId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ machineId: communityBotMachineAccess.machineId })
+    .from(communityBotMachineAccess)
+    .where(
+      and(
+        eq(communityBotMachineAccess.ownerUserId, ownerUserId),
+        eq(communityBotMachineAccess.botUserId, botUserId),
+      ),
+    );
+  return rows.map((row) => row.machineId);
+}
+
+export async function listAllowedMachineIdsByBotForOwner(
+  db: Database,
+  ownerUserId: string,
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({
+      botUserId: communityBotMachineAccess.botUserId,
+      machineId: communityBotMachineAccess.machineId,
+    })
+    .from(communityBotMachineAccess)
+    .where(eq(communityBotMachineAccess.ownerUserId, ownerUserId));
+  const map = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = map.get(row.botUserId);
+    if (list) list.push(row.machineId);
+    else map.set(row.botUserId, [row.machineId]);
+  }
+  return map;
+}
+
+export async function replaceAllowedMachineIdsForBot(
+  db: Database,
+  ownerUserId: string,
+  botUserId: string,
+  machineIds: readonly string[],
+): Promise<{ ok: true; allowedMachineIds: string[] } | { ok: false; invalidMachineId: string }> {
+  const unique = Array.from(new Set(machineIds.map((id) => id.trim()).filter(Boolean)));
+  if (unique.length > 0) {
+    const owned = await db
+      .select({ id: communityMachine.id })
+      .from(communityMachine)
+      .where(
+        and(
+          eq(communityMachine.userId, ownerUserId),
+          inArray(communityMachine.id, unique),
+        ),
+      );
+    const ownedSet = new Set(owned.map((row) => row.id));
+    for (const id of unique) {
+      if (!ownedSet.has(id)) return { ok: false, invalidMachineId: id };
+    }
+  }
+  const clear = db.delete(communityBotMachineAccess).where(
+    and(
+      eq(communityBotMachineAccess.ownerUserId, ownerUserId),
+      eq(communityBotMachineAccess.botUserId, botUserId),
+    ),
+  );
+  const createdAt = new Date().toISOString();
+  const inserts = chunk(unique, maxRowsPerInsert(4)).map((ids) =>
+    db.insert(communityBotMachineAccess).values(
+      ids.map((machineId) => ({ botUserId, machineId, ownerUserId, createdAt })),
+    ),
+  );
+  await db.batch([clear, ...inserts]);
+  return { ok: true, allowedMachineIds: unique };
+}
+
+export async function hasBotMachineAccess(
+  db: Database,
+  ownerUserId: string,
+  botUserId: string,
+  machineId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ machineId: communityBotMachineAccess.machineId })
+    .from(communityBotMachineAccess)
+    .where(
+      and(
+        eq(communityBotMachineAccess.ownerUserId, ownerUserId),
+        eq(communityBotMachineAccess.botUserId, botUserId),
+        eq(communityBotMachineAccess.machineId, machineId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function listAllowedPhoneMachinesForBot(
+  db: Database,
+  ownerUserId: string,
+  botUserId: string,
+): Promise<Array<{
+  id: string;
+  displayName: string;
+  hostname: string;
+  platform: string;
+  status: string;
+  daemonVersion: string;
+}>> {
+  return db
+    .select({
+      id: communityMachine.id,
+      displayName: communityMachine.displayName,
+      hostname: communityMachine.hostname,
+      platform: communityMachine.platform,
+      status: communityMachine.status,
+      daemonVersion: communityMachine.daemonVersion,
+    })
+    .from(communityBotMachineAccess)
+    .innerJoin(communityMachine, eq(communityMachine.id, communityBotMachineAccess.machineId))
+    .where(
+      and(
+        eq(communityBotMachineAccess.ownerUserId, ownerUserId),
+        eq(communityBotMachineAccess.botUserId, botUserId),
+        eq(communityMachine.userId, ownerUserId),
+        eq(communityMachine.platform, "android"),
+      ),
+    );
 }
 
 export async function getMachineForOwner(

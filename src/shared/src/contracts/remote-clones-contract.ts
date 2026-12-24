@@ -1,10 +1,13 @@
+import { DaemonAutostartStatusSchema } from "../community/daemon-autostart";
 import { z } from "zod";
 
 export const REMOTE_CLONES_CAPABILITY = "remote-clones-v1";
+export const PHONE_CONTROL_CAPABILITY = "phone-control-v1";
 export const LOCAL_CLONES_MAX_TEXT_BYTES = 256 * 1024;
 export const REMOTE_TUNNEL_MAX_BYTES = 768 * 1024;
 export const REMOTE_TUNNEL_INTERNAL_MAX_BYTES = REMOTE_TUNNEL_MAX_BYTES + 4 * 1024;
 export const REMOTE_TUNNEL_TIMEOUT_MS = 30_000;
+export const PHONE_TOOL_TUNNEL_TIMEOUT_MS = 105_000;
 export const E2EE_PUBKEY_RE = /^[A-Za-z0-9_-]{43}$/;
 export const E2EE_IV_RE = /^[A-Za-z0-9_-]{16}$/;
 export const E2EE_TAG_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -143,8 +146,54 @@ export const MachineTunnelReqFrameSchema = z.object({
 });
 export type MachineTunnelReqFrame = z.infer<typeof MachineTunnelReqFrameSchema>;
 
+export const PhonePreviewRequestSchema = z.strictObject({
+  ownerUserId: z.string().min(1).max(128),
+  action: z.enum(["status", "frame"]),
+});
+
+export const PhonePreviewCommandSchema = PhonePreviewRequestSchema.extend({
+  type: z.literal("machine:phone_preview"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+});
+export type PhonePreviewCommand = z.infer<typeof PhonePreviewCommandSchema>;
+
+export const PhonePreviewResponseSchema = z.strictObject({
+  available: z.boolean(),
+  jpeg: z.base64().max(699052).startsWith("/9j/").optional(),
+});
+
+export const PhoneToolRequestSchema = z.object({
+  callId: z.string().min(1).max(128).optional(),
+  tool: z.string().min(1).max(64),
+  arguments: z.record(z.string(), z.unknown()).optional(),
+  unattended: z.boolean().optional(),
+});
+export type PhoneToolRequest = z.infer<typeof PhoneToolRequestSchema>;
+
+export const PhoneToolCommandSchema = z.object({
+  type: z.literal("machine:phone_tool"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  botUserId: z.string().min(1).max(128),
+  callId: z.string().min(1).max(128),
+  tool: z.string().min(1).max(64),
+  arguments: z.record(z.string(), z.unknown()).optional(),
+  unattended: z.boolean().optional(),
+});
+export type PhoneToolCommand = z.infer<typeof PhoneToolCommandSchema>;
+
+export const PhoneToolResponseSchema = z.object({
+  result: z.record(z.string(), z.unknown()),
+});
+export type PhoneToolResponse = z.infer<typeof PhoneToolResponseSchema>;
+
 export const MachineTunnelResFrameSchema = z.object({
   type: z.literal("machine:tunnel_res"),
+  startup: DaemonAutostartStatusSchema.optional(),
+  phonePreview: PhonePreviewResponseSchema.optional(),
+  phoneTool: PhoneToolResponseSchema.optional(),
   requestId: z.string().regex(REMOTE_REQUEST_ID_RE),
   status: z.number().int().refine((s) => s === 200 || (s >= 400 && s <= 599), "invalid tunnel status"),
   envelope: E2eeEnvelopeSchema.optional(),

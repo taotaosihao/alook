@@ -56,12 +56,18 @@ export const botsCoreRoutes = new Hono<AppEnv>()
     if (actor.kind === "human") {
       return c.json(await readCommunityBots(db, actor.userId), 200)
     }
-    const [bots, runtimeByBotId] = await Promise.all([
+    const [bots, runtimeByBotId, allowedByBot] = await Promise.all([
       withD1Retry(
         () => queries.communityBot.listBotsForOwner(db, actor.ownerUserId),
         { route: "community/bots:bot-list" },
       ),
       fetchOwnedBotRuntime(c.env, actor.ownerUserId),
+      typeof queries.communityBot.listAllowedMachineIdsByBotForOwner === "function"
+        ? withD1Retry(
+            () => queries.communityBot.listAllowedMachineIdsByBotForOwner(db, actor.ownerUserId),
+            { route: "community/bots:machine-access" },
+          )
+        : Promise.resolve(new Map<string, string[]>()),
     ])
     return c.json(
       {
@@ -91,6 +97,7 @@ export const botsCoreRoutes = new Hono<AppEnv>()
             reasoningEffort: bot.reasoningEffort,
             isActive: bot.isActive,
             allowRemoteMachines: bot.allowRemoteMachines,
+            allowedMachineIds: allowedByBot.get(bot.id) ?? [],
             presence: online ? "online" : "offline",
             status,
             parallelCount,
@@ -218,6 +225,20 @@ export const botsCoreRoutes = new Hono<AppEnv>()
     })
     if (!updated) return c.json({ error: "bot not found" }, 404)
 
+    let nextAllowedMachineIds: string[] | undefined
+    if (body.allowedMachineIds !== undefined && typeof queries.communityBot.replaceAllowedMachineIdsForBot === "function") {
+      const grant = await queries.communityBot.replaceAllowedMachineIdsForBot(
+        db,
+        authUser.userId,
+        id,
+        body.allowedMachineIds,
+      )
+      if (!grant.ok) {
+        return c.json({ error: `Unknown machine: ${grant.invalidMachineId}` }, 400)
+      }
+      nextAllowedMachineIds = grant.allowedMachineIds
+    }
+
     if (allowRemoteMachinesChanged) {
       const ok = await queries.communityBot.updateBotAllowRemoteMachines(
         db,
@@ -315,6 +336,7 @@ export const botsCoreRoutes = new Hono<AppEnv>()
             reasoningEffort: storedEffort,
             runtimeConfigRevision,
             allowRemoteMachines: nextAllowRemoteMachines,
+            ...(nextAllowedMachineIds !== undefined ? { allowedMachineIds: nextAllowedMachineIds } : {}),
           },
           ...state,
         },

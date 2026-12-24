@@ -41,7 +41,7 @@ export function rollingDayWindow(
 
 export async function readCommunityBots(db: Database, userId: string) {
   const useEntitlementOnly = typeof queries.productPlan.resolveBotsMaxForUser === "function"
-  const [bots, capacity] = await Promise.all([
+  const [bots, capacity, allowedByBot] = await Promise.all([
     withD1Retry(() => queries.communityBot.listBotsForOwner(db, userId), {
       route: "community/bots:list",
     }),
@@ -58,12 +58,19 @@ export async function readCommunityBots(db: Database, userId: string) {
       : withD1Retry(() => queries.productPlan.getBotCapacitySummary(db, userId), {
           route: "community/bots:capacity",
         }),
+    typeof queries.communityBot.listAllowedMachineIdsByBotForOwner === "function"
+      ? withD1Retry(
+          () => queries.communityBot.listAllowedMachineIdsByBotForOwner(db, userId),
+          { route: "community/bots:machine-access" },
+        )
+      : Promise.resolve(new Map<string, string[]>()),
   ])
   const publicBots = bots.map((bot) => {
     const { tokenUsageTimeZone: _tokenUsageTimeZone, ...publicBot } = bot
     return {
       ...publicBot,
       image: canonicalCommunityUserImage(bot.id, bot.image, bot.avatarVersion),
+      allowedMachineIds: allowedByBot.get(bot.id) ?? [],
     }
   })
   const result = {
@@ -310,6 +317,23 @@ export async function createBotFromValidatedBody(
     { greet: body.greet },
   )
 
+  let allowedMachineIds: string[] = []
+  if (body.allowedMachineIds && body.allowedMachineIds.length > 0 && typeof queries.communityBot.replaceAllowedMachineIdsForBot === "function") {
+    const grant = await queries.communityBot.replaceAllowedMachineIdsForBot(
+      db,
+      userId,
+      created.botId,
+      body.allowedMachineIds,
+    )
+    if (!grant.ok) {
+      return Response.json(
+        { error: `Unknown machine: ${grant.invalidMachineId}` },
+        { status: 400 },
+      )
+    }
+    allowedMachineIds = grant.allowedMachineIds
+  }
+
   return Response.json(
     {
       bot: {
@@ -326,6 +350,7 @@ export async function createBotFromValidatedBody(
         runtimeConfigRevision: 0,
         isActive: true,
         allowRemoteMachines,
+        allowedMachineIds,
       },
       dmId: dmIds.get(created.botId) ?? null,
     },

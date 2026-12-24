@@ -18,6 +18,7 @@ import * as reactionQueries from "../../src/db/queries/community/reaction";
 import * as dmQueries from "../../src/db/queries/community/dm";
 import * as userQueries from "../../src/db/queries/user";
 import * as userProfileQueries from "../../src/db/queries/community/user-profile";
+import { replaceAllowedMachineIdsForBot } from "../../src/db/queries/community/bot-remote";
 import { D1_MAX_BIND_PARAMS } from "../../src/db/queries/chunk";
 
 const fakeDb = drizzle({} as never);
@@ -124,6 +125,19 @@ function makeD1SelectCapture() {
   };
   return { db: drizzle(client as never), statements };
 }
+
+it("replaces 64 device grants in one D1 batch within the per-statement bind limit", async () => {
+  const ids = Array.from({ length: 64 }, (_, i) => `device-${i}`);
+  const { db, statements } = makeD1Capture([ids.map(id => [id])]);
+  const batch = vi.fn(async (queries: unknown[]) => queries.map(() => ({ results: [], success: true })));
+  Object.assign(db.$client, { batch });
+  const result = await replaceAllowedMachineIdsForBot(db, "owner", "bot", ids);
+  expect(result).toEqual({ ok: true, allowedMachineIds: ids });
+  expect(batch).toHaveBeenCalledTimes(1);
+  expect(batch.mock.calls[0]![0]).toHaveLength(statements.length - 1);
+  expect(statements.every(s => s.params.length <= D1_MAX_BIND_PARAMS)).toBe(true);
+  expect(statements.slice(2).flatMap(s => s.params.filter(value => ids.includes(String(value))))).toEqual(ids);
+});
 
 function makeD1Capture(rawResponses: unknown[][][] = []) {
   const statements: Array<{ sql: string; params: unknown[] }> = [];

@@ -99,10 +99,22 @@ export async function daemonAutostartRun(options: DaemonAutostartOptions): Promi
   readDaemonLaunchRecord(target.baseDir, target.machineId);
   const running = () => daemonList({ baseDir: target.baseDir }).some(item => item.id === target.machineId && item.alive);
   if (running()) return { machineId: target.machineId, started: false };
-  try { await daemonStartById({ id: target.machineId, baseDir: target.baseDir }); }
+  const supervised = config.provider === "systemd" && process.env.ALOOK_AUTOSTART_REGISTRATION === target.registrationId;
+  try {
+    await daemonStartById({ id: target.machineId, baseDir: target.baseDir, ...(supervised ? { foreground: true } : {}) });
+  }
   catch (error) {
     if (!running()) throw error;
     return { machineId: target.machineId, started: false };
   }
   return { machineId: target.machineId, started: true };
+}
+
+export function remoteStartup(command: import("@alook/shared").StartupCommand, id?: string, owner?: string, dir?: string, host = autostartHost()) {
+  if (host.platform !== "linux" || !dir || !owner || command.ownerUserId !== owner || !id || command.machineId !== id) throw new Error("Invalid startup target");
+  const baseDir = path.dirname(path.dirname(dir));
+  if (daemonDirById(baseDir, id) !== dir || readDaemonLaunchRecord(baseDir, id).ownerUserId !== owner) throw new Error("Invalid startup pairing");
+  const options = { baseDir, id };
+  if (command.action === "status") return daemonAutostartStatus(options, host);
+  return daemonAutostartChange(options, command.action, host);
 }

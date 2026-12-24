@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createDaemonRefreshHandler } from "./daemon-refresh-handler.js";
 import { WebSocket } from "ws";
+import { PhoneChannel } from "./phone-channel.js";
 import type { DiagnosticCollectCommand, DiagnosticReportFailureCode } from "@alook/shared";
 import { createDaemon } from "../daemon/create-daemon.js";
 import {
@@ -394,7 +395,9 @@ export async function runPreparedDaemon(
       machineKey: prepared.machineKey,
       serverUrl: prepared.serverUrl,
       serverWsUrl: prepared.wsUrl,
-      webSocketFactory: (url, headers) => new WebSocket(url, { headers, handshakeTimeout: 30_000 }),
+      webSocketFactory: process.env.ALOOK_PHONE_STDIO === "1"
+        ? () => new PhoneChannel(() => { void shutdown(0); })
+        : (url, headers) => new WebSocket(url, { headers, handshakeTimeout: 30_000 }),
       runtimeReport: prepared.runtimeReport,
       driverFor: (_agentId, runtimeConfig) => {
         const requested = runtimeConfig?.runtime;

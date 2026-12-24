@@ -247,6 +247,14 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
     locality: { kind: "cloud_only" },
   },
   {
+    id: "machines.phoneTargets",
+    methods: ["GET"],
+    pattern: /^\/api\/community\/machines\/phone-targets$/,
+    capability: "read",
+    auditOperation: null,
+    locality: { kind: "cloud_only" },
+  },
+  {
     id: "machines.info",
     methods: ["GET"],
     pattern: /^\/api\/community\/machines\/([^/]+)$/,
@@ -290,6 +298,16 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
       handler: "machineDiscoverModels",
       cloudTimeoutMs: (url) => (url.searchParams.get("wait") === "1" ? MODEL_DISCOVERY_WAIT_TIMEOUT_MS : DEFAULT_UPSTREAM_TIMEOUT_MS),
     },
+  },
+  {
+    id: "machines.phoneTool",
+    requestTransform: "piiJsonStrings",
+    methods: ["POST"],
+    pattern: /^\/api\/community\/machines\/([^/]+)\/phone-tool$/,
+    params: (match) => ({ id: decodeSegment(match[1]!) }),
+    capability: "write",
+    auditOperation: null,
+    locality: { kind: "cloud_only", timeoutMs: () => 112_000 },
   },
   {
     id: "machines.denied",

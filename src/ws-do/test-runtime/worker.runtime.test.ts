@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 
+import { createDb, queries } from "@alook/shared/db"
 import { runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
@@ -163,6 +164,40 @@ describe("ws-do workerd runtime", () => {
       method: "POST",
     }))
     expect(missing.status).toBe(404)
+  })
+
+  it("round trips a virtual display frame through a paired machine WebSocket", async () => {
+    const db = createDb(runtimeEnv.DB)
+    const owner = await queries.user.createUser(db, { name: "Preview owner", email: `${crypto.randomUUID()}@runtime.test` })
+    const { tokenId } = await queries.communityMachine.createPairingToken(db, owner.id)
+    const metadata = { platform: "android", hostname: "Android", daemonVersion: "0.1.132", arch: "arm64" }
+    const paired = await queries.communityMachineSession.transitionMachineSessionEpoch(db, { type: "rotate", tokenId, metadata })
+    const [name] = await queries.communityMachine.getActiveDoNamesForMachine(db, paired.machineId)
+    const stub = runtimeEnv.WS_DO.get(runtimeEnv.WS_DO.idFromName(`community-machine:${name}`))
+    const response = await stub.fetch(new Request("https://worker.test/", {
+      headers: { Upgrade: "websocket", Authorization: `Bearer ${paired.credential}` },
+    }))
+    expect(response.status).toBe(101)
+    const client = response.webSocket!
+    client.accept()
+    try {
+      const requestId = crypto.randomUUID()
+      const jpeg = "/9j/" + "AAAA".repeat(24000)
+      client.addEventListener("message", event => {
+        const frame = JSON.parse(String(event.data))
+        if (frame.type === "machine:phone_preview" && frame.requestId === requestId) {
+          client.send(JSON.stringify({ type: "machine:tunnel_res", status: 200, requestId, phonePreview: { available: true, jpeg } }))
+        }
+      })
+      client.send(JSON.stringify({ ...metadata, type: "ready", runtimeReport: [], capabilities: ["control-heartbeat-v1", "phone-preview-v1"] }))
+      await expect.poll(async () => (await queries.communityMachine.getMachineByIdForUser(db, owner.id, paired.machineId))?.status).toBe("online")
+      const result = await worker.fetch(new Request(`https://worker.test/community-machine/by-id/${paired.machineId}/tunnel`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "machine:phone_preview", action: "frame", requestId, machineId: paired.machineId, ownerUserId: owner.id }),
+      }))
+      expect(result.status).toBe(200)
+      await expect(result.json()).resolves.toMatchObject({ requestId, phonePreview: { available: true, jpeg } })
+    } finally { client.close(1000, "complete") }
   })
 
   it("upgrades through the real WebSocket Durable Object", async () => {

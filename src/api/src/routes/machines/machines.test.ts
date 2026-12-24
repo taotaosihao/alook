@@ -40,6 +40,8 @@ const m = vi.hoisted(() => ({
   revokeRunnerKeysForMachine: vi.fn(),
   deleteMachineForUser: vi.fn(),
   listBotsForMachine: vi.fn(),
+  listAllowedPhoneMachinesForBot: vi.fn(),
+  hasBotMachineAccess: vi.fn(),
   listMemberUserIds: vi.fn(),
   resolveChannelContentRecipientUserIds: vi.fn(),
 }))
@@ -72,6 +74,8 @@ vi.mock("@alook/shared/db", () =>
       listBotChannelFollowTargets: m.listBotChannelFollowTargets,
       softDeleteBot: m.softDeleteBot,
       listBotsForMachine: m.listBotsForMachine,
+      listAllowedPhoneMachinesForBot: m.listAllowedPhoneMachinesForBot,
+      hasBotMachineAccess: m.hasBotMachineAccess,
     },
     communityMember: { listMemberUserIds: m.listMemberUserIds },
     communityMembersResolver: {
@@ -113,6 +117,56 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
     m.getBotBinding.mockResolvedValue({ machineId: "m_source", isActive: true })
     m.listMemberUserIds.mockResolvedValue(["u_owner"])
     m.resolveChannelContentRecipientUserIds.mockResolvedValue(["u_owner"])
+  })
+
+  it("limits phone preview to matching owners, online Android and correlated frame replies", async () => {
+    const wsFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const command = JSON.parse(String(init?.body))
+      expect(command).toMatchObject({ type: "machine:phone_preview", machineId: "m_1", ownerUserId: "u_owner" })
+      return Response.json({ type: "machine:tunnel_res", requestId: command.requestId, status: 200,
+        phonePreview: command.action === "frame" ? { available: true, jpeg: "/9j/2Q==" } : { available: false } })
+    })
+    const env = makeEnv({ wsFetch })
+    const post = (extra = {}) => req.human("POST", "/api/community/machines/m_1/phone-preview", { env, body: { action: "frame", ownerUserId: "u_owner", ...extra } })
+    expect((await post({ action: "tap" })).status).toBe(400)
+    expect((await post({ ownerUserId: "other" })).status).toBe(403)
+    m.getMachineByIdForUser.mockResolvedValueOnce(null)
+    expect((await post()).status).toBe(404)
+    m.getMachineByIdForUser.mockResolvedValueOnce({ platform: "linux", status: "online" })
+    expect((await post()).status).toBe(409)
+    expect(wsFetch).not.toHaveBeenCalled()
+    m.getMachineByIdForUser.mockResolvedValue({ platform: "android", status: "online" })
+    const reply = await post()
+    expect(reply.headers.get("cache-control")).toContain("no-store")
+    await expect(reply.json()).resolves.toEqual({ available: true, jpeg: "/9j/2Q==" })
+    await expect((await post({ action: "status" })).json()).resolves.toEqual({ available: false })
+    wsFetch.mockResolvedValueOnce(Response.json({ type: "machine:tunnel_res", requestId: "other", status: 200, phonePreview: { available: false } }))
+    expect((await post()).status).toBe(502)
+  })
+
+  it("checks owner, platform, version and correlated startup responses", async () => {
+    const wsFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const command = JSON.parse(String(init?.body))
+      return Response.json({ type: "machine:tunnel_res", requestId: command.requestId, status: 200,
+        startup: { machineId: command.machineId, supported: true, provider: "systemd", installed: true, enabled: true, running: true, issue: null } })
+    })
+    const env = makeEnv({ wsFetch })
+    const post = (extra = {}) => req.human("POST", "/api/community/machines/m_1/autostart", { env, body: { action: "enable", ownerUserId: "u_owner", ...extra } })
+    expect((await post({ path: "/tmp" })).status).toBe(400)
+    expect((await post({ ownerUserId: "other" })).status).toBe(403)
+    m.getMachineByIdForUser.mockResolvedValueOnce(null)
+    expect((await post()).status).toBe(404)
+    const target = { status: "online", platform: "linux", daemonVersion: "0.1.129" }
+    for (const change of [{ status: "offline" }, { platform: "darwin" }, { daemonVersion: "0.1.128" }]) {
+      m.getMachineByIdForUser.mockResolvedValueOnce({ ...target, ...change })
+      expect((await post()).status).toBe(409)
+    }
+    expect(wsFetch).not.toHaveBeenCalled()
+    m.getMachineByIdForUser.mockResolvedValue(target)
+    expect((await post()).status).toBe(200)
+    expect(m.getMachineByIdForUser).toHaveBeenCalledWith(expect.anything(), "u_owner", "m_1")
+    wsFetch.mockResolvedValueOnce(Response.json({ type: "machine:tunnel_res", requestId: "wrong", status: 200 }))
+    expect((await post()).status).toBe(502)
   })
 
   it("handles GET /machines for bot and human views, POST /pair, GET /:id, and GET /:id/models", async () => {
@@ -463,5 +517,63 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
         blobs: expect.arrayContaining(["operation", "machine.enroll", "u_owner", "api", "server", "paywall", "free", "error", "machine_limit_reached"]),
       })
     }
+  })
+
+  it("serves GET /phone-targets and POST /:id/phone-tool for authorized bots only", async () => {
+    const wsFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : null
+      expect(body).toMatchObject({
+        type: "machine:phone_tool",
+        machineId: "m_phone",
+        botUserId: "bot_1",
+        tool: "screen",
+        arguments: { ocr: true },
+      })
+      return Response.json({
+        type: "machine:tunnel_res",
+        requestId: body.requestId,
+        status: 200,
+        phoneTool: { result: { ok: true, app: "com.example" } },
+      })
+    })
+    const env = makeEnv({ wsFetch })
+    const botHeaders = { Authorization: "Bearer crk_bot" }
+
+    expect((await req.human("GET", "/api/community/machines/phone-targets", { env })).status).toBe(403)
+    expect((await req.human("POST", "/api/community/machines/m_phone/phone-tool", { body: { tool: "screen" }, env })).status).toBe(403)
+
+    m.listAllowedPhoneMachinesForBot.mockResolvedValueOnce([
+      { id: "m_phone", displayName: "Pixel", hostname: "pixel-9", platform: "android", status: "online" },
+    ])
+    const targetsRes = await req.raw("GET", "/api/community/machines/phone-targets", { headers: botHeaders, env })
+    expect(targetsRes.status).toBe(200)
+    await expect(targetsRes.json()).resolves.toEqual({
+      machines: [{ id: "m_phone", displayName: "Pixel", hostname: "pixel-9", platform: "android", status: "online" }],
+    })
+
+    m.hasBotMachineAccess.mockResolvedValueOnce(false)
+    expect((await req.raw("POST", "/api/community/machines/m_phone/phone-tool", {
+      headers: botHeaders,
+      body: { tool: "screen" },
+      env,
+    })).status).toBe(403)
+
+    m.hasBotMachineAccess.mockResolvedValueOnce(true)
+    m.getMachineByIdForUser.mockResolvedValueOnce({ id: "m_phone", platform: "android", status: "offline" })
+    expect((await req.raw("POST", "/api/community/machines/m_phone/phone-tool", {
+      headers: botHeaders,
+      body: { tool: "screen" },
+      env,
+    })).status).toBe(503)
+
+    m.hasBotMachineAccess.mockResolvedValueOnce(true)
+    m.getMachineByIdForUser.mockResolvedValueOnce({ id: "m_phone", platform: "android", status: "online" })
+    const callRes = await req.raw("POST", "/api/community/machines/m_phone/phone-tool", {
+      headers: botHeaders,
+      body: { tool: "screen", arguments: { ocr: true } },
+      env,
+    })
+    expect(callRes.status).toBe(200)
+    await expect(callRes.json()).resolves.toMatchObject({ result: { ok: true, app: "com.example" } })
   })
 })

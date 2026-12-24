@@ -1,4 +1,10 @@
 import {
+  StartupRequestSchema,
+  PhonePreviewRequestSchema,
+  PhoneToolRequestSchema,
+  PHONE_TOOL_TUNNEL_TIMEOUT_MS,
+  MachineTunnelResFrameSchema,
+  REMOTE_STARTUP_MIN_VERSION,
   formatHandle,
   isKnownRuntimeId,
   makeRuntimeConfig,
@@ -8,7 +14,7 @@ import {
 } from "@alook/shared"
 import { queries } from "@alook/shared/db"
 import { Hono, type Context } from "hono"
-import { requireHumanAuth } from "../../middleware/auth"
+import { requireCommunityActor, requireHumanAuth } from "../../middleware/auth"
 import { recordAnalyticsEvent } from "../../services/analytics"
 import {
   pushBatchResetToMachine,
@@ -18,6 +24,8 @@ import {
   pushMachineUpdate,
   type ApiMachineLifecyclePushResult,
 } from "../../services/bot-push"
+import { isCookieHumanSameOrigin } from "../../services/session-auth"
+import { wsDoFetch } from "../../services/ws-do-client"
 import { getDb, getPrimaryDb } from "../../services/db"
 import { generateApiId } from "../../services/member-dto"
 import type { AppEnv } from "../../types"
@@ -63,6 +71,122 @@ function lifecycleCommandResponse(
 }
 
 export const machineControlRoutes = new Hono<AppEnv>()
+  .post("/:id/phone-preview", requireHumanAuth(), async (c) => {
+    c.header("Cache-Control", "private, no-store")
+    const site = c.req.header("sec-fetch-site")
+    if ((site && site !== "same-origin" && site !== "none") ||
+        (c.req.header("origin") !== undefined && !isCookieHumanSameOrigin(c.req.raw, c.env.ALOOK_PUBLIC_URL))) {
+      return c.json({ error: "Invalid request origin." }, 403)
+    }
+    const input = PhonePreviewRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "Invalid preview request." }, 400)
+    const ownerUserId = c.get("humanAuth")!.userId
+    if (input.data.ownerUserId !== ownerUserId) return c.json({ error: "Account changed." }, 403)
+    const resolved = await resolveOnlineMachine(c)
+    if ("response" in resolved) return resolved.response
+    const { machineId, machine } = resolved
+    if (machine.platform !== "android") return c.json({ error: "Select an Android phone." }, 409)
+    const requestId = crypto.randomUUID()
+    const result = await wsDoFetch(c.env, `/community-machine/by-id/${encodeURIComponent(machineId)}/tunnel`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "machine:phone_preview", machineId, ownerUserId, requestId, action: input.data.action }),
+    }, { label: "phone-preview", type: "rpc" })
+    if (result.status === 409) return c.json({ error: "Update Alook on your phone to use preview." }, 409)
+    const reply = MachineTunnelResFrameSchema.safeParse(await result.json().catch(() => null))
+    const preview = reply.success && reply.data.requestId === requestId && reply.data.status === 200
+      ? reply.data.phonePreview : undefined
+    if (!result.ok || !preview || Boolean(preview.jpeg) !== (preview.available && input.data.action === "frame")) {
+      return c.json({ error: "Could not read the virtual display. Try again." }, 502)
+    }
+    return c.json(preview)
+  })
+  .post("/:id/phone-tool", requireCommunityActor(), async (c) => {
+    const actor = c.get("actor")!
+    if (actor.kind !== "bot" || actor.delegatedByUserId) {
+      return c.json({ error: "forbidden: bot actor required" }, 403)
+    }
+    if (!actor.isActive) {
+      return c.json({ error: "forbidden: bot is inactive" }, 403)
+    }
+    const machineId = c.req.param("id")?.trim() ?? ""
+    if (!machineId) return c.json({ error: "machine id is required" }, 400)
+    const input = PhoneToolRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "Invalid phone tool request." }, 400)
+    const db = getPrimaryDb(c.env.DB)
+    const [allowed, machine] = await Promise.all([
+      queries.communityBot.hasBotMachineAccess(db, actor.ownerUserId, actor.userId, machineId),
+      queries.communityMachine.getMachineByIdForUser(db, actor.ownerUserId, machineId),
+    ])
+    if (!allowed) {
+      return c.json({ error: "This bot is not allowed to access this device.", code: "DEVICE_ACCESS_DENIED" }, 403)
+    }
+    if (!machine) return c.json({ error: "machine not found" }, 404)
+    if (machine.platform !== "android") return c.json({ error: "Select an Android phone." }, 409)
+    if (machine.status !== "online") return c.json({ error: "This machine is offline." }, 503)
+    const requestId = crypto.randomUUID()
+    const callId = input.data.callId ?? requestId
+    const result = await wsDoFetch(
+      c.env,
+      `/community-machine/by-id/${encodeURIComponent(machineId)}/tunnel`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type: "machine:phone_tool",
+          requestId,
+          machineId,
+          ownerUserId: actor.ownerUserId,
+          botUserId: actor.userId,
+          callId,
+          tool: input.data.tool,
+          ...(input.data.arguments ? { arguments: input.data.arguments } : {}),
+          ...(input.data.unattended !== undefined ? { unattended: input.data.unattended } : {}),
+        }),
+        signal: AbortSignal.timeout(PHONE_TOOL_TUNNEL_TIMEOUT_MS + 4_000),
+      },
+      { label: "phone-tool", type: "rpc" },
+    )
+    if (result.status === 409) {
+      return c.json({ error: "Update Alook on your phone to use remote phone control.", code: "UPGRADE_REQUIRED" }, 409)
+    }
+    if (result.status === 504) {
+      return c.json({ error: "Phone tool call timed out.", code: "PHONE_TOOL_TIMEOUT" }, 504)
+    }
+    const reply = MachineTunnelResFrameSchema.safeParse(await result.json().catch(() => null))
+    const phoneTool =
+      reply.success && reply.data.requestId === requestId && reply.data.status === 200
+        ? reply.data.phoneTool
+        : undefined
+    if (!result.ok || !phoneTool) {
+      return c.json({ error: reply.success && reply.data.error ? reply.data.error : "Phone tool execution failed." }, 502)
+    }
+    return c.json({ callId, result: phoneTool.result }, 200)
+  })
+  .post("/:id/autostart", requireHumanAuth(), async (c) => {
+    const input = StartupRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "Invalid startup request." }, 400)
+    const ownerUserId = c.get("humanAuth")!.userId
+    if (input.data.ownerUserId !== ownerUserId) return c.json({ error: "Account changed." }, 403)
+    const resolved = await resolveOnlineMachine(c)
+    if ("response" in resolved) return resolved.response
+    const { machineId, machine } = resolved
+    if (machine.platform !== "linux" || !releaseVersionGte(machine.daemonVersion, REMOTE_STARTUP_MIN_VERSION)) {
+      return c.json({ error: "Update Alook on the Linux machine to manage startup." }, 409)
+    }
+    const requestId = crypto.randomUUID()
+    const result = await wsDoFetch(c.env, `/community-machine/by-id/${encodeURIComponent(machineId)}/tunnel`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "machine:autostart", machineId, ownerUserId, requestId, action: input.data.action }),
+    }, { label: "machine-autostart", type: "rpc" })
+    const reply = MachineTunnelResFrameSchema.safeParse(await result.json().catch(() => null))
+    if (!result.ok || !reply.success || reply.data.requestId !== requestId || reply.data.status !== 200 ||
+        reply.data.startup?.machineId !== machineId) {
+      return c.json({ error: "Could not confirm startup on this machine. Refresh its status." }, 502)
+    }
+    return c.json(reply.data.startup)
+  })
   .post("/:id/reconnect", requireHumanAuth(), async (c) => {
     const human = c.get("humanAuth")!
     const id = c.req.param("id")

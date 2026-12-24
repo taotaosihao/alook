@@ -267,6 +267,28 @@ export const communityBotBinding = sqliteTable(
   ]
 );
 
+export const communityBotMachineAccess = sqliteTable(
+  "community_bot_machine_access",
+  {
+    botUserId: text("bot_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    machineId: text("machine_id")
+      .notNull()
+      .references(() => communityMachine.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (t) => [
+    primaryKey({ columns: [t.botUserId, t.machineId] }),
+    index("idx_community_bot_machine_access_owner_bot").on(t.ownerUserId, t.botUserId),
+    index("idx_community_bot_machine_access_owner_machine").on(t.ownerUserId, t.machineId),
+    index("idx_community_bot_machine_access_machine").on(t.machineId),
+  ]
+);
+
 export type MachineBackendQuotaStatus = "available" | "error";
 
 export const communityMachineBackendQuota = sqliteTable(

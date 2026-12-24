@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
-import { daemonAutostartChange, daemonAutostartStatus, daemonAutostartRun, AUTOSTART_LAUNCHER_ENV } from "./daemon-autostart";
+import { remoteStartup, daemonAutostartChange, daemonAutostartStatus, daemonAutostartRun, AUTOSTART_LAUNCHER_ENV } from "./daemon-autostart";
 import { autostartRegistrationPath, type AutostartHost } from "./daemon-autostart-platform";
 import { writeCredentialFile, credentialFilePathByMachineId } from "./daemon-state";
 import { readDaemonVersion } from "../version";
@@ -21,6 +21,7 @@ function host(platform: NodeJS.Platform = "linux", systemd = false) {
   const exec = vi.fn<AutostartHost["exec"]>((file, args) => {
     if (file === "systemctl") {
       if (args.includes("show-environment")) return { status: systemd ? 0 : 1, stdout: "", stderr: "" };
+      if (args.includes("--property=LoadState")) return { status: 0, stdout: "loaded", stderr: "" };
       if (args.includes("enable")) enabled.set(args.at(-1)!, true);
       if (args.includes("disable")) enabled.set(args.at(-1)!, false);
       if (args.includes("is-enabled")) return { status: enabled.get(args.at(-1)!) ? 0 : 1, stdout: enabled.get(args.at(-1)!) ? "enabled\n" : "disabled\n", stderr: "" };
@@ -44,6 +45,21 @@ beforeEach(() => { home = fs.mkdtempSync(path.join(tmpdir(), "alook-startup-"));
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
 
 describe("built-in daemon startup", () => {
+  it("limits remote startup to the paired Linux machine and saved owner", () => {
+    const machine = host("linux", true);
+    const dir = path.join(baseDir, "daemons", id);
+    const command = { type: "machine:autostart", action: "install", machineId: id, requestId: crypto.randomUUID(), ownerUserId: "owner_fixture" } as const;
+    expect(() => remoteStartup(command, "other", "owner_fixture", dir, machine)).toThrow();
+    expect(() => remoteStartup(command, id, "other", dir, machine)).toThrow();
+    expect(() => remoteStartup({ ...command, ownerUserId: "other" }, id, "other", dir, machine)).toThrow();
+    expect(() => remoteStartup(command, id, "owner_fixture", dir, host("darwin"))).toThrow();
+    expect(machine.exec).not.toHaveBeenCalled();
+    for (const action of ["install", "disable", "enable", "uninstall"] as const) {
+      const status = remoteStartup({ ...command, action }, id, "owner_fixture", dir, machine);
+      expect(status.enabled).toBe(action === "enable" || action === "install");
+      expect(remoteStartup({ ...command, action: "status" }, id, "owner_fixture", dir, machine)).toEqual(status);
+    }
+  });
   it("returns success for public startup help and failure for invalid machine identity", async () => {
     const { main } = await import("./index");
     const output: string[] = [];
@@ -187,6 +203,18 @@ describe("built-in daemon startup", () => {
     expect(() => daemonAutostartStatus({ id: "../escape", baseDir }, machine)).toThrow();
     expect(daemonAutostartStatus({ id, baseDir }, host("win32"))).toMatchObject({ supported: false, enabled: false });
   });
+  it("runs in the foreground only for the matching systemd registration", async () => {
+    const machine = host("linux", true);
+    daemonAutostartChange({ id, baseDir }, "install", machine);
+    vi.stubEnv("ALOOK_AUTOSTART_REGISTRATION", config().registrationId);
+    await daemonAutostartRun({ id, baseDir });
+    expect(lifecycle.start).toHaveBeenCalledExactlyOnceWith({ id, baseDir, foreground: true });
+    vi.stubEnv("ALOOK_AUTOSTART_REGISTRATION", "another-service");
+    await daemonAutostartRun({ id, baseDir });
+    expect(lifecycle.start).toHaveBeenLastCalledWith({ id, baseDir });
+    daemonAutostartChange({ id, baseDir }, "disable", machine);
+    expect(fs.readFileSync(autostartRegistrationPath(config(), machine), "utf8").split("\n")).toContain("Restart=no");
+  });
   it("keeps literal dollar paths in unit settings and detects runtime-only enabling", () => {
     const machine = host("linux", true);
     machine.env.PATH = "/usr/bin:/path/$literal";
@@ -194,9 +222,11 @@ describe("built-in daemon startup", () => {
     daemonAutostartChange({ id, baseDir }, "install", machine);
     const unit = fs.readFileSync(autostartRegistrationPath(config(), machine), "utf8");
     expect(unit.split("\n")).toContain('Environment="PATH=/usr/bin:/path/$literal"');
-    expect(unit.split("\n")).toContain('WorkingDirectory="/workspace/$folder"');
+    expect(unit.split("\n")).toContain('WorkingDirectory=/workspace/$folder');
     expect(unit.split("\n").find(line => line.startsWith("ExecStart="))).toContain('/application/$$entry.js');
     const original = machine.exec.getMockImplementation()!;
+    machine.exec.mockImplementation((file, args) => args.includes("--property=LoadState") ? { status: 0, stdout: "bad-setting", stderr: "" } : original(file, args));
+    expect(daemonAutostartStatus({ id, baseDir }, machine)).toMatchObject({ enabled: false, issue: expect.stringMatching(/repair/) });
     machine.exec.mockImplementation((file, args) => args.includes("is-enabled") ? { status: 0, stdout: "enabled-runtime\n", stderr: "" } : original(file, args));
     expect(daemonAutostartStatus({ id, baseDir }, machine)).toMatchObject({ enabled: false, issue: expect.stringMatching(/repair/) });
   });

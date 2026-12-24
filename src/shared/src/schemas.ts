@@ -399,6 +399,7 @@ export const CommunityBotCreateRequestSchema = z.object({
   model: z.string().trim().min(1).max(BOT_MODEL_NAME_MAX_LENGTH).nullable().optional(),
   reasoningEffort: ReasoningEffortSchema.nullable().optional(),
   allowRemoteMachines: z.boolean().optional(),
+  allowedMachineIds: z.array(z.string().min(1).max(128)).max(64).optional(),
   greet: z.boolean().optional(),
 });
 export type CommunityBotCreateRequest = z.infer<typeof CommunityBotCreateRequestSchema>;
@@ -420,6 +421,7 @@ export const CommunityBotPatchRequestSchema = z
     runtime: z.string().trim().min(1).max(COMMUNITY_RUNTIME_ID_MAX).optional(),
     reasoningEffort: ReasoningEffortSchema.nullable().optional(),
     allowRemoteMachines: z.boolean().optional(),
+    allowedMachineIds: z.array(z.string().min(1).max(128)).max(64).optional(),
   })
   .refine(
     (v) =>
@@ -428,6 +430,7 @@ export const CommunityBotPatchRequestSchema = z
       v.image !== undefined ||
       v.runtime !== undefined ||
       v.allowRemoteMachines !== undefined ||
+      v.allowedMachineIds !== undefined ||
       "reasoningEffort" in v ||
       // `model` alone is a valid patch. An explicit `null` must count as
       // present — hence the `in` form, not a truthiness check.

@@ -1,6 +1,15 @@
 import type { CommunityTodo, TodoCreateRequest, TodoUpdateRequest } from "./todo";
 import type { ScheduleCreateRequest, ScheduleEvent, ScheduleListResponse, ScheduleUpdateRequest } from "./schedule";
 
+export interface PhoneTargetMachine {
+  id: string;
+  displayName: string;
+  hostname: string;
+  platform: string;
+  status: string;
+  daemonVersion: string;
+}
+
 export interface PersonalServerApi {
   todoList?(req: { completed?: boolean; cursor?: string }): Promise<{ todos: CommunityTodo[]; hasMore: boolean; nextCursor: string | null }>;
   todoAdd?(req: TodoCreateRequest): Promise<{ todo: CommunityTodo }>;
@@ -9,4 +18,12 @@ export interface PersonalServerApi {
   scheduleCreate?(req: ScheduleCreateRequest): Promise<{ event: ScheduleEvent }>;
   scheduleUpdate?(req: { id: string; patch: ScheduleUpdateRequest }): Promise<{ event: ScheduleEvent }>;
   scheduleDelete?(req: { id: string }): Promise<{ deleted: true }>;
+  phoneTargets?(): Promise<{ machines: PhoneTargetMachine[] }>;
+  phoneToolCall?(req: {
+    machineId: string;
+    tool: string;
+    arguments?: Record<string, unknown>;
+    callId?: string;
+    unattended?: boolean;
+  }): Promise<{ callId: string; result: Record<string, unknown> }>;
 }

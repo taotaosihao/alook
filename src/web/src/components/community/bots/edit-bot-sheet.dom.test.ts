@@ -125,7 +125,8 @@ vi.mock("@/lib/utils", () => ({
   cn: (...a: unknown[]) => a.filter(Boolean).join(" "),
 }))
 
-vi.mock("./bot-form-fields", () => ({
+vi.mock("./bot-form-fields", async original => ({
+  ...await original<typeof import("./bot-form-fields")>(),
   BotFormFields: ({ setDescription }: { setDescription: (value: string) => void }) =>
     require("react").createElement("button", {
       "data-testid": "set-description",

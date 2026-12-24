@@ -13,3 +13,15 @@ export const DaemonAutostartStatusSchema = z.strictObject({
   issue: z.string().nullable(),
 });
 export type DaemonAutostartStatus = z.infer<typeof DaemonAutostartStatusSchema>;
+
+export const REMOTE_STARTUP_MIN_VERSION = "0.1.129";
+export const StartupRequestSchema = z.strictObject({
+  action: DaemonAutostartActionSchema.or(z.literal("status")),
+  ownerUserId: z.string().min(1).max(128),
+});
+export const StartupCommandSchema = StartupRequestSchema.extend({
+  type: z.literal("machine:autostart"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+});
+export type StartupCommand = z.infer<typeof StartupCommandSchema>;

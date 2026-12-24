@@ -1,5 +1,10 @@
 import { publishMachinePresence } from "./machine-presence"
-import { IM_CONNECTOR_CAPABILITY, PII_CAPABILITY, REMOTE_CLONES_CAPABILITY } from "@alook/shared"
+import {
+  IM_CONNECTOR_CAPABILITY,
+  PHONE_CONTROL_CAPABILITY,
+  PII_CAPABILITY,
+  REMOTE_CLONES_CAPABILITY,
+} from "@alook/shared"
 import {
   COMMUNITY_MACHINE_OFFLINE_THRESHOLD_MS,
   CONTROL_HEARTBEAT_CAPABILITY,
@@ -159,6 +164,8 @@ export async function handleReadyFrame(
       runtimeUpdate: ready.capabilities.includes(RUNTIME_UPDATE_CAPABILITY),
       machineStop: ready.capabilities.includes(MACHINE_STOP_CAPABILITY),
       machineRefresh: ready.capabilities.includes(MACHINE_REFRESH_CAPABILITY),
+      phonePreview: ready.capabilities.includes("phone-preview-v1"),
+      phoneControl: ready.capabilities.includes(PHONE_CONTROL_CAPABILITY),
       remoteClones: ready.capabilities.includes(REMOTE_CLONES_CAPABILITY),
       ...(controlHeartbeat ? { lastHeartbeatAckAt: Date.now() } : {}),
       pendingHeartbeatNonce: undefined,

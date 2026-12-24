@@ -754,8 +754,8 @@ describe("Issue #364 Wave 2 hard D1-wave / RPC / burst budget gates (alook-api)"
     expect(botsBody.ownedCount).toBe(2)
     expect(botsBody.activeCount).toBe(2)
     expect(budgeted.counters.d1Waves).toBe(2)
-    expect(budgeted.counters.d1Queries).toBe(3)
-    expect(budgeted.counters.maxParallelD1Burst).toBe(2)
+    expect(budgeted.counters.d1Queries).toBe(4)
+    expect(budgeted.counters.maxParallelD1Burst).toBe(3)
 
     budgeted.reset()
     const machinesRes = await callApi("/api/community/machines", {

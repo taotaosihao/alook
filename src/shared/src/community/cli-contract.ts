@@ -1,3 +1,4 @@
+import { StartupCommandSchema, type StartupCommand } from "./daemon-autostart";
 import type { PersonalServerApi } from "./personal-api";
 import type {
   BotAuditEvent,
@@ -54,7 +55,6 @@ import type { PlatformMachineRequest, PlatformBotRequest, PlatformServerRequest,
  *
  * IDs are **nanoid** strings (not UUIDs).
  */
-
 import { z } from "zod";
 import type { RuntimeConfig, RuntimeReasoningCatalog } from "../runtime-config";
 import type { ChannelType, StoredChannelType } from "../lib/community-roles";
@@ -69,7 +69,6 @@ import type {
   DailyUsageSnapshot, HostMachineTelemetry,
   ProviderQuotaSnapshot, WorkThreadDailyUsageSnapshot,
 } from "../models/provider-telemetry";
-
 /* ------------------------------------------------------------------ */
 /* Identifiers                                                         */
 /* ------------------------------------------------------------------ */
@@ -983,7 +982,7 @@ export type HostCommand =
   // when a running bot's config changes.
   | ({ type: "bot:added" | "bot:updated" } & BotLifecycleProfileFields)
   | { type: "bot:removed"; botId: AgentId; reason?: "deleted" }
-  | DiagnosticCollectCommand | RemoteClonesHostCommand;
+  | DiagnosticCollectCommand | RemoteClonesHostCommand | StartupCommand;
 
 /**
  * Runtime descriptor carried by every `ready` frame. `status` defaults to
@@ -1656,6 +1655,7 @@ export const HostCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("bot:removed"), botId: z.string().min(1), reason: z.literal("deleted").optional() }),
   DiagnosticCollectCommandSchema,
   ...WorkHostCommandSchema.options,
+  StartupCommandSchema,
   ...RemoteClonesHostCommandSchema.options,
 ]);
 

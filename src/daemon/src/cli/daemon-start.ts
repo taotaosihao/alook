@@ -541,7 +541,7 @@ async function prepareDaemonStart(opts: DaemonStartOpts): Promise<PreparedStart>
       }
     }
     launchLockPath ??= acquireLaunchLock(baseDir, machineId, ownerToken, opts.resumeRequestId);
-    writeCredentialFile(credentialFilePathByMachineId(baseDir, machineId), {
+    if (process.env.ALOOK_PHONE_STDIO !== "1") writeCredentialFile(credentialFilePathByMachineId(baseDir, machineId), {
       schemaVersion: 1,
       credential: machineKey,
       machineId,

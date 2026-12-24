@@ -40,6 +40,7 @@ export type BotSummary = {
   reasoningEffort: ReasoningEffort | null
   runtimeConfigRevision: number
   allowRemoteMachines?: boolean
+  allowedMachineIds?: string[]
   isActive?: boolean
   presence?: "online" | "offline"
   statusEmoji?: string | null

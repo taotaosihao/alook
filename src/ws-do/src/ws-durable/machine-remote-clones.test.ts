@@ -83,6 +83,30 @@ describe("ws-do bidirectional E2EE machine tunnel", () => {
     mockGetBotOwnedBy.mockResolvedValue({ id: "bot_1", isActive: true, allowRemoteMachines: true, machineId: "cm_A" })
   })
 
+  it("relays preview only to the owner's capable phone and does not persist images", async () => {
+    const identity = { userId: "owner", machineId: "cm_phone", credentialHash: "h" }
+    const state = { ...identity, type: "community-machine", authenticated: true }
+    const legacy = makeSocket(state)
+    const phone = makeSocket({ ...state, phonePreview: true })
+    const ctx = makeContext([legacy, phone])
+    ctx.ctx.storage.get.mockResolvedValue(identity)
+    const requestId = crypto.randomUUID()
+    const request = (ownerUserId: string) => handleMachineControlFetch(ctx, new Request("http://internal/tunnel", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "machine:phone_preview", action: "frame", requestId, machineId: identity.machineId, ownerUserId }),
+    }), new URL("http://internal/tunnel"), hooks)
+    expect((await request("other"))?.status).toBe(403)
+    expect(phone.sent).toHaveLength(0)
+    const pending = request("owner")
+    await vi.waitFor(() => expect(phone.sent).toHaveLength(1))
+    expect(legacy.sent).toHaveLength(0)
+    const phonePreview = { available: true, jpeg: "/9j/2Q==" }
+    await handleMachineTunnelUplinkFrame(ctx, { type: "machine:tunnel_res", requestId, status: 200, phonePreview }, identity, phone as any)
+    await expect((await pending)?.json()).resolves.toMatchObject({ phonePreview })
+    expect(ctx.pendingTunnels.size).toBe(0)
+    expect(ctx.ctx.storage.put).not.toHaveBeenCalled()
+  })
+
   it("gates POST /tunnel on remoteClones capability (409), offline (503), concurrency cap (64), duplicate id (409), close fast-fail, and roundtrips", async () => {
     const makeReq = (requestId: string) => new Request("http://internal/tunnel", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -275,5 +299,52 @@ describe("ws-do bidirectional E2EE machine tunnel", () => {
     await new Promise((r) => setTimeout(r, 10))
     await handleWebSocketError(ctx2, ws2 as any, new Error("socket boom"))
     expect((await p2)!.status).toBe(503)
+  })
+
+  it("dispatches machine:phone_tool over /tunnel when phoneControl capability is present and returns 409 otherwise", async () => {
+    const req1 = "11111111-1111-4111-8111-111111111111"
+    const req2 = "22222222-2222-4222-8222-222222222222"
+    const makePhoneReq = (requestId: string) =>
+      new Request("http://internal/tunnel", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "machine:phone_tool",
+          requestId,
+          machineId: "cm_B",
+          ownerUserId: "owner_1",
+          botUserId: "bot_1",
+          callId: "c_1",
+          tool: "screen",
+          arguments: { ocr: true },
+        }),
+      })
+
+    const wsNoCap = makeSocket({ type: "community-machine", machineId: "cm_B", userId: "owner_1", authenticated: true, phoneControl: false })
+    const ctxNoCap = makeContext([wsNoCap])
+    ctxNoCap.ctx.storage.get.mockResolvedValue({ userId: "owner_1", machineId: "cm_B", credentialHash: "h" })
+    const resNoCap = await handleMachineControlFetch(ctxNoCap, makePhoneReq(req1), new URL("http://internal/tunnel"))
+    expect(resNoCap?.status).toBe(409)
+    await expect(resNoCap?.json()).resolves.toMatchObject({ code: "UPGRADE_REQUIRED" })
+
+    const wsPhone = makeSocket({ type: "community-machine", machineId: "cm_B", userId: "owner_1", authenticated: true, phoneControl: true })
+    const ctxPhone = makeContext([wsPhone])
+    ctxPhone.ctx.storage.get.mockResolvedValue({ userId: "owner_1", machineId: "cm_B", credentialHash: "h" })
+    const pending = handleMachineControlFetch(ctxPhone, makePhoneReq(req2), new URL("http://internal/tunnel"))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(wsPhone.sent[0]).toMatchObject({ type: "machine:phone_tool", requestId: req2, tool: "screen" })
+    await handleMachineTunnelUplinkFrame(
+      ctxPhone,
+      {
+        type: "machine:tunnel_res",
+        requestId: req2,
+        status: 200,
+        phoneTool: { result: { ok: true, elements: [] } },
+      },
+      { userId: "owner_1", machineId: "cm_B", credentialHash: "h" },
+      wsPhone as any,
+    )
+    const okRes = await pending
+    expect(okRes?.status).toBe(200)
+    await expect(okRes?.json()).resolves.toMatchObject({ status: 200, phoneTool: { result: { ok: true, elements: [] } } })
   })
 })

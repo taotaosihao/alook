@@ -1,4 +1,6 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -81,4 +83,51 @@ it("allows explicitly enabled private bot calls with validated coordinates", asy
     ["-s", "phone-1", "shell", "input", "keyevent", "3"],
     ["-s", "phone-1", "shell", "input", "keyevent", "4"],
   ]);
+});
+
+it("lists authorized remote phones and invokes phone tools via proxy API", async () => {
+  const received: Array<{ method: string; url: string; body: unknown }> = [];
+  let phones = [{ id: "m_phone_1", displayName: "Pixel", hostname: "pixel", platform: "android", status: "online" }];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => { raw += String(chunk); });
+    req.on("end", () => {
+      const body = raw ? JSON.parse(raw) : undefined;
+      received.push({ method: req.method || "", url: req.url || "", body });
+      res.setHeader("Content-Type", "application/json");
+      if (req.method === "GET" && req.url === "/api/community/machines/phone-targets") {
+        res.end(JSON.stringify({ machines: phones }));
+        return;
+      }
+      if (req.method === "POST" && req.url === "/api/community/machines/m_phone_1/phone-tool") {
+        res.end(JSON.stringify({ result: { ok: true, tool: (body as { tool?: string })?.tool } }));
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: "not found" }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const tokenFile = join(dir, "proxy.token");
+  await writeFile(tokenFile, "test-token", { mode: 0o600 });
+  try {
+    vi.stubEnv("ALOOK_PROXY_URL", `http://127.0.0.1:${port}`);
+    vi.stubEnv("ALOOK_PROXY_TOKEN_FILE", tokenFile);
+    vi.stubEnv("ALOOK_AGENT_ID", "bot_1");
+    expect((await run("devices")).success).toEqual({ machines: phones });
+    expect((await run("call", "screen", "--args", "{\"ocr\":true}", "--unattended")).success).toEqual({
+      result: { ok: true, tool: "screen" },
+    });
+    expect(received.at(-1)).toMatchObject({
+      method: "POST",
+      url: "/api/community/machines/m_phone_1/phone-tool",
+      body: { tool: "screen", arguments: { ocr: true }, unattended: true },
+    });
+    expect((await run("call", "screen", "--args", "not-json")).error).toMatch(/JSON/);
+    phones = [];
+    expect((await run("call", "screen")).error).toMatch(/No Android phones/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
