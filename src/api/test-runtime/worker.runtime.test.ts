@@ -2,7 +2,7 @@
 
 import { env, exports } from "cloudflare:workers"
 import { afterEach, describe, expect, it } from "vitest"
-import { BUSINESS_SCHEMA_VERSION, COMMUNITY_CONTRACT_HEADER } from "@alook/shared"
+import { BUSINESS_SCHEMA_VERSION, COMMUNITY_BOT_ACTOR_HEADER, COMMUNITY_CONTRACT_HEADER } from "@alook/shared"
 import { queries, schema } from "@alook/shared/db"
 import { getDb, getPrimaryDb } from "../src/services/db"
 
@@ -2006,16 +2006,22 @@ describe("alook-api workerd runtime", () => {
   })
 })
 
+async function createTodoHousehold() {
+  const db = getPrimaryDb(runtimeEnv.DB)
+  const owner = await queries.user.createUser(db, { name: "TodoOwner", email: `${crypto.randomUUID()}@todo.test` })
+  const id = `cm_${crypto.randomUUID().slice(0, 12)}`
+  const now = new Date().toISOString()
+  await runtimeEnv.DB.prepare("INSERT INTO community_machine (id,user_id,display_name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id, owner.id, "todo-machine", now, now).run()
+  const bot = await queries.communityBot.createBot(db, { ownerId: owner.id, machineId: id, name: "TodoBot", runtime: "codex-cli" })
+  return { owner, bot, machineId: id }
+}
+
 it("manages owner todos with real bot credentials and denies cross-owner access", async () => {
   const db = getPrimaryDb(runtimeEnv.DB)
   async function household() {
-    const owner = await queries.user.createUser(db, { name: "TodoOwner", email: `${crypto.randomUUID()}@todo.test` })
-    const id = `cm_${crypto.randomUUID().slice(0,12)}`
-    const now = new Date().toISOString()
-    await runtimeEnv.DB.prepare("INSERT INTO community_machine (id,user_id,display_name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,owner.id,"todo-machine",now,now).run()
-    const bot = await queries.communityBot.createBot(db, { ownerId: owner.id, machineId: id, name: "TodoBot", runtime: "codex-cli" })
-    const { runnerKey } = await queries.communityMachine.mintAgentRunnerKey(db,{ userId: owner.id, machineId:id, agentId:bot.botId })
-    return { owner, bot, headers:{ Authorization:`Bearer ${runnerKey}`, "Content-Type":"application/json" } }
+    const { owner, bot, machineId } = await createTodoHousehold()
+    const { runnerKey } = await queries.communityMachine.mintAgentRunnerKey(db, { userId: owner.id, machineId, agentId: bot.botId })
+    return { owner, headers: { Authorization: `Bearer ${runnerKey}`, "Content-Type": "application/json" } }
   }
   const a = await household(); const b = await household()
   const send = (path:string, method:string, body?:unknown, headers=a.headers) => worker.fetch(new Request(`https://alook.ai/api/community/todos${path}`,{method,headers, ...(body===undefined ? {} : {body:JSON.stringify(body)})}))
@@ -2052,6 +2058,53 @@ it("manages owner todos with real bot credentials and denies cross-owner access"
   expect(listed.todos[0]).toMatchObject({id:todo.id,dueAt:"2099-02-01T00:00:00.000Z"})
   expect(listed.todos[0]).not.toHaveProperty("channelId")
   expect((await send(`/${todo.id}`,"PATCH",{dueAt:"bad"})).status).toBe(400)
+})
+
+it("lets a browser owner select their bot and recover a saved reminder after an alarm failure", async () => {
+  const db = getPrimaryDb(runtimeEnv.DB)
+  async function browser() {
+    const { owner, bot } = await createTodoHousehold()
+    const token = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await db.insert(schema.session).values({ id: crypto.randomUUID(), userId: owner.id, token, expiresAt: "2099-01-01T00:00:00Z", createdAt: now, updatedAt: now })
+    const cookie = await signSessionCookie(token, runtimeEnv.BETTER_AUTH_SECRET)
+    const request = (path: string, method: string, body?: unknown, headers?: Record<string, string>) => worker.fetch(new Request(`https://alook.ai/api/community/todos${path}`, {
+      method,
+      headers: { Cookie: cookie, Origin: "https://alook.ai", "Content-Type": "application/json", [COMMUNITY_CONTRACT_HEADER]: String(BUSINESS_SCHEMA_VERSION), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }))
+    return { ownerId: owner.id, botId: bot.botId, request }
+  }
+
+  const owner = await browser()
+  const other = await browser()
+  const input = { title: "Browser reminder", dueAt: "2099-02-01T00:00:00.000Z" }
+  expect((await owner.request("", "POST", input)).status).toBe(403)
+  expect((await owner.request("", "POST", input, { [COMMUNITY_BOT_ACTOR_HEADER]: other.botId })).status).toBe(404)
+  await runtimeEnv.WS_DO_WORKER.fetch(new Request("https://test/__todo_alarm_test", { method: "POST", body: JSON.stringify({ owner: owner.ownerId, failures: 1 }) }))
+
+  const creationHeaders = { [COMMUNITY_BOT_ACTOR_HEADER]: owner.botId, "Idempotency-Key": crypto.randomUUID() }
+  const partial = await owner.request("", "POST", input, creationHeaders)
+  expect(partial.status).toBe(503)
+  const { todos: [todo] } = await (await owner.request("", "GET")).json() as { todos: [{ id: string }] }
+  expect(todo).toMatchObject(input)
+  expect(await queries.communityTodo.get(db, owner.ownerId, todo.id)).toMatchObject({ botUserId: owner.botId })
+  await expect(partial.json()).resolves.toMatchObject({
+    contractVersion: BUSINESS_SCHEMA_VERSION,
+    error: { code: "temporarily_unavailable", details: ["TODO_REMINDER_UNCONFIRMED", todo.id] },
+  })
+  await expect((await other.request("", "GET")).json()).resolves.toMatchObject({ todos: [] })
+  expect((await other.request(`/${todo.id}`, "PATCH", { status: "done" })).status).toBe(404)
+  expect((await other.request(`/${todo.id}/retry-reminder`, "POST")).status).toBe(404)
+  const newerDue = "2099-03-01T00:00:00.000Z"
+  expect((await owner.request(`/${todo.id}`, "PATCH", { dueAt: newerDue })).status).toBe(200)
+  const newer = await queries.communityTodo.get(db, owner.ownerId, todo.id)
+  const retried = await owner.request(`/${todo.id}/retry-reminder`, "POST")
+  expect(retried.status).toBe(200)
+  const expected = { id: todo.id, title: input.title, dueAt: newerDue }
+  await expect(retried.json()).resolves.toMatchObject({ todo: expected })
+  expect(await queries.communityTodo.get(db, owner.ownerId, todo.id)).toEqual(newer)
+  await expect((await owner.request("", "GET")).json()).resolves.toMatchObject({ todos: [expected] })
 })
 
 

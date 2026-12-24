@@ -366,6 +366,8 @@ export const tid = {
   machineAutostartSwitch: "machine-autostart-switch",
   machineAutostartInstall: "machine-autostart-install",
   machineAutostartUninstall: "machine-autostart-uninstall",
+  machinePhonePreviewToggle: (id: string) => `machine-phone-preview-toggle-${id}`,
+  machinePhonePreviewDisplay: (id: string) => `machine-phone-preview-display-${id}`,
   machineStop: (id: string) => `machine-stop-${id}`,
   machineRefresh: (id: string) => `machine-refresh-${id}`,
   machineRefreshConfirm: "machine-refresh-confirm",

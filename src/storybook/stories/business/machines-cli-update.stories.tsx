@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fn, userEvent, waitFor } from "storybook/test"
+import { http } from "msw"
 import type { MachineCapacitySummary } from "@alook/shared"
 import { Fixtures } from "../../../web/src/app/brand-visual/app-components"
 import { CurrentUserProvider } from "../../../web/src/contexts/community/current-user"
@@ -13,6 +14,7 @@ import { communityKeys } from "../../../web/src/lib/query-keys"
 import type { MachineSummary } from "../../../web/src/lib/community/bots/machines"
 import type { BotsResourceResponse } from "../../../web/src/lib/community/bots/bots"
 import { tid } from "../../../web/src/lib/community/testids"
+import { communityJson } from "../../preview/community-response"
 
 const DAY = 86_400_000
 const FRESH = { updatedAt: Date.now() + 365 * DAY }
@@ -352,4 +354,25 @@ function LocalReconnectingStorySurface() {
 
 export const MachineLocalReconnecting: Story = {
   render: () => <LocalReconnectingStorySurface />,
+}
+
+const ANDROID_PHONE: MachineSummary = {
+  id: "m-android-phone",
+  displayName: "Android phone",
+  hostname: "android-phone",
+  platform: "android",
+  arch: "arm64",
+  osRelease: "15",
+  daemonVersion: "0.1.109",
+  status: "online",
+  lastSeenAt: minsAgo(0),
+  createdAt: minsAgo(60),
+  updatedAt: minsAgo(0),
+}
+
+export const PhonePreview: Story = {
+  parameters: {
+    msw: { handlers: [http.post(`*/api/community/machines/${ANDROID_PHONE.id}/phone-preview`, () => communityJson({ available: false }))] },
+  },
+  render: () => <MachinesCliUpdateSurface machines={[ANDROID_PHONE]} />,
 }

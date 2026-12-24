@@ -7,6 +7,11 @@ import { resetNavigationMemoryCache } from "./navigation/navigation-memory"
 import { runWorkPrefsInvalidateHooks } from "./work/work-lifecycle-hooks"
 
 export const LOCAL_STORAGE_OWNER_KEY = "community:localStorageOwner"
+const WORKBENCH_PAGE_PINS_STORAGE_PREFIX = "alook:workbench:page-pins:"
+
+export function workbenchPagePinsStorageKey(accountId: string): string {
+  return `${WORKBENCH_PAGE_PINS_STORAGE_PREFIX}${accountId}`
+}
 
 export type LocalStorageExemptionKind = "device-global" | "pre-auth-cleared"
 
@@ -69,6 +74,7 @@ export const ACCOUNT_SCOPED_PREFIXES = [
   "community:railGentleRemindersDismissed:",
   "c-composer-draft:",
   "alook:work-threads:",
+  WORKBENCH_PAGE_PINS_STORAGE_PREFIX,
   "alook:message-block-expanded:v1",
   "alook:forum-tag:",
   "alook:daemon-update-check:",

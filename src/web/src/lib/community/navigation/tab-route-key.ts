@@ -1,3 +1,4 @@
+import { machineTool, toolHref, toolTitles } from "./machine-tools"
 import { resolveCommunityModulePlan } from "./community-route"
 
 type BuiltInTabKind =
@@ -194,14 +195,15 @@ function matchBuiltInCommunityRoute(
   }
 
   if (plan.route === "me-machines") {
-    const routeKey = "/c/me/machines"
+    const tool = machineTool(new URLSearchParams(search))
+    const routeKey = toolHref(tool)
     return {
       routeKey,
       href: routeKey,
       kind: "home",
       ephemeral: false,
       supportsAnchorSeq: false,
-      defaultTitle: "Machines",
+      defaultTitle: tool ? toolTitles[tool] : "Machines",
       entity: { type: "home", section: "machines" },
     }
   }

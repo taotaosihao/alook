@@ -22,9 +22,11 @@ async function confirmTodoAlarm(c: Context<AppEnv>, owner: string, response: Res
     if (!synced.ok) throw new Error("todo alarm sync failed")
     return response
   } catch {
+    const code = "TODO_REMINDER_UNCONFIRMED"
     return c.json({
       error: "Todo saved, but reminder scheduling is unconfirmed",
-      code: "TODO_REMINDER_UNCONFIRMED",
+      code,
+      details: [code, payload.todo.id],
       todo: payload.todo,
       hint: `待办 ${payload.todo.id} 已保存。不要再次 add；用 alook todo update ${payload.todo.id} --due-at <原时间> 重试，或 --clear-due 清除提醒。`,
     }, 503)
@@ -68,4 +70,10 @@ export const todosRoutes = new Hono<AppEnv>()
     if (!todo) return c.json({ error: "todo not found" }, 404)
     const response = c.json({ todo: queries.communityTodo.presentTodo(todo) })
     return body.dueAt !== undefined || body.status !== undefined ? confirmTodoAlarm(c, owner, response) : response
+  })
+  .post("/:id/retry-reminder", requireCommunityActor(), async (c) => {
+    const owner = scheduleOwnerUserId(c.get("actor")!)
+    const todo = await queries.communityTodo.get(getPrimaryDb(c.env.DB), owner, c.req.param("id"))
+    if (!todo) return c.json({ error: "todo not found" }, 404)
+    return confirmTodoAlarm(c, owner, c.json({ todo: queries.communityTodo.presentTodo(todo) }))
   })

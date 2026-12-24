@@ -1336,6 +1336,56 @@
     ],
     "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
   },
+  "src/web/src/components/community/machines/tools-menu.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--workbench",
+        "region": "Task, schedule, pinned Page and Android tool navigation"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
+  "src/web/src/components/community/machines/tools-machines.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--live-screen",
+        "region": "Phone sharing setup and paired Android screens"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
+  "src/web/src/components/community/machines/workbench-pages.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--pinned-tools",
+        "region": "Account-local Page pinning form and links"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
+  "src/web/src/components/community/machines/workbench-todos.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--tasks-and-reminders",
+        "region": "Active and completed task filters and reminder editor"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
+  "src/web/src/components/community/machines/device-files.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--file-transfer",
+        "region": "File and folder chooser, Web inbox and paired destinations"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
   "src/web/src/components/community/machines/machine-capacity.tsx": {
     "kind": "composition",
     "examples": [
@@ -1393,6 +1443,16 @@
       }
     ],
     "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+  },
+  "src/web/src/components/community/machines/machine-phone-preview.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-machines-cli-updates--phone-preview",
+        "region": "Online Android machine card with the phone preview disclosure and phone-sharing-off response"
+      }
+    ],
+    "reason": "The Machines story mounts the production preview control and simulates the phone-sharing-off response. Real frames require a paired Android device."
   },
   "src/web/src/components/community/machines/machine-refresh-dialog.tsx": {
     "kind": "composition",

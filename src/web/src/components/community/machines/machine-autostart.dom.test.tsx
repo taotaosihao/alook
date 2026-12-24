@@ -12,12 +12,22 @@ function view() { return render(<MachineAutostart machineId={machineId} ownerUse
 beforeEach(() => { native.read.mockReset().mockResolvedValue(base); native.change.mockReset() })
 
 describe("Alook startup management", () => {
+  it("targets the remote Linux service when toggling startup", async () => {
+    native.read.mockResolvedValue({ ...base, provider: "systemd", installed: true, enabled: true })
+    native.change.mockResolvedValue({ ...base, provider: "systemd", installed: true })
+    const screen = render(<MachineAutostart remote machineId={machineId} ownerUserId="owner" name="Linux" />)
+    fireEvent.click(screen.getByRole("button", { name: "Startup" }))
+    fireEvent.click(await screen.findByRole("switch", { name: "Start Alook with the user service" }))
+    expect(native.read).toHaveBeenCalledWith(machineId, "owner", true)
+    expect(native.change).toHaveBeenCalledWith(machineId, "owner", "disable", true)
+    await screen.findByText("Startup is installed and turned off.")
+  })
   it("installs, switches and uninstalls through the same local machine", async () => {
     const screen = view()
     expect(native.read).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Startup" }))
     fireEvent.click(await screen.findByRole("button", { name: "Install startup" }))
-    expect(native.change).toHaveBeenCalledWith(machineId, "owner", "install")
+    expect(native.change).toHaveBeenCalledWith(machineId, "owner", "install", false)
   })
   it("shows confirmed state after every operation and keeps current connection separate", async () => {
     native.change.mockImplementation(async (_id: string, _owner: string, action: string) => ({ ...base, installed: action !== "uninstall", enabled: action === "install" || action === "enable" }))
@@ -57,12 +67,12 @@ describe("Alook startup management", () => {
     let release!: (status: DaemonAutostartStatus) => void
     native.read.mockReturnValueOnce(new Promise(resolve => { release = resolve })).mockResolvedValue({ ...base, installed: true, enabled: false })
     const screen = view(); fireEvent.click(screen.getByRole("button", { name: "Startup" }))
-    await waitFor(() => expect(native.read).toHaveBeenCalledWith(machineId, "owner"))
+    await waitFor(() => expect(native.read).toHaveBeenCalledWith(machineId, "owner", false))
     screen.rerender(<MachineAutostart machineId={machineId} ownerUserId="next-owner" name="My Mac" />)
     await screen.findByText("Startup is installed and turned off.")
     await act(async () => release({ ...base, installed: true, enabled: true }))
     expect(screen.queryByText("Startup is enabled.")).toBeNull()
-    expect(native.read).toHaveBeenLastCalledWith(machineId, "next-owner")
+    expect(native.read).toHaveBeenLastCalledWith(machineId, "next-owner", false)
   })
 
 })

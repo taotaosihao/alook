@@ -1,3 +1,4 @@
+import { runPersonalToolsProbe } from './probes/personal-tools-probe.mjs'
 import { runMachineAutostartScenario } from './probes/machine-autostart-probe.mjs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -188,6 +189,7 @@ export async function runRuntimeProbe({ root, webUrl }) {
       sampleCdpMetricsFn: sampleCdpMetrics,
     })
 
+    await runPersonalToolsProbe({ page, cdp, baseUrl, coveredSurfaces, scenarioTraces })
     await runMachineAutostartScenario({ page, baseUrl, dataset, coveredSurfaces, scenarioTraces })
 
     await runMobileViewportNavigation({

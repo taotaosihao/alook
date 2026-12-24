@@ -28,7 +28,7 @@ export function DmSidebarSlot({ visible = true, href, routeCommitted = true }: {
         compact
       >
         <MeSidebar loadControl={{ active: inMe && visible, scope: target.pathname }}
-          pathname={target.pathname} routeCommitted={routeCommitted} />
+          pathname={target.pathname} search={target.search} routeCommitted={routeCommitted} />
       </CommunityChunkErrorBoundary>
     </Activity>
   )

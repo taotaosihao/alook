@@ -8,7 +8,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === "string" ? error : "Couldn't read Alook startup. Try again."
 }
 
-export function useDaemonAutostart(machineId: string, ownerUserId: string, open: boolean) {
+export function useDaemonAutostart(machineId: string, ownerUserId: string, open: boolean, remote = false) {
   const [status, setStatus] = useState<DaemonAutostartStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -23,12 +23,12 @@ export function useDaemonAutostart(machineId: string, ownerUserId: string, open:
       setStatus(null); setError(null); setPending(false)
       if (!open) return
       try {
-        const value = await getDesktopDaemonAutostart(machineId, ownerUserId)
+        const value = await getDesktopDaemonAutostart(machineId, ownerUserId, remote)
         if (!controller.signal.aborted) setStatus(value)
       } catch (reason) { if (!controller.signal.aborted) setError(message(reason)) }
     })()
     return () => controller.abort()
-  }, [open, machineId, ownerUserId, reload])
+  }, [open, machineId, ownerUserId, remote, reload])
 
   const change = async (action: DaemonAutostartAction) => {
     if (pending) return
@@ -36,13 +36,13 @@ export function useDaemonAutostart(machineId: string, ownerUserId: string, open:
     if (!controller || controller.signal.aborted) return
     setPending(true); setError(null)
     try {
-      const next = await changeDesktopDaemonAutostart(machineId, ownerUserId, action)
+      const next = await changeDesktopDaemonAutostart(machineId, ownerUserId, action, remote)
       if (!controller.signal.aborted) setStatus(next)
     } catch (reason) {
       if (controller.signal.aborted) return
       setError(message(reason)); setStatus(null)
       try {
-        const next = await getDesktopDaemonAutostart(machineId, ownerUserId)
+        const next = await getDesktopDaemonAutostart(machineId, ownerUserId, remote)
         if (!controller.signal.aborted) setStatus(next)
       } catch {}
     } finally { if (!controller.signal.aborted) setPending(false) }

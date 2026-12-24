@@ -27,6 +27,8 @@ export const ALL_DECLARED_SURFACES = [
   'member_profile_card',
   'home_module_routes',
   'machine_autostart',
+  'workbench_pages',
+  'workbench_todos',
   'work_threads',
   'mobile_viewport',
 ]

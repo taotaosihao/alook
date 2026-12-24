@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { isPresenceOnline, type WorkProjectSummary, type WorkThreadSummary } from "@alook/shared"
 import { CircleHelp, Plus, Search, X } from "@/components/icons/lucide"
 import { CommunityDndProvider, useCommunityDndScrolling } from "@/components/community/community-dnd"
+import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { ScrollArea, ScrollAreaContent, ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -78,6 +79,7 @@ export type WorkThreadsSidebarViewProps = {
   onSetProjectCollapsed?: (projectId: string, collapsed: boolean) => void
   onSetProjectOrder?: (order: string[]) => void; onSetThreadGroupOrder?: (groupKey: string, order: string[]) => void
   onSelectThread: (channelId: string) => void; onOpenAddProject?: () => void; onNewThread?: (project?: WorkProjectSummary) => void
+  onOpenTools?: () => void
   onNewScratchThread?: () => void; onDeleteProject?: (projectId: string) => void; onRenameThread?: (channelId: string, title: string) => void
   onTogglePinThread?: (thread: WorkThreadSummary) => void; onToggleArchiveThread?: (thread: WorkThreadSummary) => void
   onDeleteThread?: (channelId: string) => void; children?: ReactNode
@@ -88,7 +90,7 @@ function WorkThreadsSidebarViewBody({
   unreadChannelIds = EMPTY_STRING_SET, collapseOverrides: controlledCollapse, projectOrder = EMPTY_STRING_ARRAY,
   threadOrderByGroup = EMPTY_THREAD_ORDER, isPending = false, isError = false, onRetry = noop,
   onSetProjectCollapsed, onSetProjectOrder: setProjectOrder = noop, onSetThreadGroupOrder: setThreadGroupOrder = noop,
-  onSelectThread, onOpenAddProject = noop, onNewThread = noop, onNewScratchThread = noop, onDeleteProject = noop,
+  onSelectThread, onOpenTools, onOpenAddProject = noop, onNewThread = noop, onNewScratchThread = noop, onDeleteProject = noop,
   onRenameThread = noop, onTogglePinThread = noop, onToggleArchiveThread = noop, onDeleteThread = noop, children,
 }: WorkThreadsSidebarViewProps) {
   const [localCollapse, setLocalCollapse] = useState<Record<string, boolean>>({})
@@ -348,7 +350,8 @@ function WorkThreadsSidebarViewBody({
             Workbench
           </span>
         </div>
-        <div className="ml-auto shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {onOpenTools && <Button variant="ghost" size="sm" className="h-11 sm:h-7" onClick={onOpenTools}>Tools</Button>}
           <IconButton
             type="button"
             variant="ghost"
@@ -561,6 +564,7 @@ type WorkThreadsSidebarProps = {
   onSelectThread: (channelId: string) => void
   onDeletedActiveThread?: (nextChannelId: string | null) => void
   onOpenMachines?: () => void
+  onOpenTools?: () => void
 }
 
 export function WorkThreadsSidebar({
@@ -568,6 +572,7 @@ export function WorkThreadsSidebar({
   onSelectThread,
   onDeletedActiveThread,
   onOpenMachines,
+  onOpenTools,
 }: WorkThreadsSidebarProps) {
   const threadsQuery = useWorkThreads()
   const { machines } = useMachines()
@@ -721,6 +726,7 @@ export function WorkThreadsSidebar({
 
   return (
     <WorkThreadsSidebarView
+      onOpenTools={onOpenTools}
       projects={projects} threads={threads} machines={machines} activeChannelId={activeChannelId}
       activeDraftProjectId={activeDraftProjectId} activeDraftInScratch={activeDraftInScratch}
       unreadChannelIds={unreadChannelIds} collapseOverrides={collapseOverrides} projectOrder={projectOrder}

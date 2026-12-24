@@ -82,6 +82,15 @@ describe("tab-route-key", () => {
     expect(normalizeTabRouteKey("/c/me/schedule")?.routeKey).toBe("/c/me/schedule")
   })
 
+  it("keeps tool tabs distinct without retaining unrecognized actions or reconnect requests", () => {
+    expect(normalizeTabRouteKey("/c/me/machines?tool=tasks&reconnect=demo")).toMatchObject({
+      routeKey: "/c/me/machines?tool=tasks",
+      href: "/c/me/machines?tool=tasks",
+      defaultTitle: "Tasks & reminders",
+    })
+    expect(normalizeTabRouteKey("/c/me/machines?tool=constructor")?.href).toBe("/c/me/machines")
+  })
+
   it("canonicalizes percent-encoded and raw path segments to the same routeKey", () => {
     const raw = normalizeTabRouteKey("/c/channels/srv 1/ch 2")
     const encoded = normalizeTabRouteKey("/c/channels/srv%201/ch%202")

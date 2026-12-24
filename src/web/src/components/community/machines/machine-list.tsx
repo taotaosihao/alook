@@ -4,8 +4,10 @@ import { useAtom, useCreateAtom } from "@tanstack/react-store"
 import { getCommunityRuntime } from "@/stores/community/runtime"
 
 
-import { useCallback, useEffect, useRef } from "react"
+import { startupAccess } from "./tools-access"
+import { type ReactNode, useCallback, useEffect, useRef } from "react"
 import { useCommunityModuleLocation } from "@/contexts/community/module-route"
+import { useConversationActivity } from "@/contexts/view-activity"
 import { commitCommunityApplicationHistory } from "@/lib/community/navigation/application-location"
 import { toast } from "sonner"
 import { HomeMobileHeader } from "../home-mobile-header"
@@ -13,7 +15,7 @@ import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query"
 import { useCommunityMutationOrigin } from "@/hooks/community/community-origin"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
 import type { AlookMode } from "@alook/shared"
-import { isDesktop, isTauri } from "@alook/shared/mode"
+import { getClientPlatform, isDesktop, isTauri } from "@alook/shared/mode"
 import type { MachineSummary } from "@/hooks/community/use-machines"
 import { useDesktopLocalReconnect, useLocalDaemonState } from "@/hooks/community/use-desktop-local-daemon"
 import {
@@ -116,7 +118,7 @@ export function MachineUpdateDialog({
   )
 }
 
-export function MachineList({ onBack }: { onBack?: () => void } = {}) {
+export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: ReactNode } = {}) {
   const { router, searchParams, routeCommitted } = useCommunityModuleLocation()
   const queryClient = useQueryClient()
   const origin = useCommunityMutationOrigin()
@@ -161,6 +163,10 @@ export function MachineList({ onBack }: { onBack?: () => void } = {}) {
   const setConfirmUpdate = (machine: MachineSummary | null) => setUpdateMachineId(machine?.id ?? null)
   const hydratedClient = useHydratedClient()
   const isPreview = useCommunityPreviewNavigation()
+  const viewActive = useConversationActivity()
+  const phonePreviewOwnerId = hydratedClient && viewActive && !isPreview && source.online && getClientPlatform() === "desktop"
+    ? origin.registry?.accountId ?? undefined
+    : undefined
   const controllerMode = getAppMode()
   const versionQuery = useQuery(latestDaemonVersionQueryOptions(controllerMode !== "dev", origin.run))
   const latestVersion = versionQuery.data?.version ?? null
@@ -417,11 +423,13 @@ export function MachineList({ onBack }: { onBack?: () => void } = {}) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {backBar}
+        {tools}
         <ConversationResolutionErrorFrame as="div" title="Couldn't load your machines" retrying={retryingMachines} onRetry={() => { void retryMachines() }} />
       </div>
     )
   }
 
+  const startupOwner = isPreview ? undefined : getCommunityDbRegistry(queryClient)?.accountId
   const isDesktopApp = hydratedClient && isTauri()
   const isEmpty = machines.length === 0
 
@@ -462,6 +470,7 @@ export function MachineList({ onBack }: { onBack?: () => void } = {}) {
               </div>
             ) : null}
           </header>
+          {tools}
 
           {!isEmpty && !isSelfHosted ? <CapacityUpgradeStrip kind="machine" summary={capacity} offers={billing.data?.offers} onUpgrade={viewPlan} testId={tid.machinesCapacityBanner} /> : null}
 
@@ -471,7 +480,8 @@ export function MachineList({ onBack }: { onBack?: () => void } = {}) {
                 <MachineCard
                   key={m.id}
                   machine={m}
-                  autostartOwnerId={!isPreview && isTauri() && isDesktop() && localDaemonState.localMachines.some(local => local.machineId === m.id && local.ownerUserId === getCommunityDbRegistry(queryClient)?.accountId) ? getCommunityDbRegistry(queryClient)?.accountId ?? undefined : undefined}
+                  {...startupAccess(m, startupOwner, localDaemonState.localMachines)}
+                  phonePreviewOwnerId={phonePreviewOwnerId}
                   onDelete={() => setConfirmDelete(m)}
                   onReconnect={() => openReconnect(m)}
                   reconnecting={localDaemonState.reconnectingMachineIds.has(m.id)}

@@ -1,6 +1,8 @@
 "use client";
 
-import { MockNetworkPill } from "./mock-network-pill";
+import dynamic from "next/dynamic";
+
+const MockNetworkPill = dynamic(() => import("./mock-network-pill").then(module => module.MockNetworkPill));
 
 export function MockNetworkBanner() {
   const enabled =

@@ -2208,6 +2208,7 @@
       "source": "src/web/src/components/community/bots/bot-form-fields.tsx",
       "application": "Web",
       "candidates": [
+        "BotAllowedDevicesField",
         "BotFormFields",
         "BotRemoteMachinesField"
       ],
@@ -3818,6 +3819,24 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/machines/device-files.tsx",
+      "application": "Web",
+      "candidates": [
+        "DeviceFileTransfers",
+        "DeviceFiles",
+        "SourceIcon",
+        "TransferFeedback"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--file-transfer",
+          "region": "File and folder chooser, Web inbox and paired destinations"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+    },
+    {
       "source": "src/web/src/components/community/machines/machine-autostart.tsx",
       "application": "Web",
       "candidates": [
@@ -3915,6 +3934,21 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/machines/machine-phone-preview.tsx",
+      "application": "Web",
+      "candidates": [
+        "MachinePhonePreview"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-machines-cli-updates--phone-preview",
+          "region": "Online Android machine card with the phone preview disclosure and phone-sharing-off response"
+        }
+      ],
+      "reason": "The Machines story mounts the production preview control and simulates the phone-sharing-off response. Real frames require a paired Android device."
+    },
+    {
       "source": "src/web/src/components/community/machines/machine-refresh-dialog.tsx",
       "application": "Web",
       "candidates": [
@@ -3957,7 +3991,10 @@
       "source": "src/web/src/components/community/machines/me-machines-route.tsx",
       "application": "Web",
       "candidates": [
-        "MeMachinesPage"
+        "Files",
+        "MeMachinesPage",
+        "Pages",
+        "Tasks"
       ],
       "kind": "composition",
       "examples": [
@@ -3988,6 +4025,71 @@
         }
       ],
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+    },
+    {
+      "source": "src/web/src/components/community/machines/tools-machines.tsx",
+      "application": "Web",
+      "candidates": [
+        "ToolMachines"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--live-screen",
+          "region": "Phone sharing setup and paired Android screens"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+    },
+    {
+      "source": "src/web/src/components/community/machines/tools-menu.tsx",
+      "application": "Web",
+      "candidates": [
+        "MachineTools",
+        "PhoneAction",
+        "ToolRow",
+        "ToolsMenu"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--workbench",
+          "region": "Task, schedule, pinned Page and Android tool navigation"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+    },
+    {
+      "source": "src/web/src/components/community/machines/workbench-pages.tsx",
+      "application": "Web",
+      "candidates": [
+        "PagePins",
+        "WorkbenchPages"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--pinned-tools",
+          "region": "Account-local Page pinning form and links"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+    },
+    {
+      "source": "src/web/src/components/community/machines/workbench-todos.tsx",
+      "application": "Web",
+      "candidates": [
+        "TaskEditor",
+        "WorkbenchTodos"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--tasks-and-reminders",
+          "region": "Active and completed task filters and reminder editor"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
     },
     {
       "source": "src/web/src/components/community/members/add-members-dialog.tsx",
@@ -8146,7 +8248,8 @@
       "source": "src/web/src/components/dev/mock-network-banner.tsx",
       "application": "Web",
       "candidates": [
-        "MockNetworkBanner"
+        "MockNetworkBanner",
+        "MockNetworkPill"
       ],
       "kind": "nonvisual",
       "examples": [],
@@ -13275,6 +13378,12 @@
       "source": "src/storybook/stories/business/machines-cli-update.stories.tsx"
     },
     {
+      "id": "web-business-machines-cli-updates--phone-preview",
+      "title": "Web/Business/Machines CLI updates",
+      "name": "Phone Preview",
+      "source": "src/storybook/stories/business/machines-cli-update.stories.tsx"
+    },
+    {
       "id": "web-business-member-list--resting",
       "title": "Web/Business/Member list",
       "name": "Resting",
@@ -14880,6 +14989,42 @@
       "id": "web-pages-community-shell--message-resolution-unavailable",
       "title": "Web/Pages/Community shell",
       "name": "Message Resolution Unavailable",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--workbench",
+      "title": "Web/Pages/Community shell",
+      "name": "Workbench",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--device-settings",
+      "title": "Web/Pages/Community shell",
+      "name": "Device Settings",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--pinned-tools",
+      "title": "Web/Pages/Community shell",
+      "name": "Pinned Tools",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--live-screen",
+      "title": "Web/Pages/Community shell",
+      "name": "Live Screen",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--tasks-and-reminders",
+      "title": "Web/Pages/Community shell",
+      "name": "Tasks And Reminders",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--file-transfer",
+      "title": "Web/Pages/Community shell",
+      "name": "File Transfer",
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {

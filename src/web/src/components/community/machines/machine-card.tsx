@@ -28,6 +28,7 @@ import {
 } from "@/lib/community/bots/runtime-updates"
 import { MachineRuntimes } from "./machine-runtimes"
 import { MachineAutostart } from "./machine-autostart"
+import { MachinePhonePreview } from "./machine-phone-preview"
 
 function MachineCardFrame({ children }: { children: ReactNode }) {
   return <Card data-shell="jewel-case" className="flex flex-col gap-3 p-4">{children}</Card>
@@ -43,6 +44,8 @@ export function MachineCard({
   machine,
   onDelete,
   autostartOwnerId,
+  remoteStartup,
+  phonePreviewOwnerId,
   onReconnect,
   reconnecting = false,
   onUpdate,
@@ -58,6 +61,8 @@ export function MachineCard({
   machine: MachineWithOptionalCapabilities
   onDelete: () => void
   autostartOwnerId?: string
+  remoteStartup?: boolean
+  phonePreviewOwnerId?: string
   onReconnect: () => void
   reconnecting?: boolean
   onUpdate?: () => void
@@ -267,7 +272,7 @@ export function MachineCard({
       </div>
       {(autostartOwnerId || (!isOnline && !refreshing && !updating)) ? (
         <div className="flex justify-end gap-2">
-          {autostartOwnerId ? <MachineAutostart machineId={machine.id} ownerUserId={autostartOwnerId} name={displayName} /> : null}
+          {autostartOwnerId ? <MachineAutostart remote={remoteStartup} machineId={machine.id} ownerUserId={autostartOwnerId} name={displayName} /> : null}
           {!isOnline && !refreshing && !updating ? <Button
             variant="secondary"
             size="sm"
@@ -281,6 +286,14 @@ export function MachineCard({
             {reconnecting ? "Reconnecting…" : "Reconnect"}
           </Button> : null}
         </div>
+      ) : null}
+      {phonePreviewOwnerId && machine.platform === "android" && isOnline ? (
+        <MachinePhonePreview
+          key={JSON.stringify([phonePreviewOwnerId, machine.id])}
+          ownerUserId={phonePreviewOwnerId}
+          machineId={machine.id}
+          machineName={displayName}
+        />
       ) : null}
     </MachineCardFrame>
   )

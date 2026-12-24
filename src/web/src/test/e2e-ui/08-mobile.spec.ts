@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expectInertBackground } from "./_fixtures/inert-background"
 import { expect, test } from "./_fixtures/case-fixture"
 import { tid } from "./_fixtures/testids"
@@ -136,6 +137,39 @@ test.describe("mobile layout", () => {
       expect(new URL(page.url()).searchParams.has("pane")).toBe(false)
       await expect(page.getByTestId(tid.homeButton)).toBeVisible()
     }
+  })
+
+  test("personal tools open from the home sidebar and retain their destination across viewport changes", async ({ caseActors }) => {
+    const { asUser } = await caseActors(["alice"])
+    const { page } = await asUser("alice")
+    await page.goto("/c/me")
+    await page.locator('[data-slot="dm-sidebar-shortcuts"]').getByRole("link", { name: "Tools", exact: true }).click()
+    await page.getByRole("link", { name: /Pinned tools/ }).click()
+    await expect(page.getByRole("button", { name: "Pin Page" })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole("button", { name: "Pin Page" })).toBeVisible()
+    await page.getByRole("button", { name: "Back", exact: true }).click()
+    await expect(page.getByRole("link", { name: /Tasks & reminders/ })).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 840 })
+    await page.getByRole("link", { name: "Settings", exact: true }).click()
+    await page.getByRole("link", { name: /Startup/ }).click()
+    await expect(page.getByRole("heading", { name: "Startup" })).toBeVisible()
+    await page.getByRole("link", { name: "Machines", exact: true }).click()
+    await page.getByRole("button", { name: "File transfer", exact: true }).click()
+    await page.getByRole("combobox", { name: "Destination" }).click()
+    await page.getByRole("option", { name: "Web / Desktop" }).click()
+    const contents = Buffer.from("Alook · 设备文件")
+    const picker = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Choose file" }).click()
+    await (await picker).setFiles({ name: "report.txt", mimeType: "text/plain", buffer: contents })
+    await page.getByRole("button", { name: "Send file", exact: true }).click()
+    const receive = page.getByRole("button", { name: "Download report.txt" })
+    await expect(receive).toBeVisible()
+    const download = page.waitForEvent("download")
+    await receive.click()
+    const result = await download
+    expect(await readFile(await result.path())).toEqual(contents)
+    await result.delete()
   })
 
   test("detail consumes seq without dropping other URL state", async ({ caseActors }) => {

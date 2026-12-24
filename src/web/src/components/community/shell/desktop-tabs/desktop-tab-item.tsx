@@ -14,10 +14,13 @@ import {
   Monitor,
   Pin,
   Pointer,
+  Settings,
+  Terminal,
   Shield,
   Users,
   X,
 } from "@/components/icons/lucide"
+import { machineTool, toolSection } from "@/lib/community/navigation/machine-tools"
 import { AlookLogoMark } from "@/components/brand/alook-logo-mark"
 import { ProviderLogo } from "@/components/brand/provider-logo"
 import { Avatar } from "@/components/community/community-avatar"
@@ -64,7 +67,7 @@ export type DesktopTabViewItem = Readonly<{
 function resolveHomeSection(routeKey: string, explicit?: DesktopTabHomeSection): DesktopTabHomeSection {
   if (explicit) return explicit
   if (routeKey === "/c/me/friends") return "friends"
-  if (routeKey === "/c/me/machines") return "machines"
+  if (routeKey.split("?")[0] === "/c/me/machines") return "machines"
   if (routeKey === "/c/me/bots") return "bots"
   if (routeKey === "/c/me/schedule") return "schedule"
   if (routeKey === "/c/me/privacy") return "privacy"
@@ -110,6 +113,9 @@ function TabKindIcon({
         </span>
       )
     case "home": {
+      const tool = toolSection(machineTool(new URLSearchParams(tab.routeKey.split("?")[1])))
+      if (tool === "workbench") return <Terminal className={iconClass} aria-hidden="true" />
+      if (tool === "settings") return <Settings className={iconClass} aria-hidden="true" />
       const section = resolveHomeSection(tab.routeKey, tab.homeSection)
       switch (section) {
         case "friends":

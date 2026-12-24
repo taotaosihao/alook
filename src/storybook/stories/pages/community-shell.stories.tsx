@@ -1,3 +1,8 @@
+import { http } from "msw"
+import { communityJson } from "../../preview/community-response"
+import { CommunityPreviewNavigation } from "@/components/community/shell/community-preview-navigation"
+import { toolHref, type MachineTool } from "@/lib/community/navigation/machine-tools"
+import MeMachinesPage from "@/components/community/machines/me-machines-route"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { BusinessFixtures } from "../../preview/business-fixtures"
 import { PreviewCommunityShell } from "../../preview/community-shell"
@@ -15,3 +20,29 @@ export const ServerConversation: Story = { parameters: { nextjs: { navigation: {
 export const DirectMessage: Story = { parameters: { nextjs: { navigation: { pathname: "/c/me/storybook-dm" } } }, render: () => <PreviewCommunityShell href="/c/me/storybook-dm" /> }
 export const ServerThread: Story = { parameters: { nextjs: { navigation: { pathname: "/c/channels/demo-studio/storybook-thread" } } }, render: () => <PreviewCommunityShell href="/c/channels/demo-studio/storybook-thread" /> }
 export const MessageResolutionUnavailable: Story = { parameters: { nextjs: { navigation: { pathname: "/c/messages/storybook-unavailable" } } }, render: () => <PreviewCommunityShell href="/c/messages/storybook-unavailable" /> }
+
+function PersonalTool({ tool }: { tool: MachineTool }) {
+  return (
+    <PreviewCommunityShell href={toolHref(tool)}>
+      <CommunityPreviewNavigation value={false}>
+        <MeMachinesPage />
+      </CommunityPreviewNavigation>
+    </PreviewCommunityShell>
+  )
+}
+
+export const Workbench: Story = { render: () => <PersonalTool tool="workbench" /> }
+export const DeviceSettings: Story = { render: () => <PersonalTool tool="settings" /> }
+export const PinnedTools: Story = { render: () => <PersonalTool tool="pages" /> }
+export const LiveScreen: Story = { render: () => <PersonalTool tool="preview" /> }
+export const TasksAndReminders: Story = {
+  parameters: { msw: { handlers: [http.get("*/api/community/todos", () => communityJson({ todos: [], hasMore: false, nextCursor: null }))] } },
+  render: () => <PersonalTool tool="tasks" />,
+}
+export const FileTransfer: Story = {
+  parameters: { msw: { handlers: [
+    http.get("*/api/community/device-files/inbox", () => communityJson({ files: [] })),
+    http.get("*/api/community/device-files/targets", () => communityJson({ targets: [{ name: "Studio phone", id: "demo-phone" }, { name: "Web", id: "web" }] })),
+  ] } },
+  render: () => <PersonalTool tool="files" />,
+}

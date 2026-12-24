@@ -2,11 +2,12 @@
 
 import { EmptyState } from "../../empty-state"
 import { CommunityNavigationLink } from "../../shell/community-navigation-link"
+import { toolHref } from "@/lib/community/navigation/machine-tools"
 import { dmHref } from "@/lib/community/navigation/community-route"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { PinOff, type LucideIcon } from "lucide-react";
-import { Users, UserPlus, Ban, Monitor, Bot, Shield, CalendarDays, MessagesSquare, Pin, Plus, ChevronRight } from "@/components/icons/lucide";
+import { Users, UserPlus, Ban, Monitor, Terminal, Settings, Bot, Shield, CalendarDays, MessagesSquare, Pin, Plus, ChevronRight } from "@/components/icons/lucide";
 import { OpenInNewTabMenuItem, useOptionalDesktopTabActions } from "@/contexts/community/desktop-tabs"
 import { useSkeletonRevealMotion } from "@/hooks/use-surface-continuity-motion"
 import { ConversationResolutionErrorFrame } from "../conversation-resolution-error-frame"
@@ -33,10 +34,11 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Separator } from "@/components/ui/separator"
-import { ScrollAreaContent, ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from "@/components/ui/scroll-area"
+import { ScrollArea, ScrollAreaContent, ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from "@/components/ui/scroll-area"
 import { DmRowsSkeleton } from "./dm-sidebar-skeleton"
 import styles from "./dm-sidebar.module.css"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import type { DM } from "@/lib/community/models/people"
 import { selectUnreadPresentation } from "@/lib/community/navigation/unread-presentation"
 import { compactRequestCount } from "@/lib/community/social/friend-requests"
@@ -62,6 +64,7 @@ const DmSidebarRow = memo(function DmSidebarRow({
   onPickDm: (id: string) => void
   onTogglePinDm?: (dm: DM) => void
 }) {
+  const t = useT()
   const isGroup = dm.kind === "group_dm"
   const isPinned = Boolean(dm.pinnedAt)
   const [menuActivated, setMenuActivated] = useState(false)
@@ -148,7 +151,7 @@ const DmSidebarRow = memo(function DmSidebarRow({
             <span data-slot="dm-sidebar-pinned-indicator" className={styles.slot}>
               <Pin
                 data-testid={tid.dmPinnedBadge(dm.id)}
-                aria-label="Pinned"
+                aria-label={t("sidebar.pinned")}
                 className="size-3.5 shrink-0 text-primary"
               />
             </span>
@@ -170,7 +173,7 @@ const DmSidebarRow = memo(function DmSidebarRow({
             size="icon-sm"
             data-slot="dm-bot-tasks-toggle"
             data-testid={tid.dmBotTasksToggle(dm.userId)}
-            tooltip={isTasksExpanded ? "Collapse parallel tasks" : "Expand parallel tasks"}
+            tooltip={isTasksExpanded ? t("sidebar.collapseTasks") : t("sidebar.expandTasks")}
             aria-expanded={isTasksExpanded}
             aria-controls={isTasksExpanded ? tid.dmBotTasksFolder(dm.userId) : undefined}
             className={cn(styles.chevronButton, "pointer-events-auto rounded-md px-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground")}
@@ -234,7 +237,7 @@ const DmSidebarRow = memo(function DmSidebarRow({
             {onTogglePinDm && (
               <ContextMenuItem onClick={handleTogglePin}>
                 {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-                {isPinned ? "Unpin from top" : "Pin to top"}
+                {isPinned ? t("sidebar.unpinFromTop") : t("sidebar.pinToTop")}
               </ContextMenuItem>
             )}
           </ContextMenuContent>
@@ -248,6 +251,7 @@ const DmSidebarRow = memo(function DmSidebarRow({
 export const DmSidebar = memo(function DmSidebar({
   dms, activeDm, blockedUserIds, loading, onPickDm, onTogglePinDm, onCreateGroupDm, onNewFriend, onNewBot, onShowFriends, onShowMachines, onShowBots, onShowPrivacy, onShowSchedule,
   friendsActive, machinesActive, botsActive, privacyActive, scheduleActive,
+  onShowTools, activeTool,
   friendRequestCount = 0,
   loadError,
 }: {
@@ -263,6 +267,8 @@ export const DmSidebar = memo(function DmSidebar({
   onNewBot?: () => void
   onShowFriends: () => void
   onShowMachines?: () => void
+  onShowTools?: (tool: "workbench" | "settings") => void
+  activeTool?: "workbench" | "settings" | null
   onShowBots?: () => void
   onShowPrivacy?: () => void
   onShowSchedule?: () => void
@@ -273,21 +279,24 @@ export const DmSidebar = memo(function DmSidebar({
   privacyActive?: boolean
   scheduleActive?: boolean
 }) {
+  const t = useT()
   const viewportRef = useRef<HTMLDivElement>(null)
   const listContentRef = useRef<HTMLDivElement>(null)
   useSkeletonRevealMotion({ ref: listContentRef, loading: Boolean(loading && dms.length === 0) })
-  const isFriendsActive = friendsActive ?? (activeDm === null && !machinesActive && !botsActive && !privacyActive && !scheduleActive)
+  const isFriendsActive = friendsActive ?? (activeDm === null && !activeTool && !machinesActive && !botsActive && !privacyActive && !scheduleActive)
   const requestCount = compactRequestCount(friendRequestCount)
   const shortcuts: Array<{
     href: string; label: string; Icon: LucideIcon; active?: boolean; onActivate: () => void
     testId?: string; ariaLabel?: string; badge?: string | null
   }> = [
-    { href: "/c/me/friends", label: "Friends", Icon: Users, active: isFriendsActive, onActivate: onShowFriends,
-      ariaLabel: requestCount ? `Friends, ${requestCount} new requests` : "Friends", badge: requestCount },
-    ...(onShowMachines ? [{ href: "/c/me/machines", label: "Machines", Icon: Monitor, active: machinesActive, onActivate: onShowMachines }] : []),
-    ...(onShowBots ? [{ href: "/c/me/bots", label: "My Bots", Icon: Bot, active: botsActive, onActivate: onShowBots }] : []),
-    ...(onShowSchedule ? [{ href: "/c/me/schedule", label: "Schedule", Icon: CalendarDays, active: scheduleActive, onActivate: onShowSchedule, testId: tid.scheduleShortcut }] : []),
-    ...(onShowPrivacy ? [{ href: "/c/me/privacy", label: "Privacy", Icon: Shield, active: privacyActive, onActivate: onShowPrivacy }] : []),
+    { href: "/c/me/friends", label: t("sidebar.friends"), Icon: Users, active: isFriendsActive, onActivate: onShowFriends,
+      ariaLabel: requestCount ? t("sidebar.friendsRequestsAria", { count: requestCount }) : t("sidebar.friends"), badge: requestCount },
+    ...(onShowMachines ? [{ href: "/c/me/machines", label: t("sidebar.machines"), Icon: Monitor, active: machinesActive, onActivate: onShowMachines }] : []),
+    ...(onShowTools ? [{ href: toolHref("workbench"), label: t("sidebar.workbench"), Icon: Terminal, active: activeTool === "workbench", onActivate: () => onShowTools("workbench") }] : []),
+    ...(onShowBots ? [{ href: "/c/me/bots", label: t("sidebar.myBots"), Icon: Bot, active: botsActive, onActivate: onShowBots }] : []),
+    ...(onShowSchedule ? [{ href: "/c/me/schedule", label: t("sidebar.schedule"), Icon: CalendarDays, active: scheduleActive, onActivate: onShowSchedule, testId: tid.scheduleShortcut }] : []),
+    ...(onShowPrivacy ? [{ href: "/c/me/privacy", label: t("sidebar.privacy"), Icon: Shield, active: privacyActive, onActivate: onShowPrivacy }] : []),
+    ...(onShowTools ? [{ href: toolHref("settings"), label: t("sidebar.settings"), Icon: Settings, active: activeTool === "settings", onActivate: () => onShowTools("settings") }] : []),
   ]
   const activeShortcut = shortcuts.findIndex((shortcut) => shortcut.active)
   const dmOrderKey = useMemo(
@@ -311,7 +320,7 @@ export const DmSidebar = memo(function DmSidebar({
   const virtualItems = virtualizer.getVirtualItems()
   return (
     <aside className="@container/sidebar-list flex min-h-0 min-w-0 flex-1 flex-col alook-rounded-inherit">
-      <div data-slot="dm-sidebar-shortcuts" className="shrink-0 px-2 pt-4">
+      <ScrollArea data-slot="dm-sidebar-shortcuts" className="min-h-0 max-h-[65%] shrink-0" contentClassName="px-2 pt-4">
         <div className="relative isolate flex flex-col gap-1">
           <span
             aria-hidden
@@ -356,7 +365,7 @@ export const DmSidebar = memo(function DmSidebar({
             data-slot="dm-sidebar-contacts-header"
             className="flex items-center justify-between gap-2 px-2 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground/80 select-none"
           >
-            <span className="min-w-0 truncate">Contacts</span>
+            <span className="min-w-0 truncate">{t("sidebar.contacts")}</span>
             <DropdownMenu>
               <Tooltip>
                 <DropdownMenuTrigger
@@ -367,7 +376,7 @@ export const DmSidebar = memo(function DmSidebar({
                           type="button"
                           variant="secondary"
                           size="icon-xs"
-                          aria-label="New contact"
+                          aria-label={t("sidebar.newContact")}
                           data-testid={tid.groupDmCreateOpen}
                           className="size-7 shrink-0 rounded-md border-border text-secondary-foreground sm:size-6"
                         />
@@ -377,7 +386,7 @@ export const DmSidebar = memo(function DmSidebar({
                 >
                   <Plus className="size-3.5" />
                 </DropdownMenuTrigger>
-                <TooltipContent>New contact</TooltipContent>
+                <TooltipContent>{t("sidebar.newContact")}</TooltipContent>
               </Tooltip>
               <DropdownMenuContent
                 align="end"
@@ -391,7 +400,7 @@ export const DmSidebar = memo(function DmSidebar({
                   onClick={onNewFriend ?? onShowFriends}
                 >
                   <UserPlus className="size-4" />
-                  <span>New Friend</span>
+                  <span>{t("sidebar.newFriend")}</span>
                 </DropdownMenuItem>
                 {(onNewBot || onShowBots) && (
                   <DropdownMenuItem
@@ -399,7 +408,7 @@ export const DmSidebar = memo(function DmSidebar({
                     onClick={onNewBot ?? onShowBots}
                   >
                     <Bot className="size-4" />
-                    <span>New Bot</span>
+                    <span>{t("sidebar.newBot")}</span>
                   </DropdownMenuItem>
                 )}
                 {onCreateGroupDm && (
@@ -408,27 +417,27 @@ export const DmSidebar = memo(function DmSidebar({
                     onClick={onCreateGroupDm}
                   >
                     <Users className="size-4" />
-                    <span>New Group</span>
+                    <span>{t("sidebar.newGroup")}</span>
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         )}
-      </div>
+      </ScrollArea>
       <ScrollAreaRoot className="flex min-h-0 flex-1 flex-col rounded-t-none">
         <ScrollAreaViewport ref={viewportRef} data-slot="dm-sidebar-list" className="min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain scroll-fade-y scroll-fade-4 px-2 pb-4">
           <ScrollAreaContent ref={listContentRef} className="flex min-h-full flex-col">
             {loadError ? (
-              <ConversationResolutionErrorFrame as="div" title="Couldn't load direct messages" {...loadError} />
+              <ConversationResolutionErrorFrame as="div" title={t("sidebar.dmLoadError")} {...loadError} />
             ) : loading && dms.length === 0 ? (
               <DmRowsSkeleton />
             ) : dms.length === 0 ? (
               <EmptyState
                 compact
                 icon={MessagesSquare}
-                label="No direct messages yet"
-                description="Add a friend or set up a bot to start a conversation."
+                label={t("sidebar.dmEmptyLabel")}
+                description={t("sidebar.dmEmptyDesc")}
                 action={(onShowBots || onNewBot || onNewFriend) ? (
                   <>
                     {(onShowBots || onNewBot) && (
@@ -441,7 +450,7 @@ export const DmSidebar = memo(function DmSidebar({
                         onClick={botsActive ? (onNewBot ?? onShowBots) : (onShowBots ?? onNewBot)}
                       >
                         <Bot aria-hidden="true" className="size-3.5" />
-                        Set up a bot
+                        {t("sidebar.setUpBot")}
                       </Button>
                     )}
                     {onNewFriend && (
@@ -454,7 +463,7 @@ export const DmSidebar = memo(function DmSidebar({
                         onClick={onNewFriend}
                       >
                         <UserPlus aria-hidden="true" className="size-3.5" />
-                        Add a friend
+                        {t("sidebar.addFriend")}
                       </Button>
                     )}
                   </>
