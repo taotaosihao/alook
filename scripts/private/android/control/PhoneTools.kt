@@ -35,6 +35,20 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
 
     suspend fun call(request: JSONObject): JSONObject {
         val tool = request.optString("tool")
+        val result = run(request, tool)
+        val service = LocalControl.connected ?: return result
+        // A locked phone or an open request stops sensitive tools before they can ask, so record it here.
+        val reason = when (result.optString("error")) {
+            "Device locked", "locked" -> MissedConfirmation.LOCKED
+            "busy" -> MissedConfirmation.BUSY
+            else -> return result
+        }
+        val title = confirmedToolTitle(tool) ?: return result
+        MissedConfirmation.record(service, service.getString(title), reason)
+        return result.put("error", reason)
+    }
+
+    private suspend fun run(request: JSONObject, tool: String): JSONObject {
         val service = LocalControl.connected
         if (tool == "status") return JSONObject().put("accessibility", service != null)
             .put("screen", display.state.screen)
@@ -188,7 +202,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                             intent.data?.toString()?.contains(Regex("(?:[/?&=_-])(pay|wallet|grant|authorize)(?:[/?&=_-]|$)", RegexOption.IGNORE_CASE)) == true
                         if (sensitiveDestination) {
                             if (virtual) return failure("virtual_confirmation_required")
-                            if (!confirmPhoneAction(service, "确认打开敏感页面", intent.toUri(0))) return failure("user_declined")
+                            if (!confirmPhoneAction(service, service.tr("确认打开敏感页面", "Open a sensitive page"), intent.toUri(0))) return failure("user_declined")
                         }
                         coroutineContext.ensureActive()
                         display.requireCurrent(displayId, unattended)
@@ -321,6 +335,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             needsRead = false
             return failure("app_not_found")
         } catch (e: RuntimeException) {
+            if (e is PhoneConfirmationMissed) return failure(e.reason)
             if (e.message == "virtual_confirmation_required") return failure("virtual_confirmation_required")
             if (needsRead) {
                 guard.record(false)
@@ -433,6 +448,18 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
     private fun flag(args: JSONObject, key: String) = booleanArgument(args, key) ?: false
 
     private companion object {
+        fun confirmedToolTitle(tool: String): Int? = when (tool) {
+            "notification_reply" -> R.string.pc_notification_reply_confirm
+            "notification_open" -> R.string.pc_extra_open_notification
+            "notification_dismiss" -> R.string.pc_extra_dismiss_notification
+            "share_to_app" -> R.string.pc_phone_share_title
+            "app_note" -> R.string.pc_extra_save_guide
+            "file_write", "file_write_binary", "file_mkdir", "file_move", "file_delete",
+            "archive_create", "archive_extract", "browser_click", "browser_type", "volume_set", "brightness_set",
+            "sound_mode", "dnd_set", "flashlight", "alarm_set", "alarm_show", "system_panel" -> R.string.pc_extra_confirm
+            else -> null
+        }
+
         val editorKeys = setOf("enter", "search", "delete")
         val globalKeys = mapOf(
             "back" to AccessibilityService.GLOBAL_ACTION_BACK,

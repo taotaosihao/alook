@@ -47,8 +47,8 @@ if (cli[1] === 'resume') {
     try {
       execFileSync('/usr/bin/tar', ['-xzf','-','-C',stage], {input:archive})
       assert.equal(versionOf(stage), version)
-      assert(!existsSync(next), 'release directory already exists')
-      renameSync(stage,next)
+      if (existsSync(next)) assert.equal(versionOf(next), version)
+      else renameSync(stage,next)
       const tmp = link + '.' + process.pid
       symlinkSync(next,tmp)
       try {

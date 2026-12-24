@@ -13,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -40,8 +41,9 @@ internal class PhoneConnections(
     private var wifi: WifiMonitor? = null
     private var listeningBluetooth = false
 
-    private fun bluetoothAllowed() = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
-        PackageManager.PERMISSION_GRANTED
+    // Before Android 12 the install-time Bluetooth permission covers these events.
+    private fun bluetoothAllowed() = Build.VERSION.SDK_INT < 31 ||
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private val bluetooth = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
@@ -52,7 +54,9 @@ internal class PhoneConnections(
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> false
                 else -> return
             }
-            val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+            @Suppress("DEPRECATION")
+            val device = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            else intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)) ?: return
             val name = if (bluetoothRules.any { it.connected == connected && it.name != null }) {
                 runCatching { device.name }.getOrNull()
             } else null
@@ -61,9 +65,14 @@ internal class PhoneConnections(
         }
     }
     @Suppress("DEPRECATION")
-    private inner class WifiMonitor(val includeNames: Boolean) : ConnectivityManager.NetworkCallback(
-        if (includeNames) ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO else 0,
-    ) {
+    private inner class WifiMonitor : ConnectivityManager.NetworkCallback {
+        val includeNames: Boolean
+
+        constructor() : super() { includeNames = false }
+
+        @androidx.annotation.RequiresApi(31)
+        constructor(names: Boolean) : super(if (names) FLAG_INCLUDE_LOCATION_INFO else 0) { includeNames = names }
+
         private val connected = network.allNetworks.filter {
             network.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }.associateWithTo(mutableMapOf<Network, String?>()) { null }
@@ -113,7 +122,7 @@ internal class PhoneConnections(
             wifi = null
         }
         if (wifi == null && wifiRules.isNotEmpty()) {
-            val next = WifiMonitor(includeNames)
+            val next = if (Build.VERSION.SDK_INT >= 31) WifiMonitor(includeNames) else WifiMonitor()
             val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
             network.registerNetworkCallback(request, next, handler)
             wifi = next

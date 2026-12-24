@@ -35,23 +35,24 @@ class PersonalSettings : Activity() {
         val subtitleZh: String? = null,
         val subtitleEn: String? = null,
     ) {
-        DEVICES("本机连接与状态", "Device Connection", "Android Machine 配对与设备能力", "Android Machine pairing & capabilities"),
-        WORKBENCH("工作台", "Workbench", "本机工具、终端与自动化", "Local tools, terminal & automation"),
-        SETTINGS("手机设置", "Phone Settings", "仅作用于当前这台 Android 设备", "Applies to this Android device only"),
+        DEVICES("这台手机", "This phone", "Android Machine 配对与设备能力", "Android Machine pairing & capabilities"),
+        WORKBENCH("手机工具", "Phone tools", "待办、文件、规则与手机 Linux", "To-dos, files, rules & Linux"),
+        SETTINGS("手机设置", "Phone settings", "仅作用于当前这台 Android 设备", "Applies to this Android device only"),
         ACCOUNT("账号设置", "Account Settings", "私服身份、默认助手、语言与提醒", "Identity, default bot, language & alerts"),
-        CONTROL("手机控制", "Phone Control", "允许已授权的 Bot 通过设备通道控制本机", "Allow authorized bots to control this device"),
-        PREVIEW("虚拟屏预览", "Virtual Display Preview", "向本人桌面共享虚拟屏画面", "Share virtual display to your desktop"),
+        CONTROL("手机控制", "Phone control", "允许已授权的 Bot 通过设备通道控制本机", "Allow authorized bots to control this device"),
+        PREVIEW("手机画面", "Phone screen", "向本人桌面共享虚拟屏画面", "Share virtual display to your desktop"),
         PERMISSIONS("手机权限", "Phone Permissions", "无障碍、通知、目录与 Shizuku", "Accessibility, notifications, folders & Shizuku"),
-        QUICK("快捷操作", "Quick Actions", "悬浮侧边条与快聊默认助手", "Edge floating handle & default bot"),
+        QUICK("快聊", "Quick chat", "侧边条、手势与默认助手", "Edge handle, gestures & default bot"),
         UPDATES("检查更新", "Check for Updates", "私服版本校验与更新", "Verify and install private server updates"),
     }
 
     companion object {
         private const val PAGE = "alook-phone-settings-page"
 
-        internal fun open(activity: Activity, page: Page) {
-            activity.startActivity(Intent(activity, PersonalSettings::class.java).putExtra(PAGE, page.name))
-        }
+        internal fun intent(context: Context, page: Page): Intent =
+            Intent(context, PersonalSettings::class.java).putExtra(PAGE, page.name)
+
+        internal fun open(activity: Activity, page: Page) = activity.startActivity(intent(activity, page))
     }
 
     private lateinit var palette: AlookPalette
@@ -173,13 +174,13 @@ class PersonalSettings : Activity() {
         AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("设备列表", "Paired Devices"), tr("查看当前账号已配对的所有设备", "View all devices paired to your account")) {
             openCommunity(PhoneToolWebPage.DEVICES)
         })
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机控制", "Phone Control"), tr("开启远程手机控制或执行本机调试操作", "Enable remote phone control or run local debug actions")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机控制", "Phone control"), tr("开启远程手机控制或执行本机调试操作", "Enable remote phone control or run local debug actions")) {
             PhoneSettings.open(this, PhoneTool.CONTROL)
         })
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("虚拟屏预览", "Virtual Display Preview"), tr("将虚拟屏画面按需共享到本人桌面", "Share virtual display to your desktop on demand")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机画面", "Phone screen"), tr("将虚拟屏画面按需共享到本人桌面", "Share virtual display to your desktop on demand")) {
             PhoneSettings.open(this, PhoneTool.PREVIEW)
         })
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("设备文件", "Device Files"), tr("在手机与桌面收件箱之间传输文件", "Transfer files between phone and desktop inbox")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("文件传输", "File transfer"), tr("在手机与桌面收件箱之间传输文件", "Transfer files between phone and desktop inbox")) {
             PhoneSettings.open(this, PhoneTool.FILES)
         })
         column.addView(group)
@@ -188,23 +189,29 @@ class PersonalSettings : Activity() {
     private fun workbench() {
         column.addView(AlookUi.sectionHeader(this, palette, tr("效率与自动化", "Productivity & Automation"), topMarginDp = 0))
         val group = AlookUi.groupCard(this, palette)
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("日程与提醒", "Schedule & Reminders"), tr("管理待办与定时提醒", "Manage tasks and scheduled reminders")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("待办", "To-dos"), tr("记录待办并设置提醒", "Keep to-dos and set reminders")) {
+            openCommunity(PhoneToolWebPage.TASKS)
+        })
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("日程", "Schedule"), tr("查看助手的定时任务", "See scheduled bot tasks")) {
             openCommunity(PhoneToolWebPage.SCHEDULE)
         })
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("常用 Page 工具", "Pinned Pages"), tr("本机收藏的 HTTPS 页面入口", "Bookmarked HTTPS tool pages on this device")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("文件传输", "File transfer"), tr("在手机与电脑之间传输文件", "Move files between this phone and your computers")) {
+            PhoneSettings.open(this, PhoneTool.FILES)
+        })
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("收藏页面", "Pinned pages"), tr("与网页端同步的 HTTPS 页面", "HTTPS pages, synced with the web app")) {
             PhoneSettings.open(this, PhoneTool.PAGES)
         })
-        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机规则", "Phone Rules"), tr("基于通知、电量、网络与围栏的本地触发器", "Local triggers for notifications, battery, Wi-Fi & geofences")) {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机规则", "Phone rules"), tr("基于通知、电量、网络与围栏的本地触发器", "Local triggers for notifications, battery, Wi-Fi & geofences")) {
             PhoneSettings.open(this, PhoneTool.RULES)
         })
         column.addView(group)
 
-        column.addView(AlookUi.sectionHeader(this, palette, tr("本地 Linux 环境", "Local Linux Environment")))
+        column.addView(AlookUi.sectionHeader(this, palette, tr("手机 Linux", "Linux on this phone")))
         val linuxGroup = AlookUi.groupCard(this, palette)
-        AlookUi.addGroupRow(linuxGroup, palette, AlookUi.actionRow(this, palette, tr("Linux 终端", "Linux Terminal"), tr("管理 Ubuntu 私有环境与命令行", "Manage private Ubuntu environment and CLI")) {
+        AlookUi.addGroupRow(linuxGroup, palette, AlookUi.actionRow(this, palette, tr("终端", "Terminal"), tr("管理 Ubuntu 私有环境与命令行", "Manage private Ubuntu environment and CLI")) {
             PhoneSettings.open(this, PhoneTool.TERMINAL)
         })
-        AlookUi.addGroupRow(linuxGroup, palette, AlookUi.actionRow(this, palette, tr("Linux 窗口", "Linux Desktop"), tr("启动内置 VNC 图形桌面窗口", "Launch built-in VNC graphical desktop")) {
+        AlookUi.addGroupRow(linuxGroup, palette, AlookUi.actionRow(this, palette, tr("图形窗口", "Desktop window"), tr("启动内置 VNC 图形桌面窗口", "Launch built-in VNC graphical desktop")) {
             PhoneSettings.open(this, PhoneTool.DESKTOP)
         })
         column.addView(linuxGroup)
@@ -226,7 +233,7 @@ class PersonalSettings : Activity() {
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
             })
-            AlookUi.addGroupRow(quickGroup, palette, AlookUi.actionRow(this, palette, tr("工作台", "Workbench"), tr("终端、桌面、规则与常用页面", "Terminal, desktop, rules & pinned pages")) {
+            AlookUi.addGroupRow(quickGroup, palette, AlookUi.actionRow(this, palette, tr("手机工具", "Phone tools"), tr("待办、文件、规则与手机 Linux", "To-dos, files, rules & Linux")) {
                 open(this, Page.WORKBENCH)
             })
             column.addView(quickGroup)
@@ -273,7 +280,7 @@ class PersonalSettings : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        val detailBtn = AlookUi.button(this, palette, tr("设备与预览", "Device & Preview"), style = "secondary") {
+        val detailBtn = AlookUi.button(this, palette, tr("设备详情", "Device details"), style = "secondary") {
             open(this, Page.DEVICES)
         }.apply {
             minimumHeight = dp(40)
@@ -306,34 +313,6 @@ class PersonalSettings : Activity() {
 
         column.addView(AlookUi.sectionHeader(this, palette, tr("浮窗与控制", "Floating & Control"), topMarginDp = 4))
         val controlGroup = AlookUi.groupCard(this, palette)
-        AlookUi.addGroupRow(
-            controlGroup,
-            palette,
-            AlookUi.toggleRow(
-                this,
-                palette,
-                title = tr("侧边快聊浮窗", "Edge Quick Chat Handle"),
-                subtitle = tr("贴边停靠，跨应用随时抓屏或语音发起任务", "Docked on screen edge for instant capture & voice"),
-                checked = PhoneControlHost.screenBallEnabled(this),
-            ) { checked, _ ->
-                PhoneControlHost.setScreenBall(this, checked)
-            },
-        )
-        val displayPrefs = getSharedPreferences("phone_display", MODE_PRIVATE)
-        AlookUi.addGroupRow(
-            controlGroup,
-            palette,
-            AlookUi.toggleRow(
-                this,
-                palette,
-                title = tr("Shizuku 虚拟屏模式", "Shizuku Virtual Display"),
-                subtitle = tr("在独立虚拟屏运行自动化任务，避免打断主屏", "Run automation off-screen without interrupting usage"),
-                checked = displayPrefs.getBoolean("virtual", false),
-            ) { checked, _ ->
-                LocalControl.connected?.stopListening()
-                displayPrefs.edit().putBoolean("virtual", checked).apply()
-            },
-        )
         val permsReady = LocalControl.connected != null && PhoneControlService.canNotify(this)
         AlookUi.addGroupRow(
             controlGroup,
@@ -341,7 +320,7 @@ class PersonalSettings : Activity() {
             AlookUi.actionRow(
                 this,
                 palette,
-                title = tr("设备权限", "Device Permissions"),
+                title = tr("手机权限", "Phone permissions"),
                 subtitle = tr("无障碍、应用通知、通知访问、目录与 Shizuku", "Accessibility, notifications, folders & Shizuku"),
                 badgeText = if (permsReady) tr("已就绪", "Ready") else tr("待配置", "Setup"),
                 badgeTone = if (permsReady) AlookTone.SUCCESS else AlookTone.WARNING,
@@ -356,7 +335,7 @@ class PersonalSettings : Activity() {
             AlookUi.actionRow(
                 this,
                 palette,
-                title = tr("手机控制", "Phone Control"),
+                title = tr("手机控制", "Phone control"),
                 subtitle = tr("远程手机控制开关与本机调试操作", "Remote phone control switch & local debug actions"),
                 badgeText = if (remoteEnabled) tr("已开启", "Enabled") else null,
                 badgeTone = AlookTone.SUCCESS,
@@ -367,7 +346,14 @@ class PersonalSettings : Activity() {
         AlookUi.addGroupRow(
             controlGroup,
             palette,
-            AlookUi.actionRow(this, palette, tr("快捷操作与手势", "Quick Actions & Gestures"), tr("浮窗手势说明与快聊入口", "Edge handle gestures & Quick Chat entry")) {
+            AlookUi.actionRow(
+                this,
+                palette,
+                title = tr("快聊", "Quick chat"),
+                subtitle = tr("侧边条开关、手势说明与默认助手", "Edge handle, gestures & default bot"),
+                badgeText = if (PhoneControlHost.screenBallEnabled(this)) tr("已开启", "On") else tr("已关闭", "Off"),
+                badgeTone = if (PhoneControlHost.screenBallEnabled(this)) AlookTone.SUCCESS else AlookTone.NEUTRAL,
+            ) {
                 PhoneSettings.open(this, PhoneTool.QUICK)
             },
         )
@@ -458,8 +444,8 @@ class PersonalSettings : Activity() {
         val defaultBotRow = AlookUi.actionRow(
             this,
             palette,
-            title = tr("默认快聊与分享助手", "Default Quick Chat & Share Bot"),
-            subtitle = tr("用于侧边浮窗快聊与系统分享面板", "Used for floating Quick Chat and system share sheet"),
+            title = tr("快聊与分享的默认助手", "Default bot for Quick chat and sharing"),
+            subtitle = tr("用于侧边浮窗快聊与系统分享面板", "Used for floating Quick chat and system share sheet"),
             badgeText = savedBotName ?: tr("未设置", "Not Set"),
             badgeTone = if (savedBotName != null) AlookTone.ACTIVE else AlookTone.NEUTRAL,
         ) {
@@ -558,12 +544,16 @@ class PersonalSettings : Activity() {
             this,
             palette,
             title = tr("清理临时截图缓存", "Clear Temporary Screenshots"),
-            subtitle = tr("仅清理本地快聊未发送的临时截图文件", "Removes unsent local Quick Chat screenshot files"),
+            subtitle = tr("仅清理本地快聊未发送的临时截图文件", "Removes unsent local Quick chat screenshot files"),
             badgeText = if (captureFiles.isEmpty()) "0 KB" else "${cacheKb.coerceAtLeast(1L)} KB",
             badgeTone = AlookTone.NEUTRAL,
             showChevron = false,
         ) {
             val files = cacheDir.listFiles { _, name -> name.startsWith("screen-") && name.endsWith(".jpg") }.orEmpty()
+            if (ScreenChats.draftOpen) {
+                Toast.makeText(this, tr("快聊草稿正在使用截图，请先发送或关闭", "A quick chat draft still uses a screenshot. Send or close it first"), Toast.LENGTH_LONG).show()
+                return@actionRow
+            }
             files.forEach { it.delete() }
             cachePill?.let { AlookUi.updatePill(it, palette, "0 KB", AlookTone.SUCCESS) }
             Toast.makeText(this, tr("已清理 ${files.size} 个临时截图", "Cleared ${files.size} temporary screenshots"), Toast.LENGTH_SHORT).show()
@@ -733,11 +723,30 @@ class PersonalSettings : Activity() {
                 Toast.makeText(this, tr("已关闭远程手机控制", "Remote phone control disabled"), Toast.LENGTH_SHORT).show()
             } else {
                 service.setRemoteControl(true)
-                Toast.makeText(this, tr("已开启远程手机控制", "Remote phone control enabled"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    when {
+                        !service.remoteControlEnabled -> tr("系统暂时不允许开启，请重试", "Android did not allow this yet. Try again.")
+                        PhoneControlService.canNotify(this) -> tr("已开启远程手机控制", "Remote phone control enabled")
+                        else -> tr("已开启。通知未允许，敏感操作无法确认，会直接返回未执行", "Enabled. Notifications are off, so sensitive actions cannot be confirmed and will not run")
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
         hero.addView(primaryAction, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(hero)
+
+        MissedConfirmation.last(this)?.let { missed ->
+            val card = AlookUi.card(this, palette, paddingDp = 14)
+            card.addView(AlookUi.pill(this, palette, tr("有操作未执行", "An action was not done"), AlookTone.WARNING))
+            card.addView(AlookUi.bodyText(this, palette, missed, muted = false).apply { setPadding(0, dp(8), 0, dp(10)) })
+            card.addView(AlookUi.button(this, palette, tr("知道了", "Got it"), style = "secondary") {
+                MissedConfirmation.clear(this)
+                column.removeView(card)
+            })
+            column.addView(card)
+        }
 
         fun refresh() {
             if (isFinishing || isDestroyed || !hero.isAttachedToWindow) return
@@ -802,7 +811,7 @@ class PersonalSettings : Activity() {
 
         column.addView(AlookUi.sectionHeader(this, palette, tr("权限与诊断", "Permissions & Diagnostics")))
         val navGroup = AlookUi.groupCard(this, palette)
-        AlookUi.addGroupRow(navGroup, palette, AlookUi.actionRow(this, palette, tr("手机权限与虚拟屏", "Permissions & Virtual Display"), tr("配置无障碍、通知权限与 Shizuku 虚拟屏", "Configure Accessibility, notifications & Shizuku")) {
+        AlookUi.addGroupRow(navGroup, palette, AlookUi.actionRow(this, palette, tr("手机权限与虚拟屏", "Permissions & virtual display"), tr("配置无障碍、通知权限与 Shizuku 虚拟屏", "Configure Accessibility, notifications & Shizuku")) {
             PhoneSettings.open(this, PhoneTool.PERMISSIONS)
         })
         AlookUi.addGroupRow(navGroup, palette, AlookUi.actionRow(this, palette, tr("手机诊断", "Device Diagnostics"), tr("查看权限、连接与虚拟屏实时状态", "Check live permission, connection & display status")) {
@@ -817,8 +826,8 @@ class PersonalSettings : Activity() {
                 this,
                 palette,
                 tr(
-                    "普通读屏、点击、输入与跨应用可连续执行；写文件、回复通知、修改系统参数与进入支付/授权界面需逐次确认（90 秒未确认自动拒绝）。常驻通知可随时急停，锁屏即停。",
-                    "Reading, tapping, typing, and switching apps run continuously. Writing files, replying to notifications, changing settings, and payment/auth screens require per-action approval (auto-denied after 90s). Stop anytime from the persistent notification or by locking the screen.",
+                    "普通读屏、点击、输入与跨应用可连续执行；写文件、回复通知、修改系统参数与进入支付/授权界面需逐次确认。锁屏或 90 秒内未确认时不会执行，助手会收到原因，手机上会保留一条提示。常驻通知可随时停止控制。",
+                    "Reading, tapping, typing, and switching apps run continuously. Writing files, replying to notifications, changing settings, and payment/auth screens need approval each time. If the phone is locked or nobody confirms within 90 seconds, the action does not run, the bot gets the reason, and a notice stays on this phone. Stop control at any time from the persistent notification.",
                 ),
             ),
         )
@@ -863,7 +872,7 @@ class PersonalSettings : Activity() {
             Toast.makeText(this, tr("请先启用 Alook 无障碍", "Enable Alook Accessibility first"), Toast.LENGTH_LONG).show()
             return
         }
-        service.begin(command)
+        service.begin(command)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     private fun enabled() = getSystemService(JobScheduler::class.java).getPendingJob(112) != null
@@ -888,7 +897,9 @@ class PersonalSettings : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
-        if (code == 11 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) setAlerts(true)
+        if (code != 11) return
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) setAlerts(true)
+        else Toast.makeText(this, tr("未获得通知权限，请在系统设置中允许 Alook 通知", "Notifications are off. Allow Alook notifications in system settings"), Toast.LENGTH_LONG).show()
     }
 }
 

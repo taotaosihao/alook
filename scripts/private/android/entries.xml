@@ -1,4 +1,4 @@
-        <activity android:name=".RuntimeSettings" android:exported="false"/>
+        <activity android:name=".RuntimeSettings" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="false"/>
         <service android:name=".RuntimeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User started local Codex task execution"/>
         </service>
@@ -8,7 +8,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
-        <activity android:name=".PersonalShare" android:exported="true" android:label="Alook" android:excludeFromRecents="true">
+        <activity android:name=".PersonalShare" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="true" android:label="Alook" android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -41,15 +41,16 @@
             </intent-filter>
         </service>
 
-<activity android:name=".ScreenChatActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@style/Theme.Alook.FloatingSheet" android:windowSoftInputMode="adjustResize" />
-<activity android:name=".PhoneInbox" android:exported="false" />
+<activity android:name=".ScreenChatActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.screenchat" android:launchMode="singleTask" android:theme="@style/Theme.Alook.FloatingSheet" android:windowSoftInputMode="adjustResize" />
+<activity android:name=".PhoneInbox" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="false" />
 <activity android:name=".StorageFolderPage" android:exported="false" />
 <activity android:name=".PhoneDoctorPage" android:exported="false" />
 
 <activity android:name=".PhoneRulesActivity" android:exported="false" />
+<activity android:name=".PhoneRuleEditor" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:windowSoftInputMode="adjustResize" />
 <service android:name=".PhoneRuleService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local phone rules with persistent stop notification"/></service>
 
-<activity android:name=".LinuxManager" android:exported="false"/>
+<activity android:name=".LinuxManager" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="false"/>
 
-<activity android:name=".ArtifactPins" android:exported="false"/>
+<activity android:name=".ArtifactPins" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="false"/>
 <receiver android:name=".PhoneRuleBootReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>

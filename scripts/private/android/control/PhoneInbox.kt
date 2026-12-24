@@ -46,7 +46,7 @@ class PhoneInbox : Activity() {
     private var resumed = false
 
     private fun connectDeviceMessage(): String =
-        tr("在手机设置点击「连接 Android Machine」，再刷新收件箱", "Tap \"Connect Android Machine\" in Phone Settings, then refresh the inbox")
+        tr("在「这台手机」中连接设备，再刷新收件箱", "Connect this phone under This phone, then refresh the inbox")
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AlookLocale.wrap(newBase))
@@ -57,7 +57,7 @@ class PhoneInbox : Activity() {
         palette = alookPalette()
         val column = AlookUi.page(
             this,
-            tr("设备文件", "Device Files"),
+            tr("文件传输", "File transfer"),
             tr("手机与桌面收件箱互传 · 单次最多 16 MiB", "Transfer between phone and desktop · Up to 16 MiB"),
         ) { finish() }
 
@@ -108,7 +108,7 @@ class PhoneInbox : Activity() {
         resumed = true
         AndroidMachine.resume(applicationContext)
         updateSession()
-        if (!loaded && operation == null) refresh()
+        if (operation == null && pickerSession == null) refresh()
     }
 
     override fun onPause() {
@@ -282,11 +282,34 @@ class PhoneInbox : Activity() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(14), dp(6), dp(14), dp(6))
             }
+            val deleteBtn = AlookUi.button(this, palette, tr("删除", "Delete"), style = "secondary") { delete(file) }.apply {
+                contentDescription = tr("删除 ${file.name}", "Delete ${file.name}")
+                minimumHeight = dp(38)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
             downloads += downloadBtn
+            downloads += deleteBtn
             row.addView(textCol)
-            row.addView(downloadBtn)
+            row.addView(downloadBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+            row.addView(deleteBtn)
             AlookUi.addGroupRow(inbox, palette, row)
         }
+    }
+
+    private fun delete(file: PhoneTransferFile) {
+        AlertDialog.Builder(this)
+            .setTitle(tr("删除 ${file.name}？", "Delete ${file.name}?"))
+            .setMessage(tr("将从收件箱移除，已下载的文件不受影响。", "It is removed from the inbox. Downloaded copies stay."))
+            .setNegativeButton(tr("取消", "Cancel"), null)
+            .setPositiveButton(tr("删除", "Delete")) { _, _ ->
+                perform(
+                    tr("正在删除 ${file.name}…", "Deleting ${file.name}…"),
+                    tr("删除失败，请检查网络后重试", "Could not delete. Check the network and try again"),
+                    { client, check -> client.delete(file, check) },
+                ) { refresh(tr("已删除 ${file.name}", "Deleted ${file.name}")) }
+            }
+            .show()
     }
 
     private fun download(file: PhoneTransferFile) {

@@ -26,12 +26,18 @@ internal class PhoneControlService : Service() {
         private set
     var tools: PhoneTools? = null
         private set
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AlookLocale.wrap(base))
     override fun onCreate() {
         super.onCreate(); current = this
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP -> { LocalControl.connected?.stopRemoteControl(); stopSelf(); return START_NOT_STICKY }
+            STOP -> {
+                getSharedPreferences("phone_control", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                LocalControl.connected?.stopRemoteControl()
+                stopSelf()
+                return START_NOT_STICKY
+            }
             STOP_PREVIEW -> {
                 if (display == null) stopSelf() else sharePreview(false)
                 return START_NOT_STICKY
@@ -39,30 +45,45 @@ internal class PhoneControlService : Service() {
             TAKEOVER -> { preview.setSharing(false); display?.takeOver() }
             GIVE_BACK -> display?.giveBack()
         }
-        if (display == null) {
-            val virtual = getSharedPreferences("phone_display", 0).getBoolean("virtual", false)
-            display = PhoneDisplaySession(this, virtual, {
-                if (it !is PhoneDisplayState.Virtual || it.confirmation) preview.setSharing(false)
-                state.value = it
-                notification()
-            }, { LocalControl.connected?.stopSession() }).also { it.start() }
-            tools = PhoneTools(checkNotNull(display))
-        }
+        if (display == null) startDisplay()
         notification()
         return START_NOT_STICKY
     }
+    private fun startDisplay() {
+        lateinit var session: PhoneDisplaySession
+        session = PhoneDisplaySession(this, PhoneControlHost.virtualDisplay(this), {
+            if (display === session) {
+                if (it !is PhoneDisplayState.Virtual || it.confirmation) preview.setSharing(false)
+                state.value = it
+                notification()
+            }
+        }, { if (display === session) LocalControl.connected?.stopSession() })
+        display = session
+        tools = PhoneTools(session)
+        session.start()
+    }
+    fun restartDisplay() {
+        val previous = display ?: return
+        LocalControl.connected?.stopSession()
+        preview.setSharing(false)
+        display = null
+        previous.close()
+        startDisplay()
+    }
     private fun notification() {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("phone_control", "手机控制", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel("phone_control", tr("手机控制", "Phone control"), NotificationManager.IMPORTANCE_LOW))
         fun action(label: String, value: String, code: Int) = Notification.Action.Builder(null, label,
             PendingIntent.getService(this, code, Intent(this, PhoneControlService::class.java).setAction(value), PendingIntent.FLAG_IMMUTABLE)).build()
         val builder = Notification.Builder(this, "phone_control").setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("Alook · 手机控制已开启").setContentText(state.value.refusal ?: "可以随时停止控制")
-            .setOngoing(true).addAction(action("停止控制", STOP, 1))
-        if (preview.sharing) builder.setContentText("正在向本人桌面共享虚拟屏")
-            .addAction(action("停止预览", STOP_PREVIEW, 3))
-        state.value.handoff?.let { builder.addAction(action(if (it == PhoneDisplayState.Move.TO_MAIN) "接管到主屏" else "交还到虚拟屏", if (it == PhoneDisplayState.Move.TO_MAIN) TAKEOVER else GIVE_BACK, 2)) }
-        startForeground(4101, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            .setContentTitle(tr("Alook · 手机控制已开启", "Alook · Phone control is on"))
+            .setContentText(displayMessage(state.value)?.let(::getString) ?: tr("可以随时停止控制", "You can stop control at any time"))
+            .setOngoing(true).addAction(action(tr("停止控制", "Stop control"), STOP, 1))
+        if (preview.sharing) builder.setContentText(tr("正在向本人桌面共享手机画面", "Sharing the phone screen with your desktop"))
+            .addAction(action(tr("停止共享", "Stop sharing"), STOP_PREVIEW, 3))
+        state.value.handoff?.let { builder.addAction(action(if (it == PhoneDisplayState.Move.TO_MAIN) tr("接管到主屏", "Take over") else tr("交还到虚拟屏", "Give back"), if (it == PhoneDisplayState.Move.TO_MAIN) TAKEOVER else GIVE_BACK, 2)) }
+        if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(4101, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(4101, builder.build())
     }
     override fun onDestroy() {
         preview.close()

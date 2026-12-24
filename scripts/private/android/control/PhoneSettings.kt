@@ -116,38 +116,28 @@ internal object PhoneSettings {
                 }
             },
         )
-        val prefs = activity.getSharedPreferences("phone_display", Activity.MODE_PRIVATE)
-        var virtual = prefs.getBoolean("virtual", false)
-        var virtualPill: LinearLayout? = null
-        val virtualRow = AlookUi.actionRow(
+        AlookUi.addGroupRow(virtualGroup, palette, AlookUi.toggleRow(
             activity,
             palette,
-            title = activity.tr("Shizuku 虚拟屏模式", "Shizuku Virtual Display"),
-            subtitle = activity.tr("切换后于下次开启远程控制时生效", "Takes effect next time remote control starts"),
-            badgeText = if (virtual) activity.tr("已启用", "Enabled") else activity.tr("已关闭", "Off"),
-            badgeTone = if (virtual) AlookTone.ACTIVE else AlookTone.NEUTRAL,
-            showChevron = false,
-        ) {
-            LocalControl.connected?.stopRemoteControl()
-            virtual = !virtual
-            prefs.edit().putBoolean("virtual", virtual).apply()
-            virtualPill?.let {
-                AlookUi.updatePill(
-                    it,
-                    palette,
-                    if (virtual) activity.tr("已启用", "Enabled") else activity.tr("已关闭", "Off"),
-                    if (virtual) AlookTone.ACTIVE else AlookTone.NEUTRAL,
-                )
+            title = activity.tr("在虚拟屏执行", "Use the virtual display"),
+            subtitle = activity.tr("助手在独立屏幕操作，不占用主屏。手机控制开启时可直接切换", "Bots work on a separate screen. You can switch while phone control is on"),
+            checked = PhoneControlHost.virtualDisplay(activity),
+        ) { checked, switch ->
+            PhoneControlHost.setVirtualDisplay(activity, checked) {
+                val saved = PhoneControlHost.virtualDisplay(activity)
+                if (saved != checked) {
+                    // The user cancelled, so the row goes back to the saved choice.
+                    column.removeAllViews()
+                    addPermissions(activity, column)
+                } else AlookUi.updateToggleSwitch(switch, palette, saved)
             }
-        }
-        virtualPill = virtualRow.getChildAt(virtualRow.childCount - 1) as? LinearLayout
-        AlookUi.addGroupRow(virtualGroup, palette, virtualRow)
+        })
         column.addView(virtualGroup)
     }
 
     fun addQuick(activity: Activity, column: LinearLayout) {
         val palette = activity.alookPalette()
-        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("悬浮侧边条", "Edge Floating Handle"), topMarginDp = 0))
+        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("侧边条", "Edge handle"), topMarginDp = 0))
 
         val ballCard = AlookUi.groupCard(activity, palette)
         var enabled = PhoneControlHost.screenBallEnabled(activity)
@@ -155,14 +145,18 @@ internal object PhoneSettings {
         val toggleRow = AlookUi.actionRow(
             activity,
             palette,
-            title = activity.tr("显示侧边快聊浮窗", "Show Floating Quick Chat"),
-            subtitle = activity.tr("贴边停靠，支持跨应用快速抓屏与查看任务状态", "Docked to screen edge for quick capture and status"),
+            title = activity.tr("显示侧边条", "Show the edge handle"),
+            subtitle = activity.tr("贴在屏幕边缘，在任何应用中打开快聊", "Sits at the screen edge and opens Quick chat over any app"),
             badgeText = if (enabled) activity.tr("已开启", "On") else activity.tr("已关闭", "Off"),
             badgeTone = if (enabled) AlookTone.SUCCESS else AlookTone.NEUTRAL,
             showChevron = false,
         ) {
             enabled = !enabled
             PhoneControlHost.setScreenBall(activity, enabled)
+            if (enabled && LocalControl.connected == null) {
+                Toast.makeText(activity, activity.tr("请先在手机权限中开启无障碍，侧边条才会显示", "Turn on accessibility in Phone permissions to see the handle"), Toast.LENGTH_LONG).show()
+            }
+            PhoneControlHost.explainScreenBall(activity)
             ballPill?.let {
                 AlookUi.updatePill(
                     it,
@@ -178,21 +172,12 @@ internal object PhoneSettings {
         val guideBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(14))
-            addView(
-                AlookUi.bodyText(
-                    activity,
-                    palette,
-                    activity.tr(
-                        "手势说明：单击抓取当前屏幕文字 · 双击附带窗口截图 · 长按开启语音输入 · 上下拖动调高度，跨中线换边。",
-                        "Gestures: Tap to capture screen text · Double-tap to include screenshot · Long-press for voice · Drag vertically or across edges to reposition.",
-                    ),
-                ),
-            )
+            addView(AlookUi.bodyText(activity, palette, activity.getString(R.string.pc_ball_help)))
         }
         AlookUi.addGroupRow(ballCard, palette, guideBox)
         column.addView(ballCard)
 
-        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("快聊与默认助手", "Quick Chat & Default Bot")))
+        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("快聊", "Quick chat")))
         val defaultName = activity.getSharedPreferences("screen_bot", Activity.MODE_PRIVATE).getString("name", null)
         val chatGroup = AlookUi.groupCard(activity, palette)
         AlookUi.addGroupRow(
@@ -201,12 +186,12 @@ internal object PhoneSettings {
             AlookUi.actionRow(
                 activity,
                 palette,
-                title = activity.tr("快聊与默认助手", "Quick Chat & Default Bot"),
-                subtitle = activity.tr("管理默认发送目标，或立即打开快聊窗口", "Manage default target or open Quick Chat now"),
+                title = activity.tr("打开快聊", "Open Quick chat"),
+                subtitle = activity.tr("在快聊中切换助手并设为默认", "Switch bots there and set the default"),
                 badgeText = defaultName ?: activity.tr("未设默认", "Not Set"),
                 badgeTone = if (defaultName != null) AlookTone.ACTIVE else AlookTone.NEUTRAL,
             ) {
-                activity.startActivity(Intent(activity, ScreenChatActivity::class.java))
+                ScreenChats.forContext(activity).openScreenChat(null)
             },
         )
         column.addView(chatGroup)

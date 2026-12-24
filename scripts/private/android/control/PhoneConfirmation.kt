@@ -47,6 +47,15 @@ internal class PhoneConfirmation(val title: String, val details: String) {
     val expiresAtMs = System.currentTimeMillis() + PHONE_REVIEW_TIMEOUT_MS
     val answer = CompletableDeferred<Boolean>()
 
+    /** Set when control stops or the screen changes hands, which is not a decision by the user. */
+    @Volatile var interrupted = false
+        private set
+
+    fun interrupt() {
+        interrupted = true
+        answer.complete(false)
+    }
+
     fun intent(context: Context) = Intent(context, PhoneReviewActivity::class.java)
         .setAction(id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -57,13 +66,84 @@ internal class PhoneConfirmation(val title: String, val details: String) {
     }
 }
 
+/** Nobody answered the request, so the bot gets the cause instead of a refusal the user never made. */
+internal class PhoneConfirmationMissed(val reason: String) : IllegalStateException(reason)
+
+internal object MissedConfirmation {
+    const val LOCKED = "confirmation_phone_locked"
+    const val NOTIFICATIONS_OFF = "confirmation_notifications_off"
+    const val BUSY = "confirmation_busy"
+    const val TIMED_OUT = "confirmation_timed_out"
+    const val STOPPED = "control_stopped"
+    val reasons = setOf(LOCKED, NOTIFICATIONS_OFF, BUSY, TIMED_OUT, STOPPED)
+    private const val CHANNEL = "phone_review_missed"
+    private const val NOTICE = 4104
+    private fun prefs(context: Context) = context.getSharedPreferences("phone_review", Context.MODE_PRIVATE)
+
+    fun before(locked: Boolean, notifications: Boolean, pending: Boolean): String? = when {
+        locked -> LOCKED
+        !notifications -> NOTIFICATIONS_OFF
+        pending -> BUSY
+        else -> null
+    }
+
+    fun after(answer: Boolean?, locked: Boolean, connected: Boolean): String? = when {
+        !connected -> STOPPED
+        locked && answer != false -> LOCKED
+        answer == null -> TIMED_OUT
+        else -> null
+    }
+
+    fun explain(context: Context, reason: String): String = when (reason) {
+        LOCKED -> context.tr("手机已锁定", "The phone was locked")
+        NOTIFICATIONS_OFF -> context.tr("Alook 没有通知权限", "Alook notifications are off")
+        BUSY -> context.tr("另一项操作正在等待确认", "Another action was waiting for confirmation")
+        TIMED_OUT -> context.tr("90 秒内没有确认", "It was not confirmed within 90 seconds")
+        else -> context.tr("手机控制已停止", "Phone control stopped")
+    }
+
+    /** The last missed request, shown on the phone control page even when notifications are off. */
+    fun last(context: Context): String? {
+        val saved = prefs(context)
+        val title = saved.getString("title", null) ?: return null
+        val at = android.text.format.DateUtils.formatDateTime(context, saved.getLong("at", 0L),
+            android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_DATE)
+        return "$title\n${explain(context, saved.getString("reason", "").orEmpty())} · $at"
+    }
+
+    fun clear(context: Context) {
+        prefs(context).edit().clear().apply()
+        context.getSystemService(NotificationManager::class.java).cancel(NOTICE)
+    }
+
+    fun record(context: Context, title: String, reason: String) {
+        prefs(context).edit().putString("title", title).putString("reason", reason).putLong("at", System.currentTimeMillis()).apply()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,
+            context.tr("错过的确认", "Missed confirmations"), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 4, PersonalSettings.intent(context, PersonalSettings.Page.CONTROL)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        manager.notify(NOTICE, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_phone)
+            .setContentTitle(context.tr("未执行：${title.trimEnd('？', '?')}", "Not done: ${title.trimEnd('？', '?')}"))
+            .setContentText(explain(context, reason))
+            .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build())
+    }
+}
+
+/** True when approved, false when the user declined. Throws [PhoneConfirmationMissed] when nobody answered. */
 internal suspend fun confirmPhoneAction(context: Context, title: String, details: String): Boolean =
     withContext(Dispatchers.Main.immediate) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val lock = context.getSystemService(KeyguardManager::class.java)
-        if (lock.isKeyguardLocked || !PhoneControlService.canNotify(context)) return@withContext false
+        fun missed(reason: String): Nothing {
+            MissedConfirmation.record(context, title, reason)
+            throw PhoneConfirmationMissed(reason)
+        }
         val request = PhoneConfirmation(title, details)
-        if (!PhoneConfirmation.pending.compareAndSet(null, request)) return@withContext false
+        val taken = PhoneConfirmation.pending.value != null
+        MissedConfirmation.before(lock.isKeyguardLocked, PhoneControlService.canNotify(context), taken)?.let(::missed)
+        if (!PhoneConfirmation.pending.compareAndSet(null, request)) missed(MissedConfirmation.BUSY)
         val previousStatus = ScreenChats.status.value?.takeIf { it.phase == ScreenTaskPhase.Running }
         if (previousStatus != null) ScreenChats.status.value = previousStatus.copy(phase = ScreenTaskPhase.Approval)
         try {
@@ -90,8 +170,10 @@ internal suspend fun confirmPhoneAction(context: Context, title: String, details
                     .setTimeoutAfter(PHONE_REVIEW_TIMEOUT_MS)
                     .build(),
             )
-            val approved = withTimeoutOrNull(PHONE_REVIEW_TIMEOUT_MS) { request.answer.await() } == true
-            approved && !lock.isKeyguardLocked && LocalControl.connected === context
+            val answer = withTimeoutOrNull(PHONE_REVIEW_TIMEOUT_MS) { request.answer.await() }
+            MissedConfirmation.after(answer, lock.isKeyguardLocked,
+                LocalControl.connected === context && !request.interrupted)?.let(::missed)
+            answer == true
         } finally {
             PhoneConfirmation.pending.value = null
             if (previousStatus != null && ScreenChats.status.value == previousStatus.copy(phase = ScreenTaskPhase.Approval)) {

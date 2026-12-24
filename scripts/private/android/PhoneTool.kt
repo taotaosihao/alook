@@ -8,6 +8,7 @@ internal const val PHONE_TOOL_WEB_PAGE = "alook-phone-tool-web-page"
 internal enum class PhoneToolWebPage(val path: String) {
     DEVICES("/c/me/machines"),
     SCHEDULE("/c/me/schedule"),
+    TASKS("/c/me/schedule?tab=tasks"),
 }
 
 internal enum class PhoneTool(val action: String) {

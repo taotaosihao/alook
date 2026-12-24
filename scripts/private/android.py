@@ -137,7 +137,7 @@ permissions = "".join(
         "ACCESS_BACKGROUND_LOCATION", "MODIFY_AUDIO_SETTINGS", "ACCESS_NOTIFICATION_POLICY", "WRITE_SETTINGS",
         "MANAGE_EXTERNAL_STORAGE",
     ]
-)
+) + '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
 text = (
     mf.read_text()
     .replace(

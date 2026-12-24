@@ -127,7 +127,9 @@ internal class ScreenBall(private val service: LocalControl) {
     private fun dp(value: Int) = service.dp(value)
     private fun dpF(value: Float) = service.dpF(value)
     private val fitInsets = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-    private val params = overlay(dp(18), dp(68))
+    /** The touch window is wider than the visible strip so the strip can stay slim. */
+    private val params = overlay(dp(44), dp(68))
+    private val stripWidth = dp(18)
     private val handleSurface = GradientDrawable()
     private val gripBar = GradientDrawable().apply { cornerRadius = dpF(2f) }
     private val statusDot = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -142,9 +144,11 @@ internal class ScreenBall(private val service: LocalControl) {
         background = gripBar
         layoutParams = LinearLayout.LayoutParams(dp(3), dp(22))
     }
-    private val handle = FrameLayout(service).apply {
+    private val strip = FrameLayout(service).apply {
         background = handleSurface
         elevation = dpF(3f)
+    }
+    private val handle = FrameLayout(service).apply {
         contentDescription = service.getString(R.string.pc_ball_title)
         systemGestureExclusionRects = listOf(Rect(0, 0, params.width, params.height))
         val stack = LinearLayout(service).apply {
@@ -153,7 +157,8 @@ internal class ScreenBall(private val service: LocalControl) {
             addView(statusDotView)
             addView(gripBarView)
         }
-        addView(stack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        strip.addView(stack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(strip, FrameLayout.LayoutParams(stripWidth, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     private val capsuleParams = overlay(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
@@ -276,9 +281,12 @@ internal class ScreenBall(private val service: LocalControl) {
         params.x = 0
         params.y = range.top(prefs.getFloat("top", 0.35f))
         updateHandleShape(left, floating = dragging)
+        strip.layoutParams = (strip.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = if (left) Gravity.LEFT else Gravity.RIGHT
+        }
         if (handle.isAttachedToWindow) wm.updateViewLayout(handle, params)
         capsuleParams.gravity = params.gravity
-        capsuleParams.x = params.width + dp(8)
+        capsuleParams.x = stripWidth + dp(8)
         capsuleParams.y = params.y + (params.height - dp(38)) / 2
         capsuleLabel.maxWidth = minOf(dp(200), (range.horizontal - dp(64)).coerceAtLeast(1))
         if (capsule.isAttachedToWindow) wm.updateViewLayout(capsule, capsuleParams)
@@ -449,6 +457,7 @@ internal class ScreenBall(private val service: LocalControl) {
         if (capturing || !canShow()) return
         capturing = true
         render()
+        val failed = ScreenCapture("", "", null, withImage)
         scope.launch {
             val loading = launch {
                 delay(250)
@@ -460,7 +469,7 @@ internal class ScreenBall(private val service: LocalControl) {
                 val root = window?.root
                 val source = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
                 if (window == null || root == null || source == null || source == service.packageName) {
-                    if (canShow()) host.openScreenChat(null)
+                    if (canShow()) host.openScreenChat(if (source == service.packageName) null else failed)
                     return@launch
                 }
                 val content = screenContent(
@@ -472,12 +481,12 @@ internal class ScreenBall(private val service: LocalControl) {
                 if (canShow() && now?.id == window.id && now.root?.packageName?.toString() == source) {
                     host.openScreenChat(ScreenCapture(source, content?.text.orEmpty(), content?.image, withImage))
                 } else if (canShow()) {
-                    host.openScreenChat(null)
+                    host.openScreenChat(failed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: RuntimeException) {
-                if (canShow()) host.openScreenChat(null)
+                if (canShow()) host.openScreenChat(failed)
             } finally {
                 loading.cancel()
                 showProgress = false

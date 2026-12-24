@@ -6,6 +6,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import java.io.File
@@ -30,17 +31,18 @@ internal object ScreenBotPreference {
 internal object ScreenChats : ScreenChatHost {
     private lateinit var app: Context
     override val screenChatVisible = MutableStateFlow(false)
+    @Volatile var draftOpen = false
     val status = MutableStateFlow<ScreenTaskStatus?>(null)
     fun forContext(context: Context): ScreenChats { app = context.applicationContext; return this }
     override fun screenTaskStatuses(): Flow<ScreenTaskStatus?> = status
     override fun openScreenChat(capture: ScreenCapture?, voice: Boolean) {
+        val image = capture?.jpeg?.let { bytes ->
+            runCatching { File.createTempFile("screen-", ".jpg", app.cacheDir).also { it.writeBytes(bytes) } }.getOrNull()
+        }
+        val problem = captureProblem(if (image == null) capture?.copy(jpeg = null) else capture, Build.VERSION.SDK_INT)
         val intent = Intent(app, ScreenChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("text", capture?.text.orEmpty()).putExtra("source", capture?.source.orEmpty()).putExtra("voice", voice)
-        capture?.jpeg?.let {
-            val file = File.createTempFile("screen-", ".jpg", app.cacheDir)
-            file.writeBytes(it)
-            intent.putExtra("capture", file.name)
-        }
+            .putExtra("capture", image?.name).putExtra("problem", problem?.name)
         app.startActivity(intent)
     }
     override fun openScreenConversation(teamId: String, sessionId: String) {

@@ -36,4 +36,8 @@ class MainToolsTest {
         assertNull(PhoneTool.fromAction("start-control"))
         assertNull(PhoneTool.fromAction("https://agents.gewulogic.com/c/me/machines"))
     }
+
+    @Test fun opensToDosInsideSchedule() {
+        assertEquals("/c/me/schedule?tab=tasks", PhoneToolWebPage.TASKS.path)
+    }
 }

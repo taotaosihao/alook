@@ -1,11 +1,11 @@
 <resources>
-    <string name="pc_ball_title">快捷聊天</string>
+    <string name="pc_ball_title">快聊</string>
     <string name="pc_ball_enable">显示侧边快捷条</string>
-    <string name="pc_ball_help">单击读屏，双击加截图，长按说话。上下拖动调位置，拖到另一侧换边。向内轻拉查看任务状态，点状态可打开。截图需 Android 14 或更高版本。</string>
+    <string name="pc_ball_help">单击读取屏幕文字；双击附带截图；长按说话。上下拖动调整位置，拖过屏幕中线换边。需要开启无障碍，截图需 Android 14 或更高版本。</string>
     <string name="pc_ball_unavailable">未能获取屏幕内容，请换个页面或双击尝试截图。</string>
     <string name="pc_ball_text">屏幕文字</string>
     <string name="pc_ball_image">屏幕截图</string>
-    <string name="pc_ball_no_image">无法截取此窗口。</string>
+    <string name="pc_ball_no_image">无法截取此窗口，应用可能禁止截图。</string>
     <string name="pc_ball_question">问问当前页面…</string>
     <string name="pc_ball_off">关闭侧边快捷条</string>
     <string name="pc_ball_draft">带入草稿</string>

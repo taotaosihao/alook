@@ -66,7 +66,7 @@ class RuntimeService : Service() {
 
     private suspend fun runHost(mode: String) {
         val account = RuntimeAccount(this)
-        check(linux.installed) { "请从工作台打开 Linux 终端安装 Ubuntu" }
+        check(linux.installed) { "请先打开手机工具中的终端安装 Ubuntu" }
         if (!linux.prepared) {
             status = "首次准备 Node.js 和 Alook Daemon"
             linux.prepareDaemon()
@@ -106,7 +106,7 @@ class RuntimeService : Service() {
         status = "连接原 Android Machine"
         withContext(Dispatchers.Main) { AndroidMachine.resume(this@RuntimeService) }
         val session = withTimeoutOrNull(15000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
-        checkNotNull(session) { "请先在本机连接与状态中连接手机" }
+        checkNotNull(session) { "请先在「这台手机」中连接设备" }
         status = "正在探测 Linux 中的 Agent"
         val endpoint = account.endpoint
         val env = if (endpoint != null) listOf("env","OPENAI_BASE_URL=${normalizeEndpoint(endpoint)}") else emptyList()

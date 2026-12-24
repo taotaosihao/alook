@@ -28,7 +28,9 @@ internal object AndroidMachine {
     private val client by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .pingInterval(25,TimeUnit.SECONDS).build() }
     @Volatile private var socket: WebSocket? = null
-    private var connecting = false
+    @Volatile private var connecting = false
+    private var retry: Runnable? = null
+    private var retryDelayMs = 15_000L
     @Volatile private var connectedToServer = false
     @Volatile private var login: PersonalApi? = null
     @Volatile private var runtime: ((String) -> Unit)? = null
@@ -60,14 +62,14 @@ internal object AndroidMachine {
             check(current()) { "device_file_pairing_required" }
         }
 
-        fun <T> request(route: String, upload: File? = null, checkActive: () -> Unit, read: (InputStream) -> T): T {
+        fun <T> request(route: String, upload: File? = null, checkActive: () -> Unit, delete: Boolean = false, read: (InputStream) -> T): T {
             checkActive()
             requireCurrent()
             return try {
                 api.requestDeviceFile(route, bearer, upload, {
                     checkActive()
                     check(connected()) { "device_file_pairing_required" }
-                }) { input ->
+                }, delete) { input ->
                     requireCurrent()
                     read(input)
                 }
@@ -85,6 +87,13 @@ internal object AndroidMachine {
         runtime = null
         previewConnection = null
         PhoneControlService.current?.takeIf { it.preview.sharing }?.sharePreview(false)
+    }
+
+    /** One pending attempt at most; the delay grows to two minutes while the server stays unreachable. */
+    private fun scheduleRetry(app: Context) {
+        retry?.let(main::removeCallbacks)
+        retry = Runnable { retry = null; resume(app) }.also { main.postDelayed(it, retryDelayMs) }
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(120_000L)
     }
 
     fun unauthorized(expectedSocket: WebSocket? = socket) {
@@ -214,6 +223,7 @@ internal object AndroidMachine {
                                 login = api
                                 owner = user
                                 connectedToServer = true
+                                retryDelayMs = 15_000L
                                 status = "已连接"
                                 if (bearer.startsWith("cmk_")) fileSession.value = DeviceFileSession(id, user, webSocket, api, bearer)
                                 if (enroll) Toast.makeText(app,"Android Machine 已连接",Toast.LENGTH_SHORT).show()
@@ -282,7 +292,7 @@ internal object AndroidMachine {
                                     LocalControl.connected?.stopListening()
                                 }
                                 status = if (retry) "连接已断开" else "授权已失效，请在设备列表移除旧绑定后重新连接"
-                                if (retry) main.postDelayed({ resume(app) },15000)
+                                if (retry) scheduleRetry(app)
                             }
                         }
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000,null) }
@@ -291,10 +301,12 @@ internal object AndroidMachine {
                             lost(webSocket,response?.code !in listOf(401,403))
                     })
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 main.post {
                     connecting = false
                     status = "连接失败，请核对登录和设备绑定"
+                    val refused = (error as? PersonalApiException)?.status in setOf(401, 403)
+                    if (!enroll && !refused && api.current()) scheduleRetry(app)
                     if (enroll) Toast.makeText(app,status,Toast.LENGTH_LONG).show()
                 }
             }

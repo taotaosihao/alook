@@ -37,7 +37,7 @@ class LinuxManager : Activity() {
         val desktop = intent.getBooleanExtra(DESKTOP, false)
         val column = AlookUi.page(
             this,
-            if (desktop) tr("Linux 窗口", "Linux Window") else tr("Linux 终端", "Linux Terminal"),
+            tr("手机 Linux", "Linux on this phone"),
             tr("ARM64 Ubuntu 私有运行环境", "Private ARM64 Ubuntu runtime"),
         ) { finish() }
 

@@ -17,25 +17,35 @@ internal fun phoneRuleMatches(selector: JSONObject, event: JSONObject): Boolean 
     }
 }
 
-internal class PhoneRuleEngine(private val app: Application, private val timersChanged: (Boolean) -> Unit) {
+internal class PhoneRuleEngine(private val app: Application, private val timersChanged: (Set<Int>) -> Unit) {
     val store = PhoneRuleStore(app)
     private val executor = Executors.newSingleThreadExecutor()
     private val events = PhoneEvents(app, ::event)
     @Volatile private var closed = false
     private var lastMinute = LocalTime.now().let { it.hour * 60 + it.minute }
+    private var hadTimers = false
     fun refresh() {
         val rules = store.rules(true)
         val selectors = rules.map { it.getJSONObject("selector") }
-        timersChanged(selectors.any { it.optString("type") == "timer" })
+        val timers = selectors.filter { it.optString("type") == "timer" }
+            .mapNotNull { runCatching { LocalTime.parse(it.getString("time")) }.getOrNull() }
+            .map { it.hour * 60 + it.minute }.toSet()
+        // Nothing ticked without timers, so the minutes before the first one must not be caught up.
+        if (!hadTimers) lastMinute = LocalTime.now().let { it.hour * 60 + it.minute }
+        hadTimers = timers.isNotEmpty()
+        timersChanged(timers)
         events.update(JSONObject().put("notificationPackages", JSONArray(selectors.filter { it.optString("type") == "notification" }.map { it.getString("packageName") }))
             .put("charging", JSONArray(selectors.filter { it.optString("type") == "charging" }.map { it.getBoolean("charging") }))
             .put("events", JSONArray(selectors.filter { it.optString("type") !in setOf("notification", "charging", "timer") })))
     }
     fun tick() {
         val now = LocalTime.now(); val minute = now.hour*60+now.minute
-        if (minute == lastMinute) return
+        val due = ruleMinutes(lastMinute, minute)
         lastMinute = minute
-        event(JSONObject().put("type", "timer").put("time", "%02d:%02d".format(now.hour, now.minute)).put("id", "timer:${LocalDate.now()}:$minute"))
+        for (at in due) {
+            val date = if (at > minute) LocalDate.now().minusDays(1) else LocalDate.now()
+            event(JSONObject().put("type", "timer").put("time", ruleTime(at / 60, at % 60)).put("id", "timer:$date:$at"))
+        }
     }
     private fun online(): Boolean {
         val network = app.getSystemService(ConnectivityManager::class.java)
@@ -54,14 +64,17 @@ internal class PhoneRuleEngine(private val app: Application, private val timersC
                 val selector = rule.getJSONObject("selector")
                 val summary = if (rule.optBoolean("includeSummary")) listOf(event.optString("title"), event.optString("text")).filter { it.isNotBlank() }.joinToString("\n").take(4000) else ""
                 val description = selector.optString("alias").ifBlank { selector.getString("type") }
+                val control = rule.optBoolean("phoneControl")
+                if (control && LocalControl.connected?.remoteControlEnabled != true) {
+                    store.log(rule.getString("id"), app.tr("未发送：手机控制未开启", "Not sent: phone control is off"))
+                    continue
+                }
                 runCatching {
-                    val control = rule.optBoolean("phoneControl")
-                    if (control) check(LocalControl.connected?.remoteControlEnabled == true) { "本机远程手机控制未开启" }
                     val prefix = if (control) "[手机任务] [Alook 手机规则]" else "[Alook 手机规则]"
                     ScreenChats.send(PersonalApi(), rule.getString("botId"), "$prefix $description\n${rule.getString("instruction")}\n$summary")
                 }
-                    .onSuccess { if (!closed) store.log(rule.getString("id"), "已发送至助手") }
-                    .onFailure { if (!closed) store.log(rule.getString("id"), "发送未确认，本事件不补发") }
+                    .onSuccess { if (!closed) store.log(rule.getString("id"), app.tr("已发送给助手", "Sent to the bot")) }
+                    .onFailure { if (!closed) store.log(rule.getString("id"), app.tr("发送未确认，本次不补发", "Not confirmed; this event is not sent again")) }
             }
         }
     }

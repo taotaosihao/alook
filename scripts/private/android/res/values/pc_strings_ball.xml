@@ -1,11 +1,11 @@
 <resources>
     <string name="pc_ball_title">Quick chat</string>
     <string name="pc_ball_enable">Edge shortcut</string>
-    <string name="pc_ball_help">Tap to preview screen text, or a screenshot if there is no text. Double-tap to include a screenshot. Press and hold for voice. Drag vertically to move or across to switch sides. Pull inward to show task status, then tap it to open. Requires accessibility. Screenshots require Android 14+.</string>
+    <string name="pc_ball_help">Tap to read the text on screen. Double-tap to add a screenshot. Press and hold to speak. Drag up or down to move, or past the middle of the screen to switch sides. Needs accessibility; screenshots need Android 14 or later.</string>
     <string name="pc_ball_unavailable">No screen content available. Try another page or double-tap for a screenshot.</string>
     <string name="pc_ball_text">Screen text</string>
     <string name="pc_ball_image">Screenshot</string>
-    <string name="pc_ball_no_image">Screenshot unavailable.</string>
+    <string name="pc_ball_no_image">Could not take a screenshot of this window. The app may block screenshots.</string>
     <string name="pc_ball_question">Ask about this screen</string>
     <string name="pc_ball_off">Turn off</string>
     <string name="pc_ball_draft">Open draft</string>

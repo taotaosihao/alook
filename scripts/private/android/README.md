@@ -8,49 +8,53 @@
 
 | 入口 | 功能 |
 | --- | --- |
-| Machines | 已配对设备、Phone control、Live screen、File transfer |
-| Tools | Tasks & reminders、Schedule、Pinned tools、Linux terminal、Linux desktop、Automation rules |
-| Settings | Startup、Privacy、Device permissions、Quick actions、Diagnostics、Check for updates、Phone settings |
+| Machines 机器 | 已配对设备、This phone 这台手机、Phone screen 手机画面、File transfer 文件传输、Pinned pages 收藏页面 |
+| Schedule 日程 | 日程与 To-dos 待办，地址 `/c/me/schedule?tab=tasks` 直接打开待办 |
+| 手机原生页 | Phone control 手机控制、Phone rules 手机规则、Linux on this phone 手机 Linux、Quick chat 快聊、Phone settings 手机设置 |
 
-编程工作台 Workbench 标题旁也有 Tools。Android 原生入口仅在 Alook 的私服社区顶层页面可用，打开控制或权限页仍需本人确认。网页未更新时兼容导航栏显示「设备」「工作台」「设置」，新版界面就绪后自动隐藏。原长按快捷方式保留。
+同一功能在网页、原生页和通知中使用同一名称。Android 原生入口仅在 Alook 的私服社区顶层页面可用，打开控制或权限页仍需本人确认。网页未更新时兼容导航栏显示「设备」「工作台」「设置」，新版界面就绪后自动隐藏。原长按快捷方式保留。
 
-待办可选本人助手，填写提醒时间。已保存但提醒未确认时，Retry reminder 只重试调度。Pinned tools 在当前浏览器或 WebView 保存 HTTPS 链接，退出登录或切换账号时清理。手机已有的原生 Page 收藏通过 Open this phone’s pinned tools 打开。
+待办可选本人助手，填写提醒时间。已保存但提醒未确认时，Retry reminder 只重试调度。收藏页面保存在账号中，网页与手机共用，最多 100 个，只接受 HTTPS 链接。手机保留一份离线副本，仅供同一次登录读取。升级后首次打开收藏页面时，原来只在手机上的收藏会上传一次；未能上传的保留并标明「仅本机」。
 
 ## 侧边条、快聊与分享
 
-从 Settings → Device permissions 在系统无障碍中启用 Alook，再到 Quick actions 开启侧边条。侧边条不要求启用远程控屏：上下拖动调整高度，跨屏幕中线换边；单击抓取当前非密码节点文字，文字稀疏时使用离线中文 OCR；双击附带窗口截图；长按打开语音输入，无语音服务时继续编辑文字。
+在手机设置中启用 Alook 无障碍，再到「快聊」开启侧边条。侧边条不要求启用手机控制，可见部分很窄，可触范围宽 44dp：上下拖动调整高度，跨屏幕中线换边；单击抓取当前非密码节点文字，文字稀疏时使用离线中文 OCR；双击附带窗口截图（需 Android 14）；长按打开语音输入，无语音服务时继续编辑文字。首次使用时说明一次手势。
+
+快聊浮窗在独立任务中打开，叠在被抓取的应用上，发送或关闭后回到该应用。浮窗打开时再次抓取，未改过的草稿会被替换；改过的草稿保留，新文字接在后面，截图换成新的。抓取失败或没有取得要求的截图时，浮窗会直接说明。按返回键收起时保留已编辑的草稿。
 
 快聊先预览文字并选择自己的助手，选择结果记为默认 Bot；Android 分享面板及 Direct Share 使用同一默认值。已有默认 Bot 时分享直接发送，无默认值或 Bot 已失效时重新选择。长正文保留摘录，全文以 `context.txt` 附件发送；附件上限 16 MiB。快聊编辑上限 32000 字符，超限或网络错误显示在页面并保留输入。发送失败应先查看会话再重试。已启用同一助手控制时，可在快聊正文以 `[手机任务]` 明确发起控屏；普通快聊和抓取正文不自动启动控屏。
 
 ## 结构化手机工具
 
-在 Settings → Phone settings → 本机连接与状态连接 Android Machine，再到 Machines → Phone control 开启本机远程控制。随后在 Web 端 Bot 设置的「可访问设备」中勾选该手机，已授权的 Bot 即可通过 `alook phone devices` 与 `alook phone call` 直接经由 `AndroidMachine` WebSocket 隧道调用手机工具，无需绑定特定 Bot 私聊。
+在手机设置连接这台手机，再打开「手机控制」。随后在 Web 端 Bot 设置的「可访问设备」中勾选该手机，已授权的 Bot 即可通过 `alook phone devices` 与 `alook phone call` 直接经由 `AndroidMachine` WebSocket 隧道调用手机工具，无需绑定特定 Bot 私聊。
 
-普通节点读取、点击、输入、滑动、返回与跨应用操作可连续执行。写文件、通知回复和修改系统参数仍需逐次确认；密码节点不采集，受保护窗口不可截图。常驻通知提供急停；明确退出登录或权限失效时停止。短时网络中断保留授权并重连。
+普通节点读取、点击、输入、滑动、返回与跨应用操作可连续执行。写文件、通知回复和修改系统参数仍需逐次确认，90 秒内有效；密码节点不采集，受保护窗口不可截图。常驻通知提供急停；明确退出登录或权限失效时停止。网络中断保留授权并持续重连，间隔从 15 秒增加到最多 2 分钟。
+
+没能请到确认时，手机留下「未执行」通知，手机控制页也显示最近一次，Bot 收到具体原因，与本人拒绝区分：`confirmation_phone_locked` 手机已锁定、`confirmation_notifications_off` 没有通知权限、`confirmation_busy` 另一项操作正在等待确认、`confirmation_timed_out` 超时、`control_stopped` 手机控制已停止。
 
 工具覆盖节点与本地 OCR、应用列表/启动/公开 Intent、应用指南（22 个包名入口，含同应用变体）与本地经验、内置浏览器、SAF 授权文件夹、可选本机存储浏览、ZIP/PDF/Office 文本提取、通知读取/回复/打开/消除、设备状态/媒体/系统面板。文件及解压输出上限 16 MiB。诊断页显示各权限、连接与执行环境状态。
 
-Shizuku 授权后可在设置启用虚拟屏。遇到系统授权或支付边界返回 `virtual_confirmation_required`，由常驻通知「接管到主屏」人工处理，再「交还到虚拟屏」。断开不回退主屏。音频 AppOps 原值保存在本地，退出恢复；异常恢复失败保留待修复记录。
+Shizuku 授权后可在手机设置启用虚拟屏。手机控制开启时切换虚拟屏需要确认，会重启当前会话，手机控制保持开启。遇到系统授权或支付边界返回 `virtual_confirmation_required`，由常驻通知「接管到主屏」人工处理，再「交还到虚拟屏」。断开不回退主屏。音频 AppOps 原值保存在本地，退出恢复；异常恢复失败保留待修复记录。
 
-## Phone Rules 与 Linux
+## 手机规则与手机 Linux
 
-Phone Rules 本机 SQLite 保存规则、去重键、冷却时间和命中日志，最多 100 条。可选择通知、充放电、电量阈值、Wi-Fi、蓝牙、耳机、亮息屏/解锁/前台应用、地理围栏和定时事件，命中后发给指定 Bot；显式选择联动手机工具时，须已启用同一 Bot 的手机控制。通知摘要默认不附带；地理围栏只发别名及进入/离开，不传坐标。首次状态仅建立基准，离线事件不补发。权限须在系统设置由持有人授予，停用入口停止本机监听。
+手机规则由本机 SQLite 保存规则、去重键、冷却时间和命中日志，最多 100 条。可选择通知、充放电、电量阈值、Wi-Fi、蓝牙、耳机、亮息屏/解锁/前台应用、地理围栏和定时事件，命中后发给指定 Bot；显式选择联动手机工具时，须已启用同一 Bot 的手机控制。通知摘要默认不附带；地理围栏只发别名及进入/离开，不传坐标。首次状态仅建立基准，离线事件不补发。编辑页只显示所选触发条件需要的字段；应用从已安装列表选择，围栏须在当地点「使用当前位置」。规则可编辑、停用，删除前确认。定时事件在休眠时由系统闹钟唤醒，可能晚几分钟，最多补查 30 分钟。权限须在系统设置由持有人授予，停用入口停止本机监听。
 
-「Linux」使用 APK 自带 `libtawcroot.so`，校验下载 Ubuntu Base 24.04.4 ARM64 后安装到独立私有目录，可安装 Python3/Git 和指定 apt 包。在 `/work` 首次预置工作流与 `field-log-timeline`，保留已存在文件。命令取消只回收本实例启动的进程树。此环境不依赖 LargeDroid。在 Linux 管理页按需安装 TigerVNC、xterm 和字体后，可打开内置图形窗口。Xvnc 使用显示号 `:72`，仅在手机回环端口 `5901` 接受连接，每次窗口使用独立临时口令。退出窗口会关闭对应会话。
+「手机 Linux」使用 APK 自带 `libtawcroot.so`，校验下载 Ubuntu Base 24.04.4 ARM64 后安装到独立私有目录，可安装 Python3/Git 和指定 apt 包。在 `/work` 首次预置工作流与 `field-log-timeline`，保留已存在文件。命令取消只回收本实例启动的进程树。此环境不依赖 LargeDroid。在 Linux 管理页按需安装 TigerVNC、xterm 和字体后，可打开内置图形窗口。Xvnc 使用显示号 `:72`，仅在手机回环端口 `5901` 接受连接，每次窗口使用独立临时口令。退出窗口会关闭对应会话。
 
-「Page 工具」保存 HTTPS 页面入口，点按打开，长按移除。工作流使用原生 `alook todo` 与 `alook page`，不依赖 Nuphos 子任务协议。
+工作流使用原生 `alook todo` 与 `alook page`，不依赖 Nuphos 子任务协议。
 
 ## 桌面查看虚拟屏
 
-连接 Android Machine 后从 Settings → Device permissions 启用 Shizuku 虚拟屏，在 Machines → Phone control 开启远程控制并在虚拟屏打开目标应用。进入 Machines → Live screen → Share virtual display，点击「向本人桌面共享虚拟屏」并确认。桌面进入 Machines → Live screen，在同一账号的在线 Android 机器上点击 Start phone preview。画面按需刷新，后台标签页暂停。桌面点击 Stop phone preview 停止拉取，手机通知中的「停止预览」撤回本次共享。锁屏、接管主屏、控制结束或手机连接断开后需要重新授权。需人工确认的界面不回传。
+连接这台手机后在手机设置启用虚拟屏，打开手机控制并在虚拟屏打开目标应用。点击「向本人桌面共享虚拟屏」并确认。桌面进入 Machines → Phone screen，在同一账号的在线 Android 机器上点击 Start phone preview。画面按需刷新，后台标签页暂停。桌面点击 Stop phone preview 停止拉取，手机通知中的「停止预览」撤回本次共享。锁屏、接管主屏、控制结束或手机连接断开后需要重新授权。需人工确认的界面不回传。
 
 预览使用机器现有的 WebSocket，仅接受状态和虚拟屏画面请求。服务端按账号和机器校验，不把画面写入消息、D1 或 R2。不要将此功能当作主屏远程控制。
 
-## 设备文件
+## 文件传输
 
 Machines → File transfer 提供 Web / Desktop 收件箱，所有者登录的网页与桌面共用，文件在 24 小时后过期。网页选择文件夹时，空子目录不会随浏览器文件列表传入，如需保留请先压成 ZIP。
 
-连接 Android Machine 后，从此页点 Open this phone’s inbox，通过系统选择器选单个文件或文件夹，确认目标机器后发送。目录自动打包成 ZIP，单次上限 16 MiB。在手机收件箱刷新并下载，文件经长度和 SHA-256 校验后保存到下载目录的 Alook 文件夹。每台配对手机独享自己的收件箱。同一账号的另一部手机及 LargeDroid 中单独配对的 Linux 机器无法读取发给本机的文件。
+在手机上打开「文件传输」即进入原生收件箱，通过系统选择器选单个文件或文件夹，确认目标机器后发送。目录自动打包成 ZIP，单次上限 16 MiB。在手机收件箱刷新并下载，文件经长度和 SHA-256 校验后保存到下载目录的 Alook 文件夹。不再需要的文件可在收件箱删除，已下载的文件不受影响。每台配对手机独享自己的收件箱。同一账号的另一部手机及 LargeDroid 中单独配对的 Linux 机器无法读取发给本机的文件。
 
 ## 构建与验证
 

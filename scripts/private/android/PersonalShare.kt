@@ -25,6 +25,8 @@ internal fun personalSessionCookies(cookie: String?): List<String> =
             it.substringAfter('=').isNotBlank()
     }
 
+internal class PersonalApiException(val status: Int) : IllegalStateException("HTTP $status")
+
 internal class PersonalApi private constructor(private val boundCookie: String?) {
     constructor() : this(null)
 
@@ -40,6 +42,11 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         return if (personalSessionCookies(snapshot).isEmpty()) null else PersonalApi(snapshot)
     }
 
+    /** Identifies this sign-in on the phone without storing its cookie. */
+    fun sessionKey(): String? = personalSessionCookies(boundCookie ?: cookie).takeIf { it.isNotEmpty() }?.let {
+        java.security.MessageDigest.getInstance("SHA-256").digest(it.sorted().joinToString(";").toByteArray()).toHexString()
+    }
+
     private fun connect(path: String, requestCookie: String? = null, bearer: String? = null): HttpsURLConnection =
         (URL(site + path).openConnection() as HttpsURLConnection).apply {
             instanceFollowRedirects = false
@@ -52,14 +59,15 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         }
 
     fun <T> requestDeviceFile(
-        route: String, machineCredential: String, upload: File?, checkActive: () -> Unit, read: (InputStream) -> T,
+        route: String, machineCredential: String, upload: File?, checkActive: () -> Unit, delete: Boolean = false, read: (InputStream) -> T,
     ): T {
         checkActive()
         require(machineCredential.startsWith("cmk_"))
-        val conn = connect(deviceFileRequestPath(route, upload != null), bearer = machineCredential)
+        val conn = connect(deviceFileRequestPath(route, upload != null, delete), bearer = machineCredential)
         try {
             conn.useCaches = false
             conn.setRequestProperty("Accept-Encoding", "identity")
+            if (delete) conn.requestMethod = "DELETE"
             if (upload != null) {
                 val size = upload.length()
                 conn.requestMethod = "POST"
@@ -81,13 +89,14 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         } finally { conn.disconnect() }
     }
 
-    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null): JSONObject {
+    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null, method: String? = null): JSONObject {
         val requestCookie = boundCookie ?: cookie
         check(!requestCookie.isNullOrBlank() && (boundCookie == null || current()))
         require(pairing == null || route == "daemon/activate")
         val path = if (route=="account") "/api/auth/get-session" else "/api/community/$route"
         val conn = connect(path, requestCookie.takeIf { pairing == null }, pairing)
         try {
+            if (method != null) conn.requestMethod = method
             if (body != null || file != null) {
                 conn.doOutput = true
                 val boundary = UUID.randomUUID().toString()
@@ -102,8 +111,9 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
                 }
             }
             val responseCode = conn.responseCode
-            if ((responseCode == 401 || responseCode == 403) && requestCookie == cookie) AndroidMachine.unauthorized()
-            check(responseCode in 200..299)
+            // 403 refuses one resource. Only 401 means the sign-in itself is gone.
+            if (responseCode == 401 && requestCookie == cookie) AndroidMachine.unauthorized()
+            if (responseCode !in 200..299) throw PersonalApiException(responseCode)
             return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally { conn.disconnect() }
     }
@@ -111,6 +121,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
 
 class PersonalShare : Activity() {
     private val api by lazy { PersonalApi() }
+    @Volatile private var sending = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AlookLocale.wrap(newBase))
@@ -130,6 +141,11 @@ class PersonalShare : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // A recreated page cannot know whether its first send went through, so it never sends again.
+        if (state?.getBoolean("sending") == true) {
+            Toast.makeText(this, tr("分享可能已发送，请查看会话记录", "This may already be shared. Check the chat history"), Toast.LENGTH_LONG).show()
+            finish(); return
+        }
         if (intent.action != Intent.ACTION_SEND) { finish(); return }
         val originalText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         if (originalText.toByteArray().size > 16 * 1024 * 1024) {
@@ -191,7 +207,13 @@ class PersonalShare : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putBoolean("sending", sending)
+    }
+
     private fun send(bot: String, text: String, stream: Uri?, name: String?) {
+        sending = true
         val dm = api.request("channels", JSONObject().put("type", "dm").put("userId", bot))
         val channel = Uri.encode(dm.getJSONObject("conversation").getString("id"))
         val attachments = JSONArray()

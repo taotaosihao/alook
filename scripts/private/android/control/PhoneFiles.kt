@@ -169,7 +169,7 @@ internal object PhoneFiles {
         "file_name_refused", "file_unavailable", "archive_too_large", "invalid_archive", "archive_duplicate_path",
         "invalid_pdf_pages", "invalid_document", "document_encrypted", "document_unsupported", "document_too_large",
         "document_text_too_large", "result_unknown",
-    )
+    ) + MissedConfirmation.reasons
 
     class PhoneFileScope(
         private val service: LocalControl,

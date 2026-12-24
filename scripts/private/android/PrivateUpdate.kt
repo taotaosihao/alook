@@ -46,16 +46,16 @@ internal object PrivateUpdate {
                 activity.runOnUiThread {
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (code <= BuildConfig.VERSION_CODE) {
-                        if (!automatic) Toast.makeText(activity, "已是最新版本", Toast.LENGTH_SHORT).show()
+                        if (!automatic) Toast.makeText(activity, activity.tr("已是最新版本", "Alook is up to date"), Toast.LENGTH_SHORT).show()
                     } else {
-                        AlertDialog.Builder(activity).setTitle("更新 Alook")
-                            .setMessage("当前版本 ${BuildConfig.VERSION_NAME}，可更新至 0.1.$code。安装前将校验文件和应用签名。")
-                            .setNegativeButton("稍后", null)
-                            .setPositiveButton("下载更新") { _, _ -> install(activity, code, hash) }.show()
+                        AlertDialog.Builder(activity).setTitle(activity.tr("更新 Alook", "Update Alook"))
+                            .setMessage(activity.tr("当前版本 ${BuildConfig.VERSION_NAME}，可更新至 0.1.$code。安装前将校验文件和应用签名。", "You have ${BuildConfig.VERSION_NAME}. 0.1.$code is available. The file and app signature are checked before installing."))
+                            .setNegativeButton(activity.tr("稍后", "Later"), null)
+                            .setPositiveButton(activity.tr("下载更新", "Download")) { _, _ -> install(activity, code, hash) }.show()
                     }
                 }
             } catch (_: Exception) {
-                if (!automatic) activity.runOnUiThread { Toast.makeText(activity, "暂时无法检查更新", Toast.LENGTH_LONG).show() }
+                if (!automatic) activity.runOnUiThread { Toast.makeText(activity, activity.tr("暂时无法检查更新", "Could not check for updates"), Toast.LENGTH_LONG).show() }
             } finally { busy.set(false) }
         }.start()
     }
@@ -63,7 +63,7 @@ internal object PrivateUpdate {
     @Suppress("DEPRECATION")
     private fun install(activity: Activity, code: Int, hash: String) {
         if (!busy.compareAndSet(false, true)) return
-        Toast.makeText(activity, "正在下载 Alook…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, activity.tr("正在下载 Alook…", "Downloading Alook…"), Toast.LENGTH_SHORT).show()
         Thread {
             val dir = File(activity.cacheDir, "updates")
             val file = File(dir, "Alook-$code.apk")
@@ -87,13 +87,13 @@ internal object PrivateUpdate {
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         runCatching { activity.startActivity(intent) }.onFailure {
-                            Toast.makeText(activity, "无法打开系统安装器", Toast.LENGTH_LONG).show()
+                            Toast.makeText(activity, activity.tr("无法打开系统安装器", "Could not open the system installer"), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
             } catch (_: Exception) {
                 file.delete()
-                activity.runOnUiThread { Toast.makeText(activity, "下载或签名校验失败，保留当前版本", Toast.LENGTH_LONG).show() }
+                activity.runOnUiThread { Toast.makeText(activity, activity.tr("下载或签名校验失败，保留当前版本", "Download or signature check failed. The current version stays"), Toast.LENGTH_LONG).show() }
             } finally { busy.set(false) }
         }.start()
     }

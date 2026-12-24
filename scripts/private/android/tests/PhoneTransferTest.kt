@@ -65,6 +65,10 @@ class PhoneTransferTest {
         }
         assertThrows(IllegalArgumentException::class.java) { deviceFileRequestPath("send?target=cm_phone", uploading = false) }
         assertThrows(IllegalArgumentException::class.java) { deviceFileRequestPath("inbox", uploading = true) }
+        assertEquals("/api/device-files/df_123", deviceFileRequestPath("df_123", uploading = false, deleting = true))
+        for (route in listOf("inbox", "targets", "df_123/download", "../machines", "")) {
+            assertThrows(IllegalArgumentException::class.java) { deviceFileRequestPath(route, uploading = false, deleting = true) }
+        }
     }
 
     @Test fun bindsToAllAuthenticationCookiesAndIgnoresOtherCookieUpdates() {

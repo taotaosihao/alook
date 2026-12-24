@@ -36,7 +36,11 @@ internal data class PhoneTransferFile(
 private val deviceFileId = Regex("[A-Za-z0-9_-]+")
 private val sha256Hex = Regex("[0-9a-f]{64}")
 
-internal fun deviceFileRequestPath(route: String, uploading: Boolean): String {
+internal fun deviceFileRequestPath(route: String, uploading: Boolean, deleting: Boolean = false): String {
+    if (deleting) {
+        require(!uploading && route.matches(deviceFileId) && route !in setOf("targets", "inbox", "send"))
+        return "/api/device-files/$route"
+    }
     require(if (uploading) route.startsWith("send?") && '#' !in route
         else route == "targets" || route == "inbox" ||
             (route.endsWith("/download") && route.removeSuffix("/download").matches(deviceFileId)))
@@ -129,6 +133,15 @@ internal class PhoneTransfer(private val context: Context, val session: AndroidM
             val file = parseFile(json(route, checkActive, staged).getJSONObject("file"))
             check(file.name == source.name && file.targetMachineId == target.id && file.integrity == integrity)
         } finally { staged.delete() }
+    }
+
+    fun delete(file: PhoneTransferFile, checkActive: () -> Unit) {
+        require(file.targetMachineId == session.machineId)
+        try {
+            session.request(file.id, checkActive = checkActive, delete = true) { }
+        } catch (error: DeviceFileHttpException) {
+            if (error.status != 404) throw error // Already expired or deleted.
+        }
     }
 
     fun download(file: PhoneTransferFile, checkActive: () -> Unit) {

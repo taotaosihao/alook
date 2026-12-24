@@ -59,7 +59,7 @@ internal object PhoneApps {
         val target = checkNotNull(targetPackage(args)) { "invalid_arguments" }
         val pm = context.packageManager
         val info = try {
-            pm.getPackageInfo(target, PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()))
+            pm.getPackageInfo(target, PackageManager.GET_ACTIVITIES)
         } catch (_: PackageManager.NameNotFoundException) {
             return JSONObject().put("error", "app_not_found")
         }

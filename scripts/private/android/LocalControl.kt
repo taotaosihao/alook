@@ -36,13 +36,15 @@ class LocalControl : AccessibilityService() {
         updateBall()
         if (getSharedPreferences("phone_control", MODE_PRIVATE).getBoolean("enabled", false)) {
             setRemoteControl(true)
+            // After a restart the service comes back without the app, so it has to bring the connection back too.
+            runCatching { AndroidMachine.resume(this) }
         }
     }
 
     internal fun updateBall() {
         ball?.close()
         ball = null
-        if (PhoneControlHost.screenBallEnabled(this)) ball = ScreenBall(this).also { it.show() }
+        if (Build.VERSION.SDK_INT >= 30 && PhoneControlHost.screenBallEnabled(this)) ball = ScreenBall(this).also { it.show() }
     }
 
     internal fun rootOn(displayId: Int): AccessibilityNodeInfo? {
@@ -68,7 +70,8 @@ class LocalControl : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() = stopRemoteControl()
+    // Any app can interrupt accessibility feedback, so this must not turn phone control off.
+    override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         stopRemoteControl(persist = false)
@@ -81,7 +84,7 @@ class LocalControl : AccessibilityService() {
     }
 
     fun stopSession() {
-        PhoneConfirmation.pending.value?.answer?.complete(false)
+        PhoneConfirmation.pending.value?.interrupt()
         ScreenChats.status.value?.takeIf {
             it.phase in setOf(ScreenTaskPhase.Running, ScreenTaskPhase.Approval, ScreenTaskPhase.Waiting)
         }?.let { ScreenChats.status.value = it.copy(phase = ScreenTaskPhase.Stopped) }
@@ -93,8 +96,8 @@ class LocalControl : AccessibilityService() {
             stopRemoteControl(persist = false)
             return
         }
-        remoteControlEnabled = true
-        startForegroundService(Intent(this, PhoneControlService::class.java))
+        // Android can refuse a foreground service started from the background; the choice is kept for the next connection.
+        remoteControlEnabled = runCatching { startForegroundService(Intent(this, PhoneControlService::class.java)) }.isSuccess
     }
 
     fun stopRemoteControl(persist: Boolean = true) {
@@ -126,33 +129,45 @@ class LocalControl : AccessibilityService() {
         }
     }
 
-    internal fun begin(command: String) {
-        requirePhoneUnlocked(this)
-        scope.launch {
-            val parts = command.split(' ')
-            when (parts.first()) {
-                "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
-                "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
-                "tap", "swipe" -> {
-                    val values = parts.drop(1).map { it.toFloat() }
-                    require(values.all { it >= 0 })
-                    val path = Path().apply {
-                        moveTo(values[0], values[1])
-                        if (values.size == 4) lineTo(values[2], values[3])
-                    }
-                    dispatchGesture(
-                        GestureDescription.Builder()
-                            .addStroke(GestureDescription.StrokeDescription(path, 0, if (values.size == 4) 350 else 55))
-                            .build(),
-                        null,
-                        null,
-                    )
+    /** Runs a debug action from the settings page. Returns a message when the input is not usable. */
+    internal fun begin(command: String): String? {
+        if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return tr("请先解锁手机", "Unlock the phone first")
+        val parts = command.trim().split(Regex("\\s+"))
+        when (val action = parts.first()) {
+            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "tap", "swipe" -> {
+                val values = debugPoints(parts.drop(1), if (action == "tap") 2 else 4)
+                    ?: return if (action == "tap") tr("请输入两个数字，例如 540 1200", "Enter two numbers, e.g. 540 1200")
+                    else tr("请输入四个数字，例如 540 1600 540 600", "Enter four numbers, e.g. 540 1600 540 600")
+                val path = Path().apply {
+                    moveTo(values[0], values[1])
+                    if (values.size == 4) lineTo(values[2], values[3])
                 }
-                "screenshot" -> if (Build.VERSION.SDK_INT >= 34) rootInActiveWindow?.let { root ->
-                    val bytes = windowJpeg(this@LocalControl, root.windowId)
-                    ScreenChats.openScreenChat(ScreenCapture(root.packageName.toString(), "", bytes, true))
+                dispatchGesture(
+                    GestureDescription.Builder()
+                        .addStroke(GestureDescription.StrokeDescription(path, 0, if (values.size == 4) 350 else 55))
+                        .build(),
+                    null,
+                    null,
+                )
+            }
+            "screenshot" -> {
+                val root = rootInActiveWindow ?: return tr("无法读取当前窗口", "Could not read the current window")
+                scope.launch {
+                    val bytes = if (Build.VERSION.SDK_INT < 34) null else try {
+                        windowJpeg(this@LocalControl, root.windowId)
+                    } catch (e: RuntimeException) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        null
+                    }
+                    ScreenChats.openScreenChat(ScreenCapture(root.packageName?.toString().orEmpty(), "", bytes, true))
                 }
             }
         }
+        return null
     }
 }
+
+internal fun debugPoints(parts: List<String>, count: Int): List<Float>? =
+    parts.mapNotNull { it.toFloatOrNull()?.takeIf { value -> value in 0f..100_000f } }.takeIf { it.size == count && parts.size == count }

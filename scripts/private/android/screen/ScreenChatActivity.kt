@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.speech.RecognizerIntent
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -19,6 +21,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import java.io.File
 
 internal const val PHONE_TASK_PREFIX = "[手机任务]"
@@ -52,10 +56,14 @@ class ScreenChatActivity : Activity() {
     private lateinit var taskChip: TextView
     private lateinit var sendButton: TextView
     private lateinit var voiceButton: TextView
-    private var imageChipRow: LinearLayout? = null
+    private lateinit var noticeView: TextView
+    private lateinit var imageChipRow: LinearLayout
+    private lateinit var imageLabel: TextView
     private var selected: String? = null
-    private var image: File? = null
+    private var draft = ScreenDraft()
+    private var problem: ScreenCaptureProblem? = null
     private var sending = false
+    private var arrivedWhileSending: Intent? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AlookLocale.wrap(newBase))
@@ -64,20 +72,25 @@ class ScreenChatActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         palette = alookPalette()
-        ScreenChats.forContext(this).screenChatVisible.value = true
-        selected = ScreenBotPreference.id(this)
-
-        val file = intent.getStringExtra("capture")
-        image = file?.takeIf { it.startsWith("screen-") && it.endsWith(".jpg") && !it.contains('/') }
-            ?.let { File(cacheDir, it) }
-            ?.takeIf { it.isFile }
-        val sourceLabel = formatScreenSource(intent.getStringExtra("source").orEmpty())
-        val initialText = intent.getStringExtra("text").orEmpty()
+        ScreenChats.forContext(this).draftOpen = true
+        if (state != null) {
+            selected = state.getString("bot")
+            draft = ScreenDraft(
+                text = state.getString("text").orEmpty(),
+                captured = state.getString("captured").orEmpty(),
+                image = screenImageName(state.getString("image"))?.takeIf { imageFile(it).isFile },
+                source = state.getString("source").orEmpty(),
+            )
+            problem = ScreenCaptureProblem.entries.firstOrNull { it.name == state.getString("problem") }
+        } else {
+            selected = ScreenBotPreference.id(this)
+            receive(intent)
+        }
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setOnClickListener { finish() }
+            setOnClickListener { leave() }
         }
 
         val sheetHeight = floatingSheetHeight(resources.displayMetrics.heightPixels, dp(236))
@@ -106,7 +119,7 @@ class ScreenChatActivity : Activity() {
             setPadding(dp(14), dp(2), dp(10), dp(8))
         }
         val titleView = TextView(this).apply {
-            this.text = tr("快聊", "Quick Chat")
+            this.text = tr("快聊", "Quick chat")
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = AlookUi.mediumTypeface
             setTextColor(palette.foreground)
@@ -114,14 +127,7 @@ class ScreenChatActivity : Activity() {
                 marginEnd = dp(8)
             }
         }
-        statusPill = AlookUi.pill(
-            this,
-            palette,
-            if (image != null) tr("含截图", "Screenshot")
-            else if (initialText.isNotBlank()) tr("已抓屏", "Captured")
-            else tr("就绪", "Ready"),
-            if (image != null || initialText.isNotBlank()) AlookTone.ACTIVE else AlookTone.NEUTRAL,
-        )
+        statusPill = AlookUi.pill(this, palette, "", AlookTone.NEUTRAL)
         botButton = TextView(this).apply {
             this.text = tr("选择助手 ▾", "Select Bot ▾")
             gravity = Gravity.CENTER
@@ -164,59 +170,63 @@ class ScreenChatActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(6))
         }
 
-        image?.let { captureFile ->
-            val kb = (captureFile.length() / 1024L).coerceAtLeast(1L)
-            val prefix = if (sourceLabel.isNotEmpty()) "$sourceLabel · " else ""
-            val chipRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = AlookUi.rounded(palette.secondary, dpF(10f), palette.border, dp(1).coerceAtLeast(1))
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
+        noticeView = AlookUi.bodyText(this, palette, "").apply {
+            setTextColor(palette.warning)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
             }
-            chipRow.addView(TextView(this).apply {
-                this.text = tr("截图", "Image")
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                typeface = AlookUi.mediumTypeface
-                setTextColor(palette.foreground)
-                background = AlookUi.rounded(palette.card, dpF(6f))
-                setPadding(dp(6), dp(2), dp(6), dp(2))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(8)
-                }
-            })
-            chipRow.addView(TextView(this).apply {
-                this.text = "${prefix}screen.jpg (${kb} KB)"
-                setSingleLine()
-                ellipsize = TextUtils.TruncateAt.END
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(palette.mutedForeground)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            chipRow.addView(TextView(this).apply {
-                this.text = tr("移除", "Remove")
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = AlookUi.mediumTypeface
-                setTextColor(palette.danger)
-                setPadding(dp(8), dp(2), dp(2), dp(2))
-                setOnClickListener {
-                    image?.delete()
-                    image = null
-                    chipRow.visibility = View.GONE
-                    setStatus(tr("纯文字", "Text only"), AlookTone.NEUTRAL)
-                }
-            })
-            imageChipRow = chipRow
-            body.addView(chipRow)
         }
+        body.addView(noticeView)
+
+        imageChipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = AlookUi.rounded(palette.secondary, dpF(10f), palette.border, dp(1).coerceAtLeast(1))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        imageChipRow.addView(TextView(this).apply {
+            this.text = tr("截图", "Image")
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = AlookUi.mediumTypeface
+            setTextColor(palette.foreground)
+            background = AlookUi.rounded(palette.card, dpF(6f))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            }
+        })
+        imageLabel = TextView(this).apply {
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(palette.mutedForeground)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        imageChipRow.addView(imageLabel)
+        imageChipRow.addView(TextView(this).apply {
+            this.text = tr("移除", "Remove")
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = AlookUi.mediumTypeface
+            setTextColor(palette.danger)
+            setPadding(dp(8), dp(2), dp(2), dp(2))
+            setOnClickListener {
+                if (sending) return@setOnClickListener
+                draft.image?.let { imageFile(it).delete() }
+                draft = draft.copy(image = null)
+                showCapture()
+            }
+        })
+        body.addView(imageChipRow)
 
         text = AlookUi.inputField(this, palette, tr("描述要交给助手的任务或问题…", "Ask your bot or describe a phone task…"), minLines = 3).apply {
             background = AlookUi.rounded(palette.card, dpF(10f), palette.border, dp(1).coerceAtLeast(1))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            setText(initialText)
+            filters = arrayOf(InputFilter.LengthFilter(SCREEN_CHAT_MAX_CHARS * 2))
+            setText(draft.text)
             setSelection(length())
         }
         body.addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -227,7 +237,8 @@ class ScreenChatActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(4), dp(12), dp(10))
         }
-        taskChip = AlookUi.chip(this, palette, tr(PHONE_TASK_PREFIX, "[Phone Task]"), active = initialText.trimStart().startsWith(PHONE_TASK_PREFIX)) {
+        taskChip = AlookUi.chip(this, palette, tr(PHONE_TASK_PREFIX, "[Phone Task]"), active = false) {
+            if (sending) return@chip
             val updated = togglePhoneTaskPrefix(text.text.toString())
             text.setText(updated)
             text.setSelection(updated.length)
@@ -275,6 +286,7 @@ class ScreenChatActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = refreshEditorMeta()
         })
         refreshEditorMeta()
+        showCapture()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener { _, insets ->
@@ -291,9 +303,100 @@ class ScreenChatActivity : Activity() {
         }
 
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { leave() }
+        }
         loadName()
+        if (state == null && intent.getBooleanExtra("voice", false)) voice()
+        else PhoneControlHost.explainScreenBall(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ScreenChats.screenChatVisible.value = true
+    }
+
+    override fun onStop() {
+        ScreenChats.screenChatVisible.value = false
+        super.onStop()
+    }
+
+    /** The sheet has one instance in its own task, so a second capture arrives here while a draft may be open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (sending) {
+            discardImage(arrivedWhileSending)
+            arrivedWhileSending = intent
+            return
+        }
+        accept(intent)
+    }
+
+    private fun accept(intent: Intent) {
+        draft = draft.copy(text = text.text.toString())
+        receive(intent)
+        text.setText(draft.text)
+        text.setSelection(text.length())
+        showCapture()
         if (intent.getBooleanExtra("voice", false)) voice()
     }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putString("bot", selected)
+        state.putString("text", text.text.toString())
+        state.putString("captured", draft.captured)
+        state.putString("image", draft.image)
+        state.putString("source", draft.source)
+        state.putString("problem", problem?.name)
+    }
+
+    private fun imageFile(name: String) = File(cacheDir, name)
+
+    private fun discardImage(intent: Intent?) {
+        screenImageName(intent?.getStringExtra("capture"))?.let { imageFile(it).delete() }
+    }
+
+    private fun receive(intent: Intent) {
+        val previous = draft.image
+        val image = screenImageName(intent.getStringExtra("capture"))?.takeIf { imageFile(it).isFile }
+        draft = draft.receive(intent.getStringExtra("text").orEmpty(), image, intent.getStringExtra("source").orEmpty())
+        problem = ScreenCaptureProblem.entries.firstOrNull { it.name == intent.getStringExtra("problem") }
+        if (previous != null && previous != draft.image) imageFile(previous).delete()
+    }
+
+    private fun showCapture() {
+        val image = draft.image?.let(::imageFile)
+        imageChipRow.visibility = if (image != null) View.VISIBLE else View.GONE
+        if (image != null) {
+            val label = formatScreenSource(draft.source)
+            imageLabel.text = "${if (label.isEmpty()) "" else "$label · "}screen.jpg (${(image.length() / 1024L).coerceAtLeast(1L)} KB)"
+        }
+        noticeView.text = when (problem) {
+            ScreenCaptureProblem.UNREADABLE -> getString(R.string.pc_ball_unavailable)
+            ScreenCaptureProblem.NO_IMAGE -> getString(R.string.pc_ball_no_image)
+            ScreenCaptureProblem.NEEDS_ANDROID_14 -> tr("截图需要 Android 14 或更高版本。", "Screenshots need Android 14 or later.")
+            null -> ""
+        }
+        noticeView.visibility = if (problem == null) View.GONE else View.VISIBLE
+        when {
+            problem != null -> setStatus(tr("抓屏不完整", "Incomplete capture"), AlookTone.WARNING)
+            image != null -> setStatus(tr("含截图", "Screenshot"), AlookTone.ACTIVE)
+            draft.captured.isNotBlank() -> setStatus(tr("已抓屏", "Captured"), AlookTone.ACTIVE)
+            else -> statusPill.visibility = View.GONE
+        }
+    }
+
+    /** Back and a tap outside return to the captured app. Text the user wrote stays for the next opening. */
+    private fun leave() {
+        val current = text.text.toString()
+        if (!sending && current.isNotBlank() && current != draft.captured && moveTaskToBack(true)) return
+        finish()
+    }
+
+    @Deprecated("System back bridge")
+    override fun onBackPressed() = leave()
 
     private fun refreshEditorMeta() {
         val current = text.text.toString()
@@ -304,11 +407,13 @@ class ScreenChatActivity : Activity() {
     }
 
     private fun setStatus(message: String, tone: AlookTone) {
+        statusPill.visibility = View.VISIBLE
         AlookUi.updatePill(statusPill, palette, message, tone)
     }
 
     private fun setSendingState(active: Boolean) {
         sending = active
+        text.isEnabled = !active
         sendButton.text = if (active) tr("发送中", "Sending") else getString(R.string.pc_ball_send)
         AlookUi.styleButton(sendButton, palette, "primary", enabled = !active)
         AlookUi.styleButton(voiceButton, palette, "secondary", enabled = !active)
@@ -398,6 +503,13 @@ class ScreenChatActivity : Activity() {
         if (sending) return
         val target = selected ?: return choose()
         val content = text.text.toString().trim()
+        val image = draft.image?.let(::imageFile)
+        if (image != null && !image.isFile) {
+            draft = draft.copy(image = null)
+            problem = ScreenCaptureProblem.NO_IMAGE
+            showCapture()
+            return
+        }
         if (content.isEmpty() && image == null) {
             setStatus(tr("请输入内容", "Enter a message"), AlookTone.WARNING)
             return
@@ -408,33 +520,43 @@ class ScreenChatActivity : Activity() {
         }
         setSendingState(true)
         setStatus(tr("发送中", "Sending"), AlookTone.ACTIVE)
+        val app = applicationContext
         Thread {
-            runCatching {
+            val sent = runCatching {
                 val payload = if (content.startsWith(PHONE_TASK_PREFIX)) content else "[Alook 快聊]\n$content"
                 ScreenChats.send(PersonalApi(), target, payload, image?.readBytes())
-            }.onSuccess {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    image?.delete()
-                    image = null
-                    imageChipRow?.visibility = View.GONE
-                    text.setText("")
-                    setSendingState(false)
-                    setStatus(tr("已发送", "Sent"), AlookTone.SUCCESS)
+            }.isSuccess
+            Handler(app.mainLooper).post {
+                if (sent || isFinishing) image?.delete()
+                if (isFinishing || isDestroyed) {
+                    // The sheet was closed while sending, so the result has to reach the user another way.
+                    Toast.makeText(app, if (sent) tr("已发送", "Sent") else tr("快聊发送未确认，请查看会话记录", "Quick chat not confirmed. Check the conversation."), Toast.LENGTH_LONG).show()
+                    return@post
                 }
-            }.onFailure {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    setSendingState(false)
-                    setStatus(tr("发送未确认", "Send unconfirmed"), AlookTone.DANGER)
+                setSendingState(false)
+                if (sent) {
+                    draft = ScreenDraft()
+                    problem = null
+                    text.setText("")
+                }
+                val next = arrivedWhileSending
+                arrivedWhileSending = null
+                if (next != null) accept(next)
+                if (!sent) setStatus(tr("发送未确认", "Send unconfirmed"), AlookTone.DANGER)
+                else {
+                    Toast.makeText(app, tr("已发送", "Sent"), Toast.LENGTH_SHORT).show()
+                    if (next == null) finish()
                 }
             }
         }.start()
     }
 
     override fun onDestroy() {
-        ScreenChats.screenChatVisible.value = false
-        if (isFinishing) image?.delete()
+        if (isFinishing) {
+            ScreenChats.draftOpen = false
+            if (!sending) draft.image?.let { imageFile(it).delete() }
+            discardImage(arrivedWhileSending)
+        }
         super.onDestroy()
     }
 }
