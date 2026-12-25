@@ -13,8 +13,10 @@ import {
   PlanUpgradeTierList,
   type CapacityLimitDialogProps,
 } from "@/components/community/billing/plan-upgrade-prompts"
+import { useT } from "@/lib/i18n"
 
 export function MachineCapacityUsage({ summary, onViewPlan }: { summary: MachineCapacitySummary | null; onViewPlan: () => void }) {
+  const t = useT()
   const online = summary?.onlineCount ?? 0
   const owned = summary?.ownedCount ?? 0
   const limit = summary?.limit ?? 0
@@ -29,22 +31,22 @@ export function MachineCapacityUsage({ summary, onViewPlan }: { summary: Machine
             type="button"
             data-testid="machine-plan-summary"
             disabled={!summary}
-            aria-label={summary ? `Online machines: ${online} of ${limit} allowed, ${owned} owned, ${name} plan` : "Online machines loading"}
+            aria-label={summary ? t("people.machines.onlineMachinesOnlineOfLimitAllowed", { online, limit, owned, plan: name ?? "" }) : t("people.machines.onlineMachinesLoading")}
             className="flex min-h-11 w-fit items-center gap-2 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-6"
           >
-            <CapacityUsageTriggerContent kind="machine" summary={summary} inUse={online} loadingLabel="Online machines" />
+            <CapacityUsageTriggerContent kind="machine" summary={summary} inUse={online} loadingLabel={t("people.machines.onlineMachines")} />
           </button>
         }
       />
       <PopoverContent className="w-64 overflow-hidden p-0" side="bottom" align="start">
         <CapacityUsagePopoverBody
-          heading="Online machines"
+          heading={t("people.machines.onlineMachines")}
           planName={name}
           inUse={online}
           limit={limit}
-          inUseAriaLabel={`${online} of ${limit} online machine slots used`}
-          ownedLabel={`${owned} ${owned === 1 ? "machine" : "machines"} owned`}
-          footer={<PopoverClose onClick={onViewPlan} render={<Button variant="ghost" size="sm" className="-mx-2 min-h-11 justify-between sm:min-h-8" />}>View plan<ArrowRight className="size-3.5" /></PopoverClose>}
+          inUseAriaLabel={t("people.machines.onlineOfLimitOnlineMachineSlots", { online, limit })}
+          ownedLabel={t(owned === 1 ? "people.machines.ownedOne" : "people.machines.ownedMany", { count: owned })}
+          footer={<PopoverClose onClick={onViewPlan} render={<Button variant="ghost" size="sm" className="-mx-2 min-h-11 justify-between sm:min-h-8" />}>{t("people.common.viewPlan")}<ArrowRight className="size-3.5" /></PopoverClose>}
         />
       </PopoverContent>
     </Popover>

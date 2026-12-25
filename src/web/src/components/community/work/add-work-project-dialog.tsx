@@ -22,6 +22,7 @@ import { getCommunityDbRegistry } from "@/lib/community-db/collections"
 import { isLocalWorkThread } from "@/lib/community/notifications/desktop-local-work-bridge"
 import { cn } from "@/lib/utils"
 import type { MachineSummary } from "@/hooks/community/use-machines"
+import { useT } from "@/lib/i18n"
 
 type WorkDirCandidate = {
   name: string
@@ -58,6 +59,7 @@ function inferProjectName(cwd: string): string {
 export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUserId, onCreated }: {
   open: boolean; onOpenChange: (open: boolean) => void; machines: readonly MachineSummary[]; currentUserId?: string | null; onCreated?: (project: WorkProjectSummary) => void
 }) {
+  const t = useT()
   const queryClient = useContext(QueryClientContext)
   const resolvedUserId = currentUserId ?? (queryClient ? getCommunityDbRegistry(queryClient)?.accountId : null) ?? null
   const [machineId, setMachineId] = useState(() => machines.find((m) => isPresenceOnline(m.status))?.id ?? machines[0]?.id ?? "")
@@ -179,7 +181,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
     if (pickingDirectory || submitting || createProject.isPending) return
     const selected = await pickDirectory({
       defaultPath: normalizeWorkCwdInput(cwd) || undefined,
-      title: "Select folder",
+      title: t("chat.work.selectFolder"),
     })
     if (selected) {
       setCwd(selected)
@@ -191,8 +193,8 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
     event.preventDefault()
     if (pickingDirectory || submitting || createProject.isPending) return
     const trimmedCwd = normalizeWorkCwdInput(cwd)
-    if (!effectiveMachineId) { setError("Connect a machine before adding a folder."); return }
-    if (!trimmedCwd) { setError("Enter a directory path on the target machine."); return }
+    if (!effectiveMachineId) { setError(t("chat.work.connectFirstFolder")); return }
+    if (!trimmedCwd) { setError(t("chat.work.enterPath")); return }
     setError(null)
     setSubmitting(true)
     try {
@@ -200,7 +202,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
       if (selectedMachine && isPresenceOnline(selectedMachine.status)) {
         const check = await checkWorkProjectCwd(effectiveMachineId, trimmedCwd, resolvedUserId).catch(() => null)
         if (check && !check.exists) {
-          setError(check.error || "Directory does not exist on the target machine.")
+          setError(check.error || t("chat.work.pathMissing"))
           return
         }
         if (check?.gitBranch) gitBranch = check.gitBranch
@@ -211,7 +213,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
       setName("")
       onOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "Failed to add folder.")
+      setError(err instanceof Error && err.message ? err.message : t("chat.work.addFolderFailed"))
     } finally {
       setSubmitting(false)
     }
@@ -230,13 +232,13 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="overflow-visible sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><FolderPlus className="size-4 text-primary" /><span>Add folder</span></DialogTitle>
-          <DialogDescription>Group native coding threads under a directory on one of your machines.</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><FolderPlus className="size-4 text-primary" /><span>{t("chat.work.addFolder")}</span></DialogTitle>
+          <DialogDescription>{t("chat.work.addFolderDesc")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => { void handleSubmit(e) }} className="flex flex-col gap-4">
           {machines.length > 0 ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="work-project-machine">Machine</Label>
+              <Label htmlFor="work-project-machine">{t("chat.work.machine")}</Label>
               <Select
                 value={effectiveMachineId}
                 disabled={pickingDirectory || submitting || createProject.isPending}
@@ -248,7 +250,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
                 }}
               >
                 <SelectTrigger id="work-project-machine" className="w-full">
-                  <SelectValue placeholder="Select a machine">
+                  <SelectValue placeholder={t("chat.work.selectMachine")}>
                     {selectedMachine ? <PresenceStatus online={isPresenceOnline(selectedMachine.status)} label={selectedMachine.displayName} /> : null}
                   </SelectValue>
                 </SelectTrigger>
@@ -261,11 +263,11 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
             </div>
           ) : (
             <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              No machines connected yet. Connect a machine in Home → Machines before adding a folder.
+              {t("chat.work.noMachines")}
             </p>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="work-project-cwd">Directory path</Label>
+            <Label htmlFor="work-project-cwd">{t("chat.work.path")}</Label>
             <div className="relative">
               <div className="flex items-center gap-2">
                 <Input
@@ -304,7 +306,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
                     className="shrink-0"
                   >
                     <FolderOpen className="size-4" />
-                    <span>Browse…</span>
+                    <span>{t("chat.work.browse")}</span>
                   </Button>
                 )}
               </div>
@@ -312,7 +314,7 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
                 <div
                   id="work-project-cwd-candidates"
                   role="listbox"
-                  aria-label="Directory suggestions"
+                  aria-label={t("chat.work.suggestions")}
                   data-testid="work-project-cwd-candidates"
                   className="absolute inset-x-0 top-full z-20 mt-1.5 min-w-0 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-(--e2)"
                 >
@@ -372,8 +374,8 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
                                   variant="ghost"
                                   size="icon-xs"
                                   tabIndex={-1}
-                                  tooltip="Drill into directory (Tab)"
-                                  aria-label={`Enter ${entry.name}/`}
+                                  tooltip={t("chat.work.drill")}
+                                  aria-label={t("chat.work.enterDir", { name: entry.name })}
                                   onMouseDown={(e) => e.preventDefault()}
                                   onClick={(e) => {
                                     e.stopPropagation()
@@ -392,30 +394,30 @@ export function AddWorkProjectDialog({ open, onOpenChange, machines, currentUser
                   ) : (
                     <div className="px-3 py-2.5 text-xs text-muted-foreground">
                       {dirsQuery.isPending
-                        ? "Loading folders…"
+                        ? t("chat.work.loadingFolders")
                         : dirsQuery.data && !dirsQuery.data.ok
-                          ? (dirsQuery.data.error || "Directory not found")
-                          : "No matching folders"}
+                          ? (dirsQuery.data.error || t("chat.work.dirNotFound"))
+                          : t("chat.work.noFolders")}
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2 border-t border-border/50 px-2.5 py-1 text-xs text-muted-foreground/80">
                     <span className="min-w-0 truncate font-mono">
-                      {dirsQuery.data?.baseDir || (dirsQuery.isFetching ? "Scanning…" : "")}
+                      {dirsQuery.data?.baseDir || (dirsQuery.isFetching ? t("chat.work.scanning") : "")}
                     </span>
-                    <span className="shrink-0 font-mono">Tab to enter · ↑↓ select</span>
+                    <span className="shrink-0 font-mono">{t("chat.work.keysHint")}</span>
                   </div>
                 </div>
               )}
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="work-project-name">Display name (optional)</Label>
+            <Label htmlFor="work-project-name">{t("chat.work.displayName")}</Label>
             <Input id="work-project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={cwd.trim() ? inferProjectName(cwd) : "my-repo"} maxLength={WORK_PROJECT_NAME_MAX_LENGTH} />
           </div>
           {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={pickingDirectory || submitting || createProject.isPending || !cwd.trim() || !effectiveMachineId}>{submitting || createProject.isPending ? "Checking…" : "Add folder"}</Button>
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t("todos.cancel")}</Button>
+            <Button type="submit" disabled={pickingDirectory || submitting || createProject.isPending || !cwd.trim() || !effectiveMachineId}>{submitting || createProject.isPending ? t("chat.work.checking") : t("chat.work.addFolder")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

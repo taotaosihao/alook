@@ -26,6 +26,7 @@ import {
 import { useCommunityWs } from "@/hooks/community/use-community-ws"
 import { useNotificationSettings } from "@/hooks/community/use-notification-settings"
 import { useAccountReadState } from "@/lib/community/ws/read-state-reconciliation"
+import { useT } from "@/lib/i18n"
 import { useAccountAttention } from "@/hooks/community/use-account-attention"
 import { useCommunityOnlineAccount } from "@/hooks/community/community-origin"
 import { PerfTraceBootstrap } from "@/components/perf/perf-trace-bootstrap"
@@ -80,6 +81,7 @@ function ProfileAccountBoundary({
 }
 
 function CommunityBootstrap({ children, viewerId }: { children: ReactNode; viewerId: string }) {
+  const t = useT()
   const profileQueryClient = useQueryClient()
   const pathname = usePathname()
   const registry = getCommunityDbRegistry(profileQueryClient)
@@ -175,15 +177,15 @@ function CommunityBootstrap({ children, viewerId }: { children: ReactNode; viewe
     return (
       <CommunitySessionPendingFrame pathname={pathname}>
         {failed ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-8" role="alert">
-          <p>Could not load your profile.</p>
+          <p>{t("app.shell.profileError")}</p>
           {projection.isError
-            ? <Button size="lg" onClick={() => window.location.reload()}>Reload</Button>
+            ? <Button size="lg" onClick={() => window.location.reload()}>{t("app.reload")}</Button>
             : stalled && !isError
               ? <div className="flex items-center gap-2">
-                  <Button size="lg" onClick={() => { setStallRetry(value => value + 1); void refetch() }}>Try again</Button>
-                  <Button size="lg" variant="outline" onClick={() => window.location.reload()}>Reload</Button>
+                  <Button size="lg" onClick={() => { setStallRetry(value => value + 1); void refetch() }}>{t("app.tryAgain")}</Button>
+                  <Button size="lg" variant="outline" onClick={() => window.location.reload()}>{t("app.reload")}</Button>
                 </div>
-              : <Button size="lg" disabled={isFetching} onClick={() => { setStallRetry(value => value + 1); void refetch() }}>Try again</Button>}
+              : <Button size="lg" disabled={isFetching} onClick={() => { setStallRetry(value => value + 1); void refetch() }}>{t("app.tryAgain")}</Button>}
         </div> : undefined}
       </CommunitySessionPendingFrame>
     )

@@ -19,6 +19,7 @@ import { listenNativeWindowLifecycle } from "@/lib/native-window-lifecycle"
 import { useBlockingNativeBack } from "@/hooks/use-blocking-native-back"
 import { useBusinessRouteEntryCheck } from "@/hooks/use-auto-reload-blocker"
 import { tid } from "@/lib/community/testids"
+import { translateBase } from "@/lib/i18n/base"
 
 const VISIBLE_UPDATE_CHECK_INTERVAL_MS = 600_000
 const SW_UPDATE_COOLDOWN_MS = 60_000
@@ -44,16 +45,16 @@ function renderOverlayFallback(phase: "updating" | "failed", showReload: boolean
   if (phase === "failed") {
     return (
       <>
-        <p className="text-sm font-medium">Couldn&apos;t finish updating</p>
-        <button type="button" className={buttonClass} onClick={retryBusinessSchemaUpdate}>Try again</button>
+        <p className="text-sm font-medium">{translateBase("app.webUpdate.failed")}</p>
+        <button type="button" className={buttonClass} onClick={retryBusinessSchemaUpdate}>{translateBase("app.tryAgain")}</button>
       </>
     )
   }
   return (
     <>
-      <p className="text-sm font-medium text-muted-foreground">Updating…</p>
+      <p className="text-sm font-medium text-muted-foreground">{translateBase("app.webUpdate.updatingDots")}</p>
       {showReload && (
-        <button type="button" className={buttonClass} onClick={reloadBusinessSchemaUpdate}>Reload now</button>
+        <button type="button" className={buttonClass} onClick={reloadBusinessSchemaUpdate}>{translateBase("app.webUpdate.reloadNow")}</button>
       )}
     </>
   )

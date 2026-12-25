@@ -2,6 +2,7 @@ import { ExternalLink, Reply, Pin, Share, Trash2 } from "@/components/icons/luci
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import type { MessageExternalLinkTarget } from "./markdown/message-external-link"
+import { translate } from "@/lib/i18n"
 
 type Item = { label: string; icon?: typeof Pin; onClick?: () => void; destructive?: boolean }
 
@@ -33,21 +34,21 @@ export function messageMenuItems(handlers: {
 }): Item[] {
   const items: Item[] = []
 
-  if (handlers.onAddReaction) items.push({ label: "Add Reaction", onClick: handlers.onAddReaction })
-  if (handlers.onReply) items.push({ label: "Reply", icon: Reply, onClick: handlers.onReply })
-  if (handlers.onCreateThread) items.push({ label: "Create Thread", onClick: handlers.onCreateThread })
+  if (handlers.onAddReaction) items.push({ label: translate("chat.msg.addReactionTitle"), onClick: handlers.onAddReaction })
+  if (handlers.onReply) items.push({ label: translate("chat.msg.reply"), icon: Reply, onClick: handlers.onReply })
+  if (handlers.onCreateThread) items.push({ label: translate("chat.msg.createThreadTitle"), onClick: handlers.onCreateThread })
   if (handlers.onPin) items.push(handlers.pinned
-    ? { label: "Unpin Message", onClick: handlers.onPin }
-    : { label: "Pin Message", onClick: handlers.onPin })
+    ? { label: translate("chat.msg.unpinTitle"), onClick: handlers.onPin }
+    : { label: translate("chat.msg.pinTitle"), onClick: handlers.onPin })
   // Text-only like Pin. `marked` may still be resolving when the menu opens
   // (lazy single-row read) — it defaults to false, so the label reads "Mark"
   // and silently flips to "Unmark" once the read lands (no spinner, per Alli).
   if (handlers.onMark) items.push(handlers.marked
-    ? { label: "Unmark", onClick: handlers.onMark }
-    : { label: "Mark", onClick: handlers.onMark })
-  if (handlers.onCopy) items.push({ label: "Copy Text", onClick: handlers.onCopy })
-  if (handlers.onShare) items.push({ label: "Share Messages", icon: Share, onClick: handlers.onShare })
-  if (handlers.onDelete) items.push({ label: "Delete Message", icon: Trash2, onClick: handlers.onDelete, destructive: true })
+    ? { label: translate("chat.msg.unmark"), onClick: handlers.onMark }
+    : { label: translate("chat.msg.mark"), onClick: handlers.onMark })
+  if (handlers.onCopy) items.push({ label: translate("chat.common.copyTextTitle"), onClick: handlers.onCopy })
+  if (handlers.onShare) items.push({ label: translate("chat.msg.shareTitle"), icon: Share, onClick: handlers.onShare })
+  if (handlers.onDelete) items.push({ label: translate("chat.msg.deleteTitle"), icon: Trash2, onClick: handlers.onDelete, destructive: true })
   return items
 }
 
@@ -70,8 +71,8 @@ export function messageLinkMenuItems({
 }: MessageLinkMenuHandlers): Item[] {
   if (!linkTarget || !onCopyLink || !onOpenLink) return []
   return [
-    { label: "Copy Link", onClick: () => onCopyLink(linkTarget) },
-    { label: "Open Link", icon: ExternalLink, onClick: () => onOpenLink(linkTarget) },
+    { label: translate("chat.common.copyLinkTitle"), onClick: () => onCopyLink(linkTarget) },
+    { label: translate("chat.common.openLink"), icon: ExternalLink, onClick: () => onOpenLink(linkTarget) },
   ]
 }
 

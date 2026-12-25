@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useHoverCapable } from "@/hooks/use-hover-capable"
 import { cn } from "@/lib/utils"
 import { useThemePack } from "@/lib/theme/theme-context"
+import { useBaseT } from "@/lib/i18n/base"
 import { useEnsureThemePack } from "@/hooks/use-theme-pack-assets"
 
 export type MessageNotificationData = {
@@ -29,11 +30,12 @@ function ToastPortal(props: ToastPrimitive.Portal.Props) {
 }
 
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
+  const t = useBaseT()
   const { activePackId, effectiveMode } = useThemePack()
   const packClass = useEnsureThemePack(activePackId)?.bodyClass ?? ""
   return (
     <ToastPrimitive.Viewport
-      aria-label="Notifications"
+      aria-label={t("app.ui.notifications")}
       data-slot="message-notification-viewport"
       data-alook-theme={activePackId}
       data-theme-mode={effectiveMode}
@@ -131,8 +133,9 @@ function ToastClose({
   tooltip,
   ...props
 }: ToastPrimitive.Close.Props & { tooltip?: React.ReactNode }) {
+  const t = useBaseT()
   const hoverCapable = useHoverCapable()
-  const resolvedTooltip = tooltip ?? props["aria-label"] ?? "Close"
+  const resolvedTooltip = tooltip ?? props["aria-label"] ?? t("app.close")
   const closeElement = (
     <ToastPrimitive.Close
       data-slot="message-notification-close"
@@ -202,12 +205,13 @@ function ToastIcon({ toastItem, icon }: { toastItem: ToastPrimitive.Root.ToastOb
 }
 
 function ToastList() {
+  const t = useBaseT()
   const { toasts } = ToastPrimitive.useToastManager<MessageNotificationData>()
 
   return toasts.map((toastItem) => {
     const icon = resolveToastIcon(toastItem)
     const hasIcon = Boolean(icon)
-    const closeLabel = toastItem.data?.closeLabel ?? "Close notification"
+    const closeLabel = toastItem.data?.closeLabel ?? t("app.ui.closeNotification")
 
     return (
       <Toast

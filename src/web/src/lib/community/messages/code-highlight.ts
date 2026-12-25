@@ -1,5 +1,6 @@
 import type { ShikiLanguage } from "../media/attachment-presentation"
 import type { LanguageRegistration } from "@shikijs/core"
+import { translate } from "@/lib/i18n"
 
 export const MAX_CODE_HIGHLIGHT_BYTES = 256 * 1024
 export const MAX_CODE_HIGHLIGHT_LINES = 2_000
@@ -87,10 +88,10 @@ function lineCount(content: string): number {
 
 function codeHighlightBudgetReason(content: string): string | null {
   if (new TextEncoder().encode(content).byteLength > MAX_CODE_HIGHLIGHT_BYTES) {
-    return "Syntax highlighting disabled for large files"
+    return translate("chat.block.highlightLarge")
   }
   if (lineCount(content) > MAX_CODE_HIGHLIGHT_LINES) {
-    return "Syntax highlighting disabled for long files"
+    return translate("chat.block.highlightLong")
   }
   return null
 }
@@ -156,7 +157,7 @@ export async function highlightCode(
     return {
       kind: "plain",
       lines: null,
-      reason: "Syntax highlighting unavailable",
+      reason: translate("chat.block.highlightFailed"),
     }
   }
 }

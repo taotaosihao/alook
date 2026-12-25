@@ -8,6 +8,7 @@ import { CommunityPanel } from "@/components/community/shell/community-panel"
 import type { OpenProfile } from "@/components/community/social/profile-types"
 import { tid } from "@/lib/community/testids"
 import type { GroupDmViewController } from "./use-group-dm-view"
+import { useT } from "@/lib/i18n"
 
 export type GroupDmHeaderModel = Pick<
   GroupDmViewController,
@@ -29,6 +30,7 @@ export function GroupDmHeader({
   onBack: () => void
   showThreadsTool?: boolean
 }) {
+  const t = useT()
   return (
     <ChannelHeader
       channel={group.displayName}
@@ -55,14 +57,14 @@ export function GroupDmHeader({
       }}
       allowFreeformRename={Boolean(group.onRename)}
       renameValue={group.rawName ?? ""}
-      renameTitle="Rename Group"
+      renameTitle={t("chat.dm.renameGroup")}
       onRename={group.onRename}
       onLeave={group.onLeave}
       leaveDescription={group.isCreator
-        ? "Ownership will automatically transfer to the earliest active human member. You'll lose access until invited back."
-        : "You'll lose access until invited back."}
+        ? t("chat.dm.leaveOwner")
+        : t("chat.dm.leaveInvited")}
       leaveDisabledReason={group.isLastHumanCreator
-        ? "You're the last human member — dissolve the group instead."
+        ? t("chat.dm.lastHuman")
         : undefined}
       onDissolve={group.onDissolve}
     />
@@ -74,13 +76,14 @@ export function GroupDmHero({
 }: {
   group: Pick<GroupDmViewController, "displayName" | "memberCount" | "memberPreviews">
 }) {
+  const t = useT()
   return (
     <div className="mb-4 flex flex-col items-start gap-2.5">
       <GroupDmAvatar members={group.memberPreviews} size={56} />
       <div>
         <h2 className="font-heading text-2xl font-medium tracking-tight text-foreground">{group.displayName}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Temporary group chat · {group.memberCount} / {MAX_GROUP_DM_MEMBERS} members.
+          {t("chat.dm.temporary", { count: group.memberCount, max: MAX_GROUP_DM_MEMBERS })}
         </p>
       </div>
     </div>

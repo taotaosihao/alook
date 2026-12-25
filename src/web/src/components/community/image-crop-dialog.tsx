@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Slider, SliderControl, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 import { ICON_CROP_MIN_ZOOM, ICON_CROP_MAX_ZOOM, ICON_CROP_OUTPUT_SIZE } from "@alook/shared"
 import { getCroppedIconBlob, buildCroppedIconFile } from "@/lib/community/media/image-crop"
+import { useT } from "@/lib/i18n"
 
 /**
  * Shared crop/zoom dialog for server icons (square) and user/bot avatars
@@ -36,6 +37,7 @@ export function ImageCropDialog({
   onCancel: () => void
   onCropped: (file: File) => void
 }) {
+  const t = useT()
   const [open, setOpen] = useState(true)
   const cropped = useRef<File | null>(null)
   const [crop, setCrop] = useAtom(useCreateAtom({ x: 0, y: 0 }))
@@ -53,13 +55,13 @@ export function ImageCropDialog({
     try {
       const blob = await getCroppedIconBlob(imageSrc, cropPixels, ICON_CROP_OUTPUT_SIZE)
       if (!blob) {
-        toast.error("Failed to process image — please try again")
+        toast.error(t("chat.misc.cropFailed"))
         return
       }
       cropped.current = buildCroppedIconFile(blob, originalFileName)
       setOpen(false)
     } catch (e) {
-      toast.error(getErrorMessage(e, "Failed to process image — please try again"))
+      toast.error(getErrorMessage(e, t("chat.misc.cropFailed")))
     } finally {
       setSaving(false)
     }
@@ -75,7 +77,7 @@ export function ImageCropDialog({
     }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Crop image</DialogTitle>
+          <DialogTitle>{t("chat.misc.crop")}</DialogTitle>
         </DialogHeader>
         <div data-base-ui-swipe-ignore="" className="relative h-80 w-full overflow-hidden rounded-md bg-muted">
           <Cropper
@@ -92,7 +94,7 @@ export function ImageCropDialog({
           />
         </div>
         <Slider
-          aria-label="Zoom"
+          aria-label={t("chat.common.zoom")}
           min={ICON_CROP_MIN_ZOOM}
           max={ICON_CROP_MAX_ZOOM}
           step={0.01}
@@ -107,9 +109,9 @@ export function ImageCropDialog({
           </SliderControl>
         </Slider>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="ghost" onClick={() => setOpen(false)}>{t("todos.cancel")}</Button>
           <Button onClick={save} disabled={!cropPixels || saving}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("todos.saving") : t("chat.common.save")}
           </Button>
         </DialogFooter>
       </DialogContent>

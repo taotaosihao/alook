@@ -5,12 +5,14 @@ import gsap from "gsap"
 import { useGSAP } from "@gsap/react"
 import { TileDefs, tileIds } from "./tile-defs"
 import { OT_EASE, breathe, comeOnline, goOffline } from "./tile-motion"
+import { useT } from "@/lib/i18n"
 
 // "Memory" — the agent's memory sources ORBIT around it (they belong to it &
 // persist). Each rides a ring, PAUSES at the top to reveal its label (memory.md /
 // experiences / timeline), then shrinks to an icon as it rotates on. On reset the
 // live self dims but the orbit keeps turning; on wake the agent relights.
 export function MemoryTile({ idPrefix = "ot-memory" }: { idPrefix?: string }) {
+  const t = useT()
   const ref = useRef<SVGSVGElement>(null)
   const id = tileIds(idPrefix)
 
@@ -69,9 +71,9 @@ export function MemoryTile({ idPrefix = "ot-memory" }: { idPrefix?: string }) {
   )
 
   const srcData = [
-    { cls: "ot-src0", icon: id.book, label: "Preferences" },
-    { cls: "ot-src1", icon: id.layers, label: "Notes" },
-    { cls: "ot-src2", icon: id.clock, label: "History" },
+    { cls: "ot-src0", icon: id.book, label: t("chat.tour.preferences") },
+    { cls: "ot-src1", icon: id.layers, label: t("chat.tour.notes") },
+    { cls: "ot-src2", icon: id.clock, label: t("chat.tour.history") },
   ]
 
   return (

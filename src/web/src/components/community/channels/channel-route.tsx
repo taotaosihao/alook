@@ -50,6 +50,7 @@ import { useCanonicalMessagesById, useRouteChannelProjection } from "@/lib/commu
 import { useNativeSystemNotificationConversationDismissal } from "@/hooks/community/use-native-system-notifications"
 import { tid } from "@/lib/community/testids"
 import type { MessageHeaderTitleState } from "./message-header"
+import { useT } from "@/lib/i18n"
 
 const LazyForumChannelSurface = createPreloadableLazy(
   () => import("../shell/community-me-routes-bundle").then(m => m.ForumChannelSurface),
@@ -166,6 +167,7 @@ function ChannelRouteLayer({ serverParam, channelId, targetHref, routeCommitted 
 }
 
 function ChannelRouteFrame(target: RouteTarget) {
+  const t = useT()
   const { serverId, serverParam, channelId, searchParams, routeModel, currentUser } = target
   const { navigation, breakpoint } = useCommunityRouteFrame()
   const focusedDesktop = useDesktopSlotId() !== null && breakpoint === "desktop"
@@ -201,7 +203,7 @@ function ChannelRouteFrame(target: RouteTarget) {
           <section
             data-alook={isThread ? "thread-panel" : undefined}
             data-testid={isThread ? tid.threadSplitPanel : undefined}
-            aria-label={isThread ? "Thread" : "Conversation"}
+            aria-label={isThread ? t("chat.common.thread") : t("chat.common.conversation")}
             className="flex min-h-0 min-w-0 flex-1 flex-col"
           >
             <ConversationActivityContext value={targetActivityActive}>
@@ -245,6 +247,7 @@ function ChannelTargetPane({
   serverId, serverParam, channelId, searchParams, routeCommitted,
   routeModel, anchorSeq, silentAnchorRestore = false, currentUser, breakpoint, navigationRef, onOpenChild,
 }: ChannelTargetPaneProps) {
+  const t = useT()
   const active = useConversationActivity()
   const presented = useConversationPresentation()
   const uiHandlers = useUiHandlers()
@@ -287,8 +290,8 @@ function ChannelTargetPane({
     childChannelName: isForumPostChild ? null : currentChannelMeta?.name,
     forumListName: null,
     threadListName: null,
-    fallback: isForumPostChild ? "Post" : "channel",
-  }), [channelInServer, currentChannelMeta, resolvedForumOpenerContent, isForumPostChild])
+    fallback: isForumPostChild ? t("chat.channel.post") : t("chat.channel.fallbackName"),
+  }), [channelInServer, currentChannelMeta, resolvedForumOpenerContent, isForumPostChild, t])
   const memberViewModel = useChannelMemberViewModel({
     serverId,
     channelId,
@@ -333,8 +336,8 @@ function ChannelTargetPane({
     if (isChildChannel) return
     void renameChannel
       .mutateAsync({ serverId, channelId, botDefaultPermission: permission })
-      .catch((error) => toastApiError(error, "Failed to update bot permissions"))
-  }, [channelId, isChildChannel, renameChannel, serverId])
+      .catch((error) => toastApiError(error, t("chat.channel.botPermFailed")))
+  }, [channelId, isChildChannel, renameChannel, serverId, t])
   const {
     isReadOnlyChannel,
     canPost: canPostInChannel,
@@ -399,9 +402,9 @@ function ChannelTargetPane({
   }, [currentChannelMeta?.parentChannelId, navigateAfterLeave, serverParam])
   const setNotificationLevel = useCallback((level: ChannelNotifLevel) => {
     setChannelNotif({ channelId, level }, {
-      onError: (error) => toastApiError(error, "Failed to update notification level"),
+      onError: (error) => toastApiError(error, t("chat.channel.notifFailed")),
     })
-  }, [channelId, setChannelNotif])
+  }, [channelId, setChannelNotif, t])
   const openProfile = useCallback<OpenProfile>((name, e, discriminator, userId) => {
     uiHandlers.openProfile?.(name, e, discriminator, userId)
   }, [uiHandlers])

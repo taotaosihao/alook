@@ -17,6 +17,7 @@ import { useHydratedClient } from "@/hooks/use-hydrated-client"
 import { clearCommunityColdEntryAttempts, retireCommunityColdEntryAttempt } from "@/lib/community/navigation/last-community-route"
 import { CommunityApplicationNavigation } from "@/contexts/community/application-navigation"
 import type { PersistedAccountIdentity } from "@/lib/query-persister"
+import { useT } from "@/lib/i18n"
 
 const entry = createPreloadableLazy(
   () => import("./community-authenticated-entry").then(module => module.CommunityAuthenticatedEntry),
@@ -33,6 +34,7 @@ export function CommunityLayoutClient() {
 }
 
 function CommunityAccountEntry({ pathname }: { pathname: string }) {
+  const t = useT()
   const session = useSession()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -91,8 +93,8 @@ function CommunityAccountEntry({ pathname }: { pathname: string }) {
 
   if (!currentUser) return <CommunityAccountPendingFrame pathname={pathname}>
     {session.error || signOutFailed ? <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8" role="alert">
-      <p>Couldn&apos;t check your account.</p>
-      <Button variant="outline" onClick={() => { setRetry(value => value + 1); void session.refetch() }}>Retry</Button>
+      <p>{t("app.shell.accountError")}</p>
+      <Button variant="outline" onClick={() => { setRetry(value => value + 1); void session.refetch() }}>{t("app.retry")}</Button>
     </div> : undefined}
   </CommunityAccountPendingFrame>
 

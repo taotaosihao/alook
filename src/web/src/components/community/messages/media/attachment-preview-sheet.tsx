@@ -26,6 +26,7 @@ import {
   fileDownloadStatusText,
   useFileDownload,
 } from "@/lib/file-download"
+import { useT, translate } from "@/lib/i18n"
 
 export const CodePreview = createPreloadableLazy(
   () => import("./code-preview").then((module) => module.CodePreview),
@@ -33,11 +34,11 @@ export const CodePreview = createPreloadableLazy(
     <div
       data-testid={tid.codePreview}
       role="status"
-      aria-label="Loading syntax highlighter"
+      aria-label={translate("chat.media.loadingHighlighter")}
       aria-busy="true"
       className="flex min-h-40 flex-col gap-2.5 p-4"
     >
-      <span className="sr-only">Loading syntax highlighter…</span>
+      <span className="sr-only">{translate("chat.media.loadingHighlighterDots")}</span>
       {["w-2/5", "w-3/4", "w-3/5", "w-4/5", "w-1/2", "w-2/3"].map((width, index) => (
         <div key={index} aria-hidden="true" className="flex items-center gap-3">
           <Skeleton className="h-3.5 w-6 shrink-0 rounded" />
@@ -55,11 +56,11 @@ export const PdfPreview = createPreloadableLazy(
     <div
       data-testid={tid.pdfPreviewStatus}
       role="status"
-      aria-label="Loading PDF renderer"
+      aria-label={translate("chat.media.loadingPdfRenderer")}
       aria-busy="true"
       className="flex min-h-40 flex-col items-center p-4"
     >
-      <span className="sr-only">Loading PDF renderer…</span>
+      <span className="sr-only">{translate("chat.media.loadingPdfRendererDots")}</span>
       <div aria-hidden="true" className="w-full max-w-2xl space-y-3 rounded-lg border border-border/60 bg-background p-6">
         <Skeleton className="h-5 w-1/3 rounded" />
         <Skeleton className="h-3.5 w-full rounded" />
@@ -81,6 +82,7 @@ type PreviewState =
 const IDLE_STATE: PreviewState = { status: "idle", content: null, error: null }
 
 function AttachmentPreviewDownload({ attachment }: { attachment: FileAttachment }) {
+  const t = useT()
   const download = useFileDownload(attachment)
   const statusText = fileDownloadStatusText(download.state)
   const Icon = download.state.status === "downloading"
@@ -102,7 +104,7 @@ function AttachmentPreviewDownload({ attachment }: { attachment: FileAttachment 
       className="h-11 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground sm:h-7"
     >
       <Icon className={`size-3.5 ${download.state.status === "downloading" ? "animate-spin motion-reduce:animate-none" : ""}`} />
-      {download.state.status === "downloading" ? "Cancel download" : statusText ?? "Download"}
+      {download.state.status === "downloading" ? t("chat.common.cancelDownload") : statusText ?? t("chat.common.download")}
     </Button>
   )
 }
@@ -120,15 +122,15 @@ export async function readAttachmentBytes(
   maxBytes: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  if (!response.ok) throw new Error(`Couldn’t load this attachment (${response.status})`)
+  if (!response.ok) throw new Error(translate("chat.media.loadStatusFailed", { status: response.status }))
   const declaredLength = Number(response.headers.get("content-length"))
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    throw new Error("This file is too large to preview")
+    throw new Error(translate("chat.media.tooLarge"))
   }
   if (!response.body) {
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError")
-    if (bytes.byteLength > maxBytes) throw new Error("This file is too large to preview")
+    if (bytes.byteLength > maxBytes) throw new Error(translate("chat.media.tooLarge"))
     return bytes
   }
 
@@ -144,7 +146,7 @@ export async function readAttachmentBytes(
       byteLength += value.byteLength
       if (byteLength > maxBytes) {
         await reader.cancel()
-        throw new Error("This file is too large to preview")
+        throw new Error(translate("chat.media.tooLarge"))
       }
       chunks.push(value)
     }
@@ -172,6 +174,7 @@ export function AttachmentPreviewSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const t = useT()
   const owner = useApplicationOwner()
   const [retained, setRetained] = useState<FileAttachment | null>(null)
   const [retainedData, setRetainedData] = useState<PreviewState | null>(null)
@@ -182,8 +185,8 @@ export function AttachmentPreviewSheet({
   const selected = (open ? attachment : null) ?? retained
   const presentation = selected ? resolveAttachmentPresentation(selected.name, selected.contentType) : null
   const maxBytes = presentation?.previewKind === "pdf" ? MAX_PDF_ATTACHMENT_PREVIEW_BYTES : MAX_TEXT_ATTACHMENT_PREVIEW_BYTES
-  const unavailable = !presentation?.previewKind ? "This file type can’t be previewed"
-    : selected?.sizeBytes !== undefined && selected.sizeBytes > maxBytes ? "This file is too large to preview" : null
+  const unavailable = !presentation?.previewKind ? t("chat.media.noPreviewType")
+    : selected?.sizeBytes !== undefined && selected.sizeBytes > maxBytes ? t("chat.media.tooLarge") : null
   const content = useQuery({
     queryKey: applicationKey(owner, "attachment-preview", open ? selected?.url ?? null : null, presentation?.previewKind ?? null, maxBytes),
     enabled: open && selected !== null && unavailable === null, gcTime: 0, staleTime: Infinity, retry: false,
@@ -191,7 +194,7 @@ export function AttachmentPreviewSheet({
       const token = captureApplicationOwner(owner)
       const assert = () => assertApplicationOwner(token, signal)
       assert()
-      if (!selected || !presentation?.previewKind) throw new Error("No attachment selected")
+      if (!selected || !presentation?.previewKind) throw new Error(t("chat.media.noneSelected"))
       try {
         const response = await fetchAttachmentResponse(selected.url, {
           signal,
@@ -218,7 +221,7 @@ export function AttachmentPreviewSheet({
   const preview: PreviewState = !selected ? IDLE_STATE
     : unavailable ? { status: "error", content: null, error: unavailable }
     : !open ? (retainedData ?? IDLE_STATE)
-    : content.isError ? { status: "error", content: null, error: content.error instanceof Error ? content.error.message : "Couldn’t load this attachment" }
+    : content.isError ? { status: "error", content: null, error: content.error instanceof Error ? content.error.message : t("chat.media.loadFailed") }
     : content.data ?? { status: "loading", content: null, error: null }
   const size = selected
     ? formatAttachmentSize(selected.sizeBytes) || selected.size
@@ -235,13 +238,13 @@ export function AttachmentPreviewSheet({
           setRetainedData(null)
         }
       }}
-      title={selected?.name ?? "Attachment"}
+      title={selected?.name ?? t("chat.common.attachment")}
       description={[selected?.contentType || presentation?.category, size].filter(Boolean).join(" · ")}
       footer={selected && (
         <AttachmentPreviewDownload attachment={selected} />
       )}
       resizable
-      closeLabel="Close attachment preview"
+      closeLabel={t("chat.media.closePreview")}
       contentTestId={tid.attachmentPreviewSheet}
       bodyTestId={tid.attachmentPreviewContent}
       bodyClassName={cn(
@@ -264,11 +267,11 @@ export function AttachmentPreviewSheet({
       {preview.status === "loading" && (
         <div
           role="status"
-          aria-label="Loading preview"
+          aria-label={t("chat.media.loadingPreview")}
           aria-busy="true"
           className="flex min-h-40 flex-col p-4"
         >
-          <span className="sr-only">Loading preview…</span>
+          <span className="sr-only">{t("chat.media.loadingPreviewDots")}</span>
           {presentation?.previewKind === "pdf" ? (
             <div aria-hidden="true" className="mx-auto w-full max-w-2xl space-y-3 rounded-lg border border-border/60 bg-background p-6">
               <Skeleton className="h-5 w-1/3 rounded" />
@@ -290,7 +293,7 @@ export function AttachmentPreviewSheet({
         </div>
       )}
       {preview.status === "error" && (
-        <div role="alert" className="flex flex-1 flex-col px-4"><EmptyState icon={FileWarning} label="Preview unavailable" description={preview.error} /></div>
+        <div role="alert" className="flex flex-1 flex-col px-4"><EmptyState icon={FileWarning} label={t("chat.media.previewUnavailable")} description={preview.error} /></div>
       )}
       {preview.status === "ready" && preview.kind === "text" && presentation?.previewKind === "markdown" && (
         <MessageBody text={preview.content} />

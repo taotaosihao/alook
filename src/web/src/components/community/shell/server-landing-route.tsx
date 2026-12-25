@@ -17,12 +17,14 @@ import { useBreakpoint } from "@/hooks/use-mobile"
 import { toastApiError } from "@/lib/api/client"
 import { getLastChannel, resolveCommunityLandingHref } from "@/lib/community/navigation/last-channel"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
+import { useT } from "@/lib/i18n"
 
 const createChannelDialogLazy = createPreloadableLazy(
   () => import("./shell-overlays-bundle").then((module) => module.CreateChannelDialog),
 )
 
 export default function ServerDefaultPage() {
+  const t = useT()
   const { serverId } = useCommunityServerRoute()
   const { router, searchParams } = useCommunityModuleLocation()
   const currentUser = useCurrentUser()
@@ -64,11 +66,11 @@ export default function ServerDefaultPage() {
       <>
         <EmptyState
           icon={Hash}
-          label="No channels yet"
+          label={t("app.landing.noChannels")}
           description={
             isAdmin
-              ? "Create your first channel to start organizing conversations."
-              : "Channels will appear here once an admin adds them."
+              ? t("app.landing.createFirst")
+              : t("app.landing.waitAdmin")
           }
           action={
             isAdmin ? (
@@ -79,7 +81,7 @@ export default function ServerDefaultPage() {
                 onClick={() => setCreateOpen(true)}
               >
                 <Plus aria-hidden="true" className="size-4" />
-                Create channel
+                {t("app.landing.createChannel")}
               </Button>
             ) : undefined
           }
@@ -105,7 +107,7 @@ export default function ServerDefaultPage() {
                 router.replace(channelHref(serverId, res.channel.id))
               })
               .catch((error) => {
-                toastApiError(error, "Failed to create channel")
+                toastApiError(error, t("app.channel.createError"))
               })
           },
         })}

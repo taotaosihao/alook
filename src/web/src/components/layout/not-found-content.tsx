@@ -7,7 +7,7 @@ import technostalgia from "@/components/brand/technostalgia";
 import { buttonVariants } from "@/components/ui/button";
 import { TypewriterVisual } from "@/components/brand/typewriter-visual";
 import { useHydratedClient } from "@/hooks/use-hydrated-client";
-import { useT } from "@/lib/i18n";
+import { useBaseT } from "@/lib/i18n/base"
 import { resolveErrorHomeHref } from "@/lib/native-app-routes";
 
 export function NotFoundContent({
@@ -17,7 +17,7 @@ export function NotFoundContent({
 	hardHomeNavigation?: boolean;
 	homeHref?: string;
 }) {
-	const t = useT();
+	const t = useBaseT();
 	const pathname = usePathname();
 	const hydrated = useHydratedClient();
 	const resolvedHomeHref = resolveErrorHomeHref(homeHref, pathname, hydrated && isTauri());

@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils"
 import { WorkMachineLabel } from "./work-running-bars"
 import { WorkThreadFramelessTitleInput } from "./work-thread-hero"
 import { WorkHeaderWaitingBadge } from "./work-thread-view-sections"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_TYPING_NAMES: string[] = []
 const EMPTY_PANEL_PINNED: Msg[] = []
@@ -104,9 +105,10 @@ export function WorkThreadHeader({
   onToggleArchive: () => void
   onDeleteThread: () => void
 }) {
+  const t = useT()
   return (
     <MessageHeader
-      leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label="Back to threads" />}
+      leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label={t("chat.work.back")} />}
       identityClassName="min-w-0 flex-1 gap-2.5"
       identity={
         <>
@@ -114,8 +116,8 @@ export function WorkThreadHeader({
             type="button"
             data-channel-header-icon
             disabled={isActive}
-            aria-label={`Agent settings (${compactRuntime})`}
-            title={isActive ? compactRuntime : "Change model or effort"}
+            aria-label={t("chat.work.agentSettings", { agent: compactRuntime })}
+            title={isActive ? compactRuntime : t("chat.work.changeModel")}
             onClick={onOpenRuntimePicker}
             className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md bg-muted text-foreground transition-transform active:translate-y-0.5 disabled:cursor-default disabled:active:translate-y-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
@@ -137,11 +139,11 @@ export function WorkThreadHeader({
                 <>
                   <span
                     data-testid="work-thread-header-title"
-                    title="Double-click to rename"
+                    title={t("chat.work.renameHint")}
                     onDoubleClick={onStartRename}
                     className="min-w-0 cursor-text truncate text-sm font-semibold leading-5 tracking-tight text-foreground"
                   >
-                    {thread.title || "New thread"}
+                    {thread.title || t("chat.common.newThread")}
                   </span>
                   <WorkHeaderWaitingBadge
                     channelId={channelId}
@@ -149,7 +151,7 @@ export function WorkThreadHeader({
                     activeTurnId={thread.activeTurnId}
                   />
                   {thread.archivedAt && (
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Archived</span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{t("chat.common.archived")}</span>
                   )}
                 </>
               )}
@@ -198,7 +200,7 @@ export function WorkThreadHeader({
                     variant="ghost"
                     size="sm"
                     disabled={stopping}
-                    title="Stop (Esc)"
+                    title={t("chat.work.stopEsc")}
                     data-testid="work-thread-stop-button"
                     className="h-8 min-h-8 shrink-0 gap-1.5 border border-destructive/25 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-7 sm:min-h-0"
                     onClick={onStopThread}
@@ -206,19 +208,19 @@ export function WorkThreadHeader({
                 }
               >
                 <Square className="size-2.5 fill-current" />
-                <span>{stopping ? "Stopping…" : "Stop"}</span>
+                <span>{stopping ? t("chat.work.stopping") : t("chat.media.stop")}</span>
               </TooltipTrigger>
-              <TooltipContent>Stop (Esc)</TooltipContent>
+              <TooltipContent>{t("chat.work.stopEsc")}</TooltipContent>
             </Tooltip>
           )}
           <IconButton
             variant="ghost"
             size="icon-sm"
-            aria-label="Members"
+            aria-label={t("chat.common.members")}
             aria-pressed={membersOpen}
             data-testid="work-thread-members-button"
             onClick={onToggleMembers}
-            tooltip="Members"
+            tooltip={t("chat.common.members")}
             className={cn(
               "text-muted-foreground hover:text-foreground",
               membersOpen && "bg-accent text-foreground",
@@ -232,27 +234,27 @@ export function WorkThreadHeader({
                 render={
                   <TooltipTrigger
                     render={
-                      <Button variant="ghost" size="icon-sm" aria-label="Thread actions" className="-mr-3 size-11 sm:mr-0 sm:size-7" />
+                      <Button variant="ghost" size="icon-sm" aria-label={t("chat.work.actions")} className="-mr-3 size-11 sm:mr-0 sm:size-7" />
                     }
                   />
                 }
               >
                 <MoreHorizontal className="size-4 text-muted-foreground" />
               </DropdownMenuTrigger>
-              <TooltipContent>Thread actions</TooltipContent>
+              <TooltipContent>{t("chat.work.actions")}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={onStartRename}><Pencil className="size-4" /><span>Rename</span></DropdownMenuItem>
+              <DropdownMenuItem onClick={onStartRename}><Pencil className="size-4" /><span>{t("chat.common.rename")}</span></DropdownMenuItem>
               <DropdownMenuItem onClick={onTogglePin}>
                 {thread.pinnedAt ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-                <span>{thread.pinnedAt ? "Unpin thread" : "Pin thread"}</span>
+                <span>{thread.pinnedAt ? t("chat.common.unpinThread") : t("chat.common.pinThread")}</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={onToggleArchive}>
                 {thread.archivedAt ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
-                <span>{thread.archivedAt ? "Unarchive thread" : "Archive thread"}</span>
+                <span>{thread.archivedAt ? t("chat.common.unarchiveThread") : t("chat.common.archiveThread")}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onDeleteThread}><Trash2 className="size-4" /><span>Delete thread</span></DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={onDeleteThread}><Trash2 className="size-4" /><span>{t("chat.common.deleteThread")}</span></DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

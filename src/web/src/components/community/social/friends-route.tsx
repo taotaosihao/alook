@@ -21,8 +21,10 @@ import {
 } from "@/hooks/community/mutations"
 import { toast } from "sonner"
 import { toastApiError } from "@/lib/api/client"
+import { useT } from "@/lib/i18n"
 
 export default function MeFriendsPage() {
+  const t = useT()
   const { router, searchParams } = useCommunityModuleLocation()
   const queryClient = useContext(QueryClientContext)
   const navigation = useContext(CommunityRouteContext)?.navigation
@@ -42,7 +44,7 @@ export default function MeFriendsPage() {
   const createOrGetDm = useCreateOrGetDm()
 
   if (isInitialError) {
-    return <ConversationResolutionErrorFrame title="Couldn't load friends" retrying={isFetching} onRetry={() => { void refetch({ cancelRefetch: false }) }} />
+    return <ConversationResolutionErrorFrame title={t("people.social.couldntLoadFriends")} retrying={isFetching} onRetry={() => { void refetch({ cancelRefetch: false }) }} />
   }
 
   return (
@@ -62,9 +64,9 @@ export default function MeFriendsPage() {
       onAccept={async (id) => {
         try {
           await acceptFriendRequest.mutateAsync({ friendshipId: id })
-          toast("Friend request accepted")
+          toast(t("people.social.friendRequestAccepted"))
         } catch (error) {
-          toastApiError(error, "Failed to accept request")
+          toastApiError(error, t("people.social.failedToAcceptRequest"))
           throw error
         }
       }}
@@ -72,7 +74,7 @@ export default function MeFriendsPage() {
         try {
           await rejectFriendRequest.mutateAsync({ friendshipId: id })
         } catch (error) {
-          toastApiError(error, "Failed to reject request")
+          toastApiError(error, t("people.social.failedToRejectRequest"))
           throw error
         }
       }}
@@ -81,34 +83,34 @@ export default function MeFriendsPage() {
         // bots') are real community_friendship rows cancelled via DELETE.
         cancelBotFriendRequest.mutate(
           { requestId: id },
-          { onError: (e) => toastApiError(e, "Failed to cancel request") },
+          { onError: (e) => toastApiError(e, t("people.social.failedToCancelRequest")) },
         )
       }
       onUnblock={(id) =>
         unblockUser.mutate(
           { userId: id },
           {
-            onSuccess: () => toast("User unblocked"),
-            onError: (e) => toastApiError(e, "Failed to unblock user"),
+            onSuccess: () => toast(t("people.social.userUnblocked")),
+            onError: (e) => toastApiError(e, t("people.social.failedToUnblockUser")),
           },
         )
       }
       onSendRequest={async ({ userId, username }) => {
         try {
           await sendFriendRequest.mutateAsync({ userId, username })
-          toast("Friend request sent")
+          toast(t("people.social.friendRequestSent"))
           return true
         } catch (e) {
-          toastApiError(e, "Failed to send friend request")
+          toastApiError(e, t("people.social.failedToSendFriendRequest"))
           return false
         }
       }}
       onRemoveFriend={async (id) => {
         try {
           await removeFriend.mutateAsync({ friendshipId: id })
-          toast("Friend removed")
+          toast(t("people.social.friendRemoved"))
         } catch (e) {
-          toastApiError(e, "Failed to remove friend")
+          toastApiError(e, t("people.social.failedToRemoveFriend"))
           throw e
         }
       }}
@@ -116,8 +118,8 @@ export default function MeFriendsPage() {
         blockUser.mutate(
           { userId: id },
           {
-            onSuccess: () => toast("User blocked"),
-            onError: (e) => toastApiError(e, "Failed to block user"),
+            onSuccess: () => toast(t("people.social.userBlocked")),
+            onError: (e) => toastApiError(e, t("people.social.failedToBlockUser")),
           },
         )
       }
@@ -137,7 +139,7 @@ export default function MeFriendsPage() {
           if (data.conversation.id) uiHandlers.navigatePath?.(`/c/me/${data.conversation.id}`)
         } catch (e) {
           if (!isCurrent()) return
-          toastApiError(e, "Failed to open DM")
+          toastApiError(e, t("people.social.failedToOpenDm"))
         }
       }}
     />

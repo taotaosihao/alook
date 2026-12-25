@@ -8,6 +8,7 @@ import {
   type CommunityMachineUpdateStatus,
   type DaemonUpdateStatusCode,
 } from "@alook/shared"
+import { translate, type MessageKey } from "@/lib/i18n"
 import { getErrorMessage, type ApiRequestOptions } from "@/lib/api/client"
 import { fetchLatestDaemonVersion } from "@/lib/api/config"
 import type { PresenceMachineEventContext } from "./handler-context"
@@ -16,29 +17,26 @@ export const DAEMON_UPDATE_TIMEOUT_MS = 180_000
 export const MACHINE_UPDATE_REQUEST_TIMEOUT_MS = 15_000
 export const LATEST_DAEMON_VERSION_QUERY_KEY = ["community", "latest-daemon-version"] as const
 
-const UPDATE_TIMEOUT_REASON = "Update didn’t finish."
-const REQUEST_TIMEOUT_REASON = "Couldn’t confirm the update started. Check the machine before retrying."
-
-const DAEMON_UPDATE_STATUS_MESSAGES: Readonly<Record<DaemonUpdateStatusCode, string>> = {
-  permission_denied: "Permission denied — check folder permissions or update manually on this machine.",
-  not_newer: "The update isn’t ready yet. Wait a minute and try again.",
-  npm_not_found: "Required tools weren’t found on this machine. Install Node.js or update manually.",
-  network_error: "Network error while downloading the update. Check your connection and try again.",
-  helper_timeout: "Update didn’t finish in time. Try again or update manually on this machine.",
-  ownership_mismatch: "Alook on this machine restarted before the update started. Try again.",
-  node_unsupported: "This machine’s Node.js version is too old for this update.",
-  rollback_ready: "Update failed to start and rolled back to the previous version.",
-  replacement_failed: "Alook couldn’t restart after updating. Try again or update manually on this machine.",
-  helper_started: "Update started.",
-  update_failed: "Update didn’t finish. Try again or update manually on this machine.",
+const DAEMON_UPDATE_STATUS_MESSAGES: Readonly<Record<DaemonUpdateStatusCode, MessageKey>> = {
+  permission_denied: "app.updateStatus.permission_denied",
+  not_newer: "app.updateStatus.not_newer",
+  npm_not_found: "app.updateStatus.npm_not_found",
+  network_error: "app.updateStatus.network_error",
+  helper_timeout: "app.updateStatus.helper_timeout",
+  ownership_mismatch: "app.updateStatus.ownership_mismatch",
+  node_unsupported: "app.updateStatus.node_unsupported",
+  rollback_ready: "app.updateStatus.rollback_ready",
+  replacement_failed: "app.updateStatus.replacement_failed",
+  helper_started: "app.updateStatus.helper_started",
+  update_failed: "app.updateStatus.update_failed",
 }
 
 function isTimeoutError(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "TimeoutError"
 }
 
-export function formatMachineUpdateRequestError(error: unknown, fallback = "Update didn’t start."): string {
-  if (isTimeoutError(error)) return REQUEST_TIMEOUT_REASON
+export function formatMachineUpdateRequestError(error: unknown, fallback = translate("app.updateStatus.notStarted")): string {
+  if (isTimeoutError(error)) return translate("app.error.updateTimeout")
   const message = getErrorMessage(error, fallback).replace(/[\r\n\x00-\x1f]+/g, " ").trim().slice(0, 180)
   return message || fallback
 }
@@ -148,14 +146,14 @@ function flushExpiredEntries(store: MachineUpdateStore): void {
         phase: "failed",
         requestId: entry.requestId,
         baselineVersion: entry.baselineVersion,
-        reason: UPDATE_TIMEOUT_REASON,
+        reason: translate("app.updateStatus.notFinished"),
       })
       timedOut.push(id)
     }
   }
   if (timedOut.length === 0) return
   commitStore(store)
-  for (const id of timedOut) notifyFailureListeners(store, id, UPDATE_TIMEOUT_REASON, true)
+  for (const id of timedOut) notifyFailureListeners(store, id, translate("app.updateStatus.notFinished"), true)
 }
 
 function scheduleStoreTimer(store: MachineUpdateStore): void {
@@ -219,7 +217,7 @@ export function settleMachineUpdates(
       phase: "failed",
       requestId,
       baselineVersion: current.baselineVersion,
-      reason: failureReasons?.[id] ?? "Update didn’t start.",
+      reason: failureReasons?.[id] ?? translate("app.updateStatus.notStarted"),
     })
     settledFailedIds.push(id)
     changed = true
@@ -291,7 +289,7 @@ export function handleMachineUpdateStatus(
   const store = getStore(queryClient, true)
   const current = store.entries.get(event.machineId)
   const wasActive = isMachineUpdateActive(current)
-  const reason = DAEMON_UPDATE_STATUS_MESSAGES[event.code]
+  const reason = translate(DAEMON_UPDATE_STATUS_MESSAGES[event.code])
   store.entries.set(event.machineId, {
     phase: "failed",
     requestId: current?.requestId ?? nextRequestId(),

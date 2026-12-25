@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "./empty-state"
+import { useT } from "@/lib/i18n"
 
 export type PeoplePickerAsyncState = {
   resolved: boolean
@@ -119,6 +120,7 @@ export function PeoplePickerBody({
   onRetry: () => void
   children?: ReactNode
 }) {
+  const t = useT()
   if (state === "loading") return loading
   if (state === "error") {
     return (
@@ -134,17 +136,17 @@ export function PeoplePickerBody({
         </div>
         <p className="max-w-65 text-sm text-muted-foreground">{errorMessage}</p>
         <Button size="sm" variant="outline" disabled={retrying} onClick={onRetry}>
-          {retrying ? "Retrying…" : "Retry"}
+          {retrying ? t("chat.common.retrying") : t("todos.retry")}
         </Button>
       </div>
     )
   }
   return (
     <>
-      {refreshFailed && <div role="alert" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"><span>{"Couldn't refresh people."}</span><Button size="sm" variant="outline" disabled={retrying} onClick={onRetry}>{retrying ? "Retrying…" : "Retry"}</Button></div>}
+      {refreshFailed && <div role="alert" className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"><span>{t("chat.misc.peopleFailed")}</span><Button size="sm" variant="outline" disabled={retrying} onClick={onRetry}>{retrying ? t("chat.common.retrying") : t("todos.retry")}</Button></div>}
       {state === "ready" ? children : <EmptyState
       icon={state === "search-empty" ? Search : Users}
-      label={state === "search-empty" ? "No matches." : emptyMessage}
+      label={state === "search-empty" ? t("chat.misc.noMatches") : emptyMessage}
       description={state === "empty" ? emptyDescription : undefined}
       action={state === "empty" ? emptyAction : undefined}
       />}

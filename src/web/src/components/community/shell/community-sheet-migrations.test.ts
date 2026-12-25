@@ -80,7 +80,7 @@ describe("CommunitySheet migrations", () => {
   it("leaves Attachment Preview with one wrapper-owned close entry", () => {
     const source = rawContractInput1
 
-    expect(source).toContain('closeLabel="Close attachment preview"')
+    expect(source).toContain('closeLabel={t("chat.media.closePreview")}')
     expect(source).not.toContain("ArrowLeft")
     expect(source).not.toContain("<X")
   })

@@ -95,6 +95,7 @@ import {
   WorkThreadFooterBanners,
 } from "./work-thread-view-sections"
 import { WorkTurnRetryContext, type WorkTurnRetryContextValue } from "./work-turn-retry-context"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_QUEUED_PROMPTS: readonly WorkQueuedPrompt[] = []
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
@@ -124,6 +125,7 @@ const EMPTY_OWNER_BOT_MEMBERS: Member[] = []
 export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack, onDeleted, onColdEntryMissing }: {
   channelId: string; routeCommitted?: boolean; onMobileBack: () => void; onDeleted: () => void; onColdEntryMissing?: () => void
 }) {
+  const t = useT()
   const bp = useBreakpoint()
   const isMobile = bp === "mobile"
   const currentUser = useCurrentUser()
@@ -424,10 +426,10 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
   )
   const resolveUserName = useCallback(
     (userId: string) => {
-      if (userId === currentUser.id) return currentUser.name || "You"
+      if (userId === currentUser.id) return currentUser.name || t("chat.common.you")
       return ownerBotById.get(userId)?.name ?? registry?.collections.profiles.get(userId)?.name ?? userId
     },
-    [currentUser.id, currentUser.name, ownerBotById, registry],
+    [currentUser.id, currentUser.name, ownerBotById, registry, t],
   )
   const handleReply = useCallback((messageId: string) => {
     const msg = dmFeed.messages.find((m) => m.id === messageId)
@@ -443,13 +445,13 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
         authorName: msg.workTurn
           ? compactRuntimeLabel(msg.workTurn.runtime)
           : isWorkAgentCard
-            ? (thread ? compactRuntimeLabel(thread.runtime) : "Work Agent")
+            ? (thread ? compactRuntimeLabel(thread.runtime) : t("chat.common.workAgent"))
             : (msg.authorName || resolveUserName(authorId ?? currentUser.id)),
         text,
       },
     })
     composerRef.current?.focusEditor()
-  }, [channelId, currentUser.id, dmFeed.messages, resolveUserName, thread])
+  }, [channelId, currentUser.id, dmFeed.messages, resolveUserName, thread, t])
   const handleCopy = useCallback((messageId: string, selectedText?: string) => {
     const msg = dmFeed.messages.find((m) => m.id === messageId)
     const content = msg
@@ -457,12 +459,12 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
       : ""
     if (content) {
       void navigator.clipboard?.writeText(content)
-      toast("Copied to clipboard")
+      toast(t("chat.common.copiedToClipboard"))
     }
-  }, [dmFeed.messages])
+  }, [dmFeed.messages, t])
   const handleDeleteMessage = useCallback(async (messageId: string) => { await deleteMessage.mutateAsync({ channelId, messageId }) }, [channelId, deleteMessage])
   const handleUpdateThread = useCallback((patch: { title?: string; model?: string | null; effort?: string | null; pinned?: boolean; archived?: boolean }) => {
-    updateThread.mutate({ channelId, ...patch }, { onError: (err) => toastApiError(err, "Failed to update thread") })
+    updateThread.mutate({ channelId, ...patch }, { onError: (err) => toastApiError(err, t("chat.work.updateFailed")) })
     if (thread && (patch.model !== undefined || patch.effort !== undefined)) {
       const nextModel = patch.model !== undefined ? patch.model : thread.model
       const nextEffort = patch.effort !== undefined ? patch.effort : thread.effort
@@ -480,7 +482,7 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
         })
       }
     }
-  }, [channelId, thread, updateProject, updateThread])
+  }, [channelId, thread, updateProject, updateThread, t])
 
   const handleTogglePin = useCallback(() => {
     if (!thread) return
@@ -490,17 +492,17 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
       {
         onSuccess: () => {
           if (!nextPinned) {
-            scheduleUndo("Thread unpinned", () => {
+            scheduleUndo(t("chat.work.unpinned"), () => {
               void updateThread.mutateAsync({ channelId, pinned: true }).catch((err) => {
-                toastApiError(err, "Failed to restore pin")
+                toastApiError(err, t("chat.work.restorePinFailed"))
               })
             })
           }
         },
-        onError: (err) => toastApiError(err, nextPinned ? "Failed to pin thread" : "Failed to unpin thread"),
+        onError: (err) => toastApiError(err, nextPinned ? t("chat.work.pinFailed") : t("chat.work.unpinFailed")),
       },
     )
-  }, [channelId, scheduleUndo, thread, updateThread])
+  }, [channelId, scheduleUndo, thread, updateThread, t])
 
   const handleToggleArchive = useCallback(() => {
     if (!thread) return
@@ -510,30 +512,30 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
       {
         onSuccess: () => {
           if (nextArchived) {
-            scheduleUndo("Thread archived", () => {
+            scheduleUndo(t("chat.work.archived"), () => {
               void updateThread.mutateAsync({ channelId, archived: false })
                 .then(() => {
                   uiHandlers.navigatePath(workThreadHref(channelId))
                 })
                 .catch((err) => {
-                  toastApiError(err, "Failed to restore thread")
+                  toastApiError(err, t("chat.work.restoreFailed"))
                 })
             })
           }
         },
-        onError: (err) => toastApiError(err, nextArchived ? "Failed to archive thread" : "Failed to unarchive thread"),
+        onError: (err) => toastApiError(err, nextArchived ? t("chat.work.archiveFailed") : t("chat.work.unarchiveFailed")),
       },
     )
-  }, [channelId, scheduleUndo, thread, uiHandlers, updateThread])
+  }, [channelId, scheduleUndo, thread, uiHandlers, updateThread, t])
 
   const handleRespondPendingInput = useCallback(async (payload: WorkPendingInputResponse) => {
     try {
       await respondInput.mutateAsync({ channelId, ...payload })
     } catch (err) {
-      toastApiError(err, "Failed to send response")
+      toastApiError(err, t("chat.work.responseFailed"))
       throw err
     }
-  }, [channelId, respondInput])
+  }, [channelId, respondInput, t])
 
   const handleRemoveQueuedPrompt = useCallback((queueId: string) => {
     if (queueId.startsWith(OPTIMISTIC_QUEUE_ID_PREFIX)) return
@@ -547,7 +549,7 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
     dequeuePrompt.mutate(
       { channelId, queueId },
       {
-        onError: (err) => toastApiError(err, "Failed to remove queued prompt"),
+        onError: (err) => toastApiError(err, t("chat.work.removeQueuedFailed")),
         onSettled: () => {
           setRemovingQueueState((current) => {
             if (current.channelId !== channelId || !current.ids.has(queueId)) return current
@@ -558,11 +560,11 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
         },
       },
     )
-  }, [channelId, dequeuePrompt])
+  }, [channelId, dequeuePrompt, t])
 
   const handleStopThread = useCallback(() => {
-    stopThread.mutate(channelId, { onError: (e) => toastApiError(e, "Couldn't stop this task") })
-  }, [channelId, stopThread])
+    stopThread.mutate(channelId, { onError: (e) => toastApiError(e, t("chat.work.stopFailed")) })
+  }, [channelId, stopThread, t])
 
   const handleCancelReply = useCallback(() => {
     setReplyState({ channelId, target: null })
@@ -666,7 +668,7 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
   const showLiveTurn = Boolean(thread && ((isActiveThread && !activeTurnPersisted) || (liveTurnId && !liveTurnPersisted)))
   const lastMsg = visibleMessages.at(-1)
   const retryDisabled = !machineOnline || sendTurn.isPending
-  const retryDisabledReason = !machineOnline ? "Machine offline" : undefined
+  const retryDisabledReason = !machineOnline ? t("chat.common.machineOffline") : undefined
   const retryablePersistedMessageId =
     !isActiveThread
     && !showLiveTurn
@@ -710,11 +712,11 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkLiveSnapshotSync channelId={channelId} thread={null} machineOnline={machineOnline} currentUserId={currentUser.id} />
-        <MessageHeader leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label="Back to threads" />} identity={<span className="text-sm text-muted-foreground">{threadsQuery.isPending ? "Loading thread…" : "Thread unavailable"}</span>} />
+        <MessageHeader leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label={t("chat.work.back")} />} identity={<span className="text-sm text-muted-foreground">{threadsQuery.isPending ? t("chat.work.loadingThread") : t("chat.work.threadUnavailable")}</span>} />
         {!threadsQuery.isPending && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-sm text-muted-foreground">This thread could not be loaded.</p>
-            <Button variant="outline" size="sm" onClick={() => { void threadsQuery.refetch() }}>Try again</Button>
+            <p className="text-sm text-muted-foreground">{t("chat.work.threadLoadFailed")}</p>
+            <Button variant="outline" size="sm" onClick={() => { void threadsQuery.refetch() }}>{t("error.tryAgain")}</Button>
           </div>
         )}
       </div>
@@ -751,12 +753,12 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
   const mobileLocationLabel = project?.name ?? extractLeafFolder(thread.cwd) ?? activeMachine?.displayName ?? null
   const baseComposerPlaceholder =
     effectiveSendMode === "steer"
-      ? "Send a follow-up while it's working…"
+      ? t("chat.work.followUp")
       : effectiveSendMode === "queue"
-        ? "Queue follow-up prompt…"
+        ? t("chat.work.queueFollowUp")
         : ownerBotMembers.length > 0 && machineOnline
-          ? `Ask ${compactRuntime}, or @bot to jump in…`
-          : `Ask ${compactRuntime}…`
+          ? t("chat.work.askBot", { agent: compactRuntime })
+          : t("chat.work.ask", { agent: compactRuntime })
 
   return (
     <WorkTurnRetryContext.Provider value={workTurnRetryContextValue}>
@@ -790,13 +792,13 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
             onHeaderMenuOpenChange={setHeaderMenuOpen}
             onTogglePin={handleTogglePin}
             onToggleArchive={handleToggleArchive}
-            onDeleteThread={() => deleteThread.mutate(channelId, { onSuccess: onDeleted, onError: (e) => toastApiError(e, "Failed to delete thread") })}
+            onDeleteThread={() => deleteThread.mutate(channelId, { onSuccess: onDeleted, onError: (e) => toastApiError(e, t("chat.work.deleteFailed")) })}
           />
         }
         messageListProps={{
           ...buildMessageListProps(dmFeed),
           variant: "dm",
-          channel: thread.title || "Thread",
+          channel: thread.title || t("chat.common.thread"),
           messages: visibleMessages,
           newDividerBefore: dmFeed.newBoundary?.target?.id,
           onScrollRoot: setScrollRootEl,
@@ -867,7 +869,7 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
             <WorkThreadHero
               runtime={thread.runtime}
               compactRuntime={compactRuntime}
-              title={thread.title || "New thread"}
+              title={thread.title || t("chat.common.newThread")}
               renaming={heroRenaming}
               renameDraft={renameDraft}
               onStartRename={() => startRename("hero")}
@@ -876,8 +878,8 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
               onCancelRename={cancelRename}
               description={
                 thread.cwd
-                  ? `Running ${compactRuntime} directly in ${thread.cwd}.`
-                  : `Running ${compactRuntime} directly on ${activeMachine?.displayName ?? "your machine"}.`
+                  ? t("chat.work.runningIn", { agent: compactRuntime, path: thread.cwd })
+                  : t("chat.work.runningOn", { agent: compactRuntime, machine: activeMachine?.displayName ?? t("chat.work.yourMachine") })
               }
               disabled={isActive}
               onOpenRuntimePicker={() => setRuntimePickerOpen(true)}
@@ -896,7 +898,7 @@ export function WorkThreadView({ channelId, routeCommitted = true, onMobileBack,
                 showOfflineBanner={Boolean(showOfflineBanner)}
                 showReconnectingBanner={Boolean(showReconnectingBanner)}
                 showThreadError={showThreadError}
-                machineDisplayName={activeMachine?.displayName ?? "Machine"}
+                machineDisplayName={activeMachine?.displayName ?? t("chat.work.machine")}
                 lastError={thread.lastError}
                 hasRetryablePrompt={Boolean(lastRetryableUserMessage)}
                 retryDisabled={retryDisabled}

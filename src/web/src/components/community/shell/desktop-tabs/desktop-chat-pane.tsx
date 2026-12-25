@@ -16,6 +16,7 @@ import { ConversationActivityContext } from "@/contexts/view-activity"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import { useUiHandlers, type ForwardedMessagesPreviewTarget } from "@/stores/community"
 import styles from "./desktop-tab-bar.module.css"
 
@@ -75,11 +76,12 @@ export function DesktopPaneTabs({ items, active, select, close, closeInstance, o
   parentActive?: boolean; slotId?: string; guard: (key: Key, saving: boolean) => () => void
   items: PaneTabEntry[]; active: Key; select: (key: Key) => void; close: (key: Key) => void; closeInstance?: (instance: symbol) => void; onCollapse?: () => void
 }) {
+  const t = useT()
   const id = useId(), strip = useTabStrip(active), multi = items.length > 1
   return (
     <>
       <div data-slot="desktop-pane-header" className="flex h-12 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2.5 select-none">
-        <div ref={strip} role="tablist" aria-label="Panel tabs" className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden scrollbar-none">
+        <div ref={strip} role="tablist" aria-label={t("app.pane.tabs")} className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden scrollbar-none">
           {items.map((item, index) => {
             const isActive = active === item.key
             const Icon = PANE_ICONS[item.icon ?? "file"]
@@ -103,7 +105,7 @@ export function DesktopPaneTabs({ items, active, select, close, closeInstance, o
                   <span className="truncate">{item.title}</span>
                 </button>
                 <span className={styles.tabCloseWrap}>
-                  <IconButton tooltip={"Close " + item.title} tooltipSide="bottom" variant="ghost"
+                  <IconButton tooltip={t("app.pane.closeItem", { title: item.title })} tooltipSide="bottom" variant="ghost"
                     onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); close(item.key) }}
                     className={cn(multi && styles.tabCloseButton, "flex size-5 shrink-0 items-center justify-center rounded-sm p-0 hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                       multi ? (isActive ? "text-foreground/75" : "text-muted-foreground/75 group-hover/tab:text-foreground") : "text-muted-foreground/75")}>
@@ -115,7 +117,7 @@ export function DesktopPaneTabs({ items, active, select, close, closeInstance, o
           })}
         </div>
         {onCollapse && (
-          <IconButton tooltip="Collapse panel" tooltipSide="bottom" variant="ghost" size="icon-sm"
+          <IconButton tooltip={t("app.pane.collapse")} tooltipSide="bottom" variant="ghost" size="icon-sm"
             onPointerDown={e => e.stopPropagation()} onClick={onCollapse}
             className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
             <PanelRightClose className="size-4" aria-hidden="true" />
@@ -135,6 +137,7 @@ export function DesktopPaneTabs({ items, active, select, close, closeInstance, o
 export function DesktopChatPane({ children, slotId, guardSlotId, active = true, enablePane = true }: {
   children: ReactNode; slotId?: string; guardSlotId?: string; active?: boolean; enablePane?: boolean
 }) {
+  const t = useT()
   const host = useRef<HTMLDivElement>(null), paneRef = useRef<HTMLDivElement>(null), paneWrapRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ startX: number; startWidth: number; maxWidth: number } | null>(null)
   const { wide, containerWidth } = useDesktopPaneGeometry(host, enablePane)
@@ -189,13 +192,13 @@ export function DesktopChatPane({ children, slotId, guardSlotId, active = true, 
       let nextItems = items
       if (nextItems.length >= MAX_PANE_ITEMS) {
         const evictIdx = nextItems.findIndex(row => row.key !== current.current?.active && !blockers.current.has(row.key))
-        if (evictIdx < 0) { toast("Save or close an open panel first"); return }
+        if (evictIdx < 0) { toast(t("app.pane.full")); return }
         nextItems = nextItems.filter((_, idx) => idx !== evictIdx)
       }
       setPanel({ active: item.key, items: [...nextItems, created] })
     } else if (item.key.startsWith("page:")) setPanel({ active: item.key, items })
     else setPanel({ active: item.key, items: items.map(row => row === existing ? { ...item, instance: row.instance } : row) })
-  }, [cancelExit, requestFocus, runtime, setCollapsed, setPanel])
+  }, [cancelExit, requestFocus, runtime, setCollapsed, setPanel, t])
 
   const select = useCallback((key: Key) => { if (current.current?.items.some(row => row.key === key)) setPanel({ ...current.current, active: key }) }, [setPanel])
   const remove = useCallback((entry: PaneEntry | undefined, confirmed = false) => {
@@ -258,7 +261,7 @@ export function DesktopChatPane({ children, slotId, guardSlotId, active = true, 
             type="button"
             variant="ghost"
             size="icon-sm"
-            tooltip={`Expand side panel (${panel.items.length})`}
+            tooltip={t("app.pane.expandSide", { count: panel.items.length })}
             tooltipSide="left"
             data-slot="desktop-pane-expand"
             data-testid="desktop-pane-expand"
@@ -274,7 +277,7 @@ export function DesktopChatPane({ children, slotId, guardSlotId, active = true, 
         </div>
       )}
       {split && (
-        <div role="separator" aria-orientation="vertical" aria-label="Resize side panel" aria-valuemin={MIN_PANE_PX} aria-valuemax={maxWidth} aria-valuenow={resolvedWidth ?? MIN_PANE_PX} tabIndex={0}
+        <div role="separator" aria-orientation="vertical" aria-label={t("app.pane.resize")} aria-valuemin={MIN_PANE_PX} aria-valuemax={maxWidth} aria-valuenow={resolvedWidth ?? MIN_PANE_PX} tabIndex={0}
           className="group/resize relative z-20 -mx-1 flex w-2 shrink-0 cursor-col-resize items-center justify-center bg-transparent select-none outline-none"
           onPointerDown={e => {
             if (e.button !== 0) return
@@ -304,7 +307,7 @@ export function DesktopChatPane({ children, slotId, guardSlotId, active = true, 
         <div ref={paneWrapRef} hidden={isCollapsedHidden} style={wide ? { width: resolvedWidth !== undefined ? `${resolvedWidth}px` : "44%" } : undefined}
           className={wide ? "isolate flex h-full min-h-0 min-w-0 shrink-0 flex-col hidden:hidden has-data-[fullscreen=true]:z-50" : "absolute inset-0 z-10 flex flex-col hidden:hidden"}>
           <div ref={paneRef} role="region" tabIndex={-1} data-slot="desktop-side-panel" data-desktop-side-pane="" data-pane-state={isExiting ? "exiting" : "open"}
-            aria-label="Side panel" aria-hidden={isExiting || isCollapsedHidden || undefined} inert={isExiting || isCollapsedHidden || undefined}
+            aria-label={t("app.pane.side")} aria-hidden={isExiting || isCollapsedHidden || undefined} inert={isExiting || isCollapsedHidden || undefined}
             onAnimationEnd={isExiting ? e => { if (e.target === e.currentTarget) cancelExit() } : undefined}
             className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background outline-none has-data-[fullscreen=true]:animate-none",
               split && cn(styles.paneSurface, "border-l border-border"))}

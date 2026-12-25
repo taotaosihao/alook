@@ -24,12 +24,14 @@ import { AddWorkProjectDialog } from "./add-work-project-dialog"
 import { openWorkDraftForTarget, WORK_DRAFT_CHANNEL_ID } from "./work-draft-store"
 import { WorkDraftThreadView } from "./work-draft-thread-view"
 import { WorkThreadView } from "./work-thread-view"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_THREADS: readonly WorkThreadSummary[] = []
 
 export default function MeWorkThreadsRoute({ channelId = null, routeCommitted = true }: {
   channelId?: string | null; routeCommitted?: boolean
 }) {
+  const t = useT()
   const router = useCommunityRouter()
   const desktopTabs = useOptionalDesktopTabActions()
   const uiHandlers = useUiHandlers()
@@ -144,23 +146,23 @@ export default function MeWorkThreadsRoute({ channelId = null, routeCommitted = 
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <MessageHeader
-        leading={<MessageHeaderMobileBack onNavigate={handleMobileBack} label="Back to threads" />}
+        leading={<MessageHeaderMobileBack onNavigate={handleMobileBack} label={t("chat.work.back")} />}
         identity={
           <div className="flex items-center gap-2">
             <div data-channel-header-icon className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-foreground"><Pointer className="size-4" /></div>
-            <span className="truncate text-sm font-semibold">Workbench</span>
+            <span className="truncate text-sm font-semibold">{t("chat.work.workbench")}</span>
           </div>
         }
       />
       {threadsError && !data ? (
         <ConversationResolutionErrorFrame
           as="div"
-          title="Couldn't load threads"
+          title={t("chat.work.loadFailed")}
           retrying={threadsFetching}
           onRetry={() => { void refetchThreads({ cancelRefetch: false }) }}
         />
       ) : threadsPending && !data ? (
-        <SkeletonGroup role="status" aria-label="Loading threads" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-12">
+        <SkeletonGroup role="status" aria-label={t("chat.work.loading")} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-12">
           <Skeleton className="size-14 rounded-full" />
           <Skeleton className="h-4 w-56 rounded" />
           <Skeleton className="h-3 w-72 rounded" />
@@ -169,11 +171,11 @@ export default function MeWorkThreadsRoute({ channelId = null, routeCommitted = 
       <div data-slot="empty-state" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
         <div data-slot="empty-state-icon" className="grid size-14 place-items-center rounded-full bg-muted text-foreground"><Pointer className="size-6" /></div>
         <div className="max-w-sm space-y-1">
-          <h1 className="text-base font-semibold tracking-tight text-foreground">Run coding sessions on your machines</h1>
-          <p className="text-xs leading-relaxed text-muted-foreground">Open a folder or start an idea with live output and tools.</p>
+          <h1 className="text-base font-semibold tracking-tight text-foreground">{t("chat.work.emptyTitle")}</h1>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("chat.work.emptyDesc")}</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <Button type="button" size="sm" onClick={() => setAddProjectOpen(true)}><FolderPlus className="size-4" /><span>Add folder</span></Button>
+          <Button type="button" size="sm" onClick={() => setAddProjectOpen(true)}><FolderPlus className="size-4" /><span>{t("chat.work.addFolder")}</span></Button>
           <Button
             type="button"
             variant="outline"
@@ -187,7 +189,7 @@ export default function MeWorkThreadsRoute({ channelId = null, routeCommitted = 
               }
             }}
           >
-            <Plus className="size-4" /><span>{defaultMachine ? "New idea" : "Connect a machine first"}</span>
+            <Plus className="size-4" /><span>{defaultMachine ? t("chat.work.newIdea") : t("chat.work.connectFirst")}</span>
           </Button>
         </div>
       </div>

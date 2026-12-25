@@ -1,12 +1,14 @@
 "use client"
 
 import { AlookLoading } from "@/components/brand/alook-loading/alook-loading"
+import { useT } from "@/lib/i18n"
 
 export function CommunityConnectingIndicator({ titleId }: { titleId?: string }) {
+  const t = useT()
   return (
     <div
       role="status"
-      aria-label="Loading"
+      aria-label={t("app.loading")}
       aria-live="polite"
       aria-atomic="true"
       className="community-ws-connecting-loader"

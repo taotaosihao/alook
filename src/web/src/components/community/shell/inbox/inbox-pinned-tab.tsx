@@ -15,21 +15,22 @@ import { dmHref } from "@/lib/community/navigation/community-route"
 import type { InboxPinnedDm } from "@/lib/community/models/inbox"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT, currentDateLocale, type TranslateFn } from "@/lib/i18n"
 import styles from "./community-inbox-popover.module.css"
 
-function formatPinnedRelativeTime(iso: string | undefined): string {
+function formatPinnedRelativeTime(iso: string | undefined, t: TranslateFn): string {
   if (!iso) return ""
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ""
   const diffMs = Math.max(0, Date.now() - date.getTime())
   const mins = Math.floor(diffMs / 60_000)
-  if (mins < 1) return "now"
-  if (mins < 60) return `${mins}m`
+  if (mins < 1) return t("app.time.now")
+  if (mins < 60) return t("app.time.shortMinutes", { count: mins })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
+  if (hours < 24) return t("app.time.shortHours", { count: hours })
   const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  if (days < 7) return t("app.time.shortDays", { count: days })
+  return date.toLocaleDateString(currentDateLocale(), { month: "short", day: "numeric" })
 }
 
 function InboxSingleDeckFrame({
@@ -92,7 +93,7 @@ export function InboxEmptyCard({
 }
 
 export function AttentionLoadError({
-  title = "Couldn't load Inbox",
+  title,
   onRetry,
   retrying = false,
 }: {
@@ -100,12 +101,13 @@ export function AttentionLoadError({
   onRetry?: () => void
   retrying?: boolean
 }) {
+  const t = useT()
   return (
     <InboxSingleDeckFrame>
       <div role="alert" className={cn("pointer-events-auto flex h-full w-full flex-col rounded-3xl text-left", styles.deckTailCard)}>
         <span className={cn("flex w-full items-center gap-2.5 px-4 pt-3.5 pb-2", styles.deckTailHeader)}>
           <span className="font-brand shrink-0 text-xl font-semibold leading-none tracking-tight text-destructive whitespace-nowrap">
-            {title}
+            {title ?? t("app.inboxCard.loadError")}
           </span>
         </span>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-6 text-center">
@@ -116,11 +118,11 @@ export function AttentionLoadError({
               variant="ghost"
               size="sm"
               disabled={retrying}
-              aria-label={retrying ? "Retrying…" : undefined}
+              aria-label={retrying ? t("app.retrying") : undefined}
               onClick={onRetry}
               className="h-8 rounded-full px-3 text-xs font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              {retrying ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : "Retry"}
+              {retrying ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" /> : t("app.retry")}
             </Button>
           )}
         </div>
@@ -130,8 +132,9 @@ export function AttentionLoadError({
 }
 
 function InboxPinnedSkeleton() {
+  const t = useT()
   return (
-    <InboxSingleDeckFrame role="status" ariaLabel="Loading pinned chats">
+    <InboxSingleDeckFrame role="status" ariaLabel={t("app.pinnedTab.loading")}>
       <div
         data-slot="inbox-pinned-skeleton"
         className={cn(
@@ -142,7 +145,7 @@ function InboxPinnedSkeleton() {
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/35 px-4 pt-3.5 pb-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <Pin aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate text-sm font-semibold leading-none tracking-tight text-foreground">Pinned</span>
+            <span className="truncate text-sm font-semibold leading-none tracking-tight text-foreground">{t("app.pinnedTab.title")}</span>
           </div>
           <Skeleton className="h-3 w-12 rounded" />
         </div>
@@ -191,6 +194,7 @@ export function InboxPinnedTab({
   getScrollOffset?: () => number
   onScrollOffsetChange?: (scrollTop: number) => void
 }) {
+  const t = useT()
   const { viewportRef, handleScroll } = useInboxCardScrollMemory({
     active: pinnedDms.length > 0,
     getSavedOffset: getScrollOffset,
@@ -204,15 +208,15 @@ export function InboxPinnedTab({
           <InboxPinnedSkeleton />
         ) : error ? (
           <AttentionLoadError
-            title="Couldn't load pinned chats"
+            title={t("app.pinnedTab.loadError")}
             onRetry={onRetry}
             retrying={retrying}
           />
         ) : (
           <InboxEmptyCard
             icon={Pin}
-            label="No pinned chats"
-            description="Pin a DM from the sidebar to keep it handy here."
+            label={t("app.pinnedTab.empty")}
+            description={t("app.pinnedTab.emptyDesc")}
           />
         )
       ) : (
@@ -228,7 +232,7 @@ export function InboxPinnedTab({
               <div className="flex min-w-0 items-center gap-2">
                 <Pin aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate text-sm font-semibold leading-none tracking-tight text-foreground">
-                  Pinned
+                  {t("app.pinnedTab.title")}
                 </span>
               </div>
               <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
@@ -239,13 +243,13 @@ export function InboxPinnedTab({
               <ScrollAreaViewport ref={viewportRef} onScroll={handleScroll} className="h-full">
                 <ScrollAreaContent className="space-y-0.5 p-2">
                   {pinnedDms.map((item) => {
-                    const timeLabel = formatPinnedRelativeTime(item.activityAt)
+                    const timeLabel = formatPinnedRelativeTime(item.activityAt, t)
                     const previewText = item.preview?.trim()
                       || (item.kind === "group_dm"
                         ? item.memberCount
-                          ? `Group · ${item.memberCount} members`
-                          : "Group chat"
-                        : "Direct message")
+                          ? t("app.pinnedTab.groupMeta", { count: item.memberCount })
+                          : t("app.groupChatLower")
+                        : t("app.directMessageLower"))
                     return (
                       <div
                         key={item.channelId}
@@ -299,7 +303,7 @@ export function InboxPinnedTab({
                                 ) : (
                                   <span
                                     data-slot="inbox-pinned-unread-dot"
-                                    aria-label="Unread"
+                                    aria-label={t("app.status.unread")}
                                     className="size-2 shrink-0 rounded-full bg-primary"
                                   />
                                 )
@@ -331,8 +335,8 @@ export function InboxPinnedTab({
                           <IconButton
                             variant="ghost"
                             size="icon-sm"
-                            tooltip="Unpin"
-                            aria-label={`Unpin ${item.name}`}
+                            tooltip={t("app.pinnedTab.unpin")}
+                            aria-label={t("app.pinnedTab.unpinName", { name: item.name })}
                             data-testid={tid.inboxPinnedUnpin(item.channelId)}
                             onClick={(event) => {
                               event.stopPropagation()

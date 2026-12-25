@@ -20,6 +20,7 @@ import { MessageBody } from "../messages/markdown/message-body"
 import { BotAuditActiveRow } from "./bot-audit-preview"
 import { BotParallelTasksList, sortParallelTasks } from "./bot-parallel-tasks-list"
 import styles from "./bot-mark-sticker.module.css"
+import { useT } from "@/lib/i18n"
 
 const LONG_NOTE_CHAR_THRESHOLD = 220
 const LONG_NOTE_LINE_THRESHOLD = 5
@@ -91,6 +92,7 @@ export function BotMarkStickerView({
   marksRefreshing?: boolean
   onRetryMarks?: () => void
 }) {
+  const t = useT()
   const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set())
   const [activeTab, setActiveTab] = useState<BotLogTab>("tasks")
 
@@ -118,7 +120,7 @@ export function BotMarkStickerView({
   const marksBody = (
     <ScrollAreaRoot className={`${styles.bodySurface} min-h-0 flex-1`}>
       <ScrollAreaViewport
-        aria-label="Marked messages"
+        aria-label={t("people.social.markedMessages")}
         className="size-full overflow-x-hidden overflow-y-auto overscroll-contain scroll-fade-y scroll-fade-4"
       >
         <ScrollAreaContent className="flex min-h-full flex-col">
@@ -127,7 +129,7 @@ export function BotMarkStickerView({
               role="status"
               className={`${styles.statusBar} flex items-center gap-2 px-4 py-2 text-xs`}
             >
-              <span className="min-w-0 flex-1">Could not refresh marked messages</span>
+              <span className="min-w-0 flex-1">{t("people.social.couldNotRefreshMarkedMessages")}</span>
               {onRetryMarks && (
                 <Button
                   variant="ghost"
@@ -136,7 +138,7 @@ export function BotMarkStickerView({
                   disabled={marksRefreshing}
                   onClick={onRetryMarks}
                 >
-                  Retry
+                  {t("pins.retry")}
                 </Button>
               )}
             </div>
@@ -145,7 +147,7 @@ export function BotMarkStickerView({
           {isLoading && !marksKnown ? (
             <MarksLoading />
           ) : isError && !marksKnown ? (
-            <StickerState label="Marked messages unavailable" action={onRetryMarks ? (
+            <StickerState label={t("people.social.markedMessagesUnavailable")} action={onRetryMarks ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -153,7 +155,7 @@ export function BotMarkStickerView({
                 disabled={marksRefreshing}
                 onClick={onRetryMarks}
               >
-                Retry
+                {t("pins.retry")}
               </Button>
             ) : undefined} />
           ) : marks.length === 0 ? (
@@ -175,7 +177,7 @@ export function BotMarkStickerView({
                   : locationPrefix
                 const rawContent = mark.m.content
                 const hasContent = typeof rawContent === "string" && rawContent.trim().length > 0
-                const content = hasContent ? rawContent : "Empty message"
+                const content = hasContent ? rawContent : t("people.social.emptyMessage")
                 const noteText = mark.note?.trim() ?? ""
                 const hasLongNote = noteText ? isLongNote(noteText) : false
                 const noteExpanded = expandedNotes.has(mark.id)
@@ -222,13 +224,13 @@ export function BotMarkStickerView({
                               onClick={() => toggleNote(mark.id)}
                               className={styles.toggleNote}
                             >
-                              {noteExpanded ? "Show less" : "Show more"}
+                              {noteExpanded ? t("people.social.showLess") : t("people.social.showMore")}
                             </button>
                           )}
                         </>
                       ) : (
                         <p className={styles.emptyNote}>
-                          No note yet
+                          {t("people.social.noNoteYet")}
                         </p>
                       )}
                     </div>
@@ -246,7 +248,7 @@ export function BotMarkStickerView({
                         <div className={styles.sourceMeta}>
                           <MessageAuthorLine
                             variant="note"
-                            authorName={mark.m.authorName || "Deleted user"}
+                            authorName={mark.m.authorName || t("people.social.deletedUser")}
                           />
                         </div>
                       </div>
@@ -266,11 +268,11 @@ export function BotMarkStickerView({
   )
 
   return (
-    <section data-testid={tid.botMarkSticker} aria-label="Bot log" className={styles.card}>
+    <section data-testid={tid.botMarkSticker} aria-label={t("people.social.botLog")} className={styles.card}>
       <header className={styles.header}>
         <FollowingBotsWorkingIndicator active={active || activeTaskCount > 0} size="sm" />
         <span className={`${styles.brandTitle} shrink-0`}>
-          Bot log
+          {t("people.social.botLog")}
         </span>
         {active && (
           <div className={styles.orbitWrap}>
@@ -286,7 +288,7 @@ export function BotMarkStickerView({
               data-testid={tid.botMarkStickerStop}
               onClick={onStop}
               disabled={stopPending}
-              aria-label={stopPending ? "Stopping bot" : "Stop bot"}
+              aria-label={stopPending ? t("people.social.stoppingBot") : t("people.social.stopBot")}
               className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               {stopPending ? (
@@ -294,7 +296,7 @@ export function BotMarkStickerView({
               ) : (
                 <CircleStop className="size-3" aria-hidden />
               )}
-              <span>{stopPending ? "Stopping…" : "Stop"}</span>
+              <span>{stopPending ? t("people.social.stopping") : t("people.social.stop")}</span>
             </Button>
           ) : countStampText ? (
             <span
@@ -322,14 +324,14 @@ export function BotMarkStickerView({
                 data-testid={tid.botMarkStickerTabTasks}
                 className="px-2 py-0 text-xs leading-normal tabular-nums"
               >
-                Parallel tasks{orderedTasks.length > 0 ? ` ${orderedTasks.length}` : ""}
+                {t("people.common.parallelTasks")}{orderedTasks.length > 0 ? ` ${orderedTasks.length}` : ""}
               </TabsTrigger>
               <TabsTrigger
                 value="marks"
                 data-testid={tid.botMarkStickerTabMarks}
                 className="px-2 py-0 text-xs leading-normal tabular-nums"
               >
-                Marks{marks.length > 0 ? ` ${marks.length}` : ""}
+                {t("people.social.marks")}{marks.length > 0 ? ` ${marks.length}` : ""}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -340,8 +342,8 @@ export function BotMarkStickerView({
               nowMs={nowMs}
               fallbackModelProvider={fallbackModelProvider}
               fallbackModelLabel={fallbackModelLabel}
-              emptyLabel="No parallel tasks"
-              emptyDescription={active ? "Working on its current task." : "Ready when you are."}
+              emptyLabel={t("people.social.noParallelTasks")}
+              emptyDescription={active ? t("people.social.workingOnItsCurrentTask") : t("people.social.readyWhenYouAre")}
               className={styles.bodySurface}
               viewportClassName="rounded-b-xl"
             />
@@ -356,9 +358,10 @@ export function BotMarkStickerView({
 }
 
 function MarksLoading() {
+  const t = useT()
   return (
-    <div role="status" aria-label="Loading marked messages" className={styles.loadingList}>
-      <span className="sr-only">Loading marked messages</span>
+    <div role="status" aria-label={t("people.social.loadingMarkedMessages")} className={styles.loadingList}>
+      <span className="sr-only">{t("people.social.loadingMarkedMessages")}</span>
       {[0, 1].map((index) => (
         <div key={index} aria-hidden="true" className={`${styles.entry} space-y-2`}>
           <Skeleton className="h-2.5 w-12 rounded" />
@@ -375,12 +378,13 @@ function MarksLoading() {
 }
 
 function EmptyMarks({ active }: { active: boolean }) {
+  const t = useT()
   return (
     <div className={`${styles.stateWrap} flex flex-1 flex-col items-center justify-center px-4`}>
       <EmptyState
         icon={Bookmark}
-        label="No marked messages"
-        description={active ? "Working without a marked message." : "Ready when you are."}
+        label={t("people.social.noMarkedMessages")}
+        description={active ? t("people.social.workingWithoutAMarkedMessage") : t("people.social.readyWhenYouAre")}
       />
     </div>
   )

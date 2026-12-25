@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { tid } from "@/lib/community/testids"
 import { WebhookProviderIcon } from "./webhook-provider-icon"
+import { useT } from "@/lib/i18n"
+import { localizedProviderMeta } from "./webhook-provider-copy"
 
 const IM_PROVIDERS = BOT_WEBHOOK_PROVIDERS.filter(
   (provider) => BOT_WEBHOOK_PROVIDER_META[provider].category === "im",
@@ -35,6 +37,7 @@ export function BotTriggerProviderChooser({
   onSelect: (provider: BotWebhookProvider) => void
   onCancel: () => void
 }) {
+  const t = useT()
   const header = (
     <div className="space-y-2">
       {canGoBack ? (
@@ -46,11 +49,11 @@ export function BotTriggerProviderChooser({
           onClick={onCancel}
         >
           <ChevronLeft className="size-4" aria-hidden />
-          Triggers
+          {t("people.bots.triggers")}
         </Button>
       ) : null}
       <h3 className="text-base font-medium">
-        {category === "im" ? "Connect a messaging platform" : "Choose a source"}
+        {category === "im" ? t("people.bots.connectAMessagingPlatform") : t("people.bots.chooseASource")}
       </h3>
       {disabled && disabledReason ? (
         <p className="text-xs leading-5 text-muted-foreground">{disabledReason}</p>
@@ -64,7 +67,7 @@ export function BotTriggerProviderChooser({
         {header}
         <div className="space-y-2">
           {IM_PROVIDERS.map((provider) => {
-            const meta = BOT_WEBHOOK_PROVIDER_META[provider]
+            const meta = localizedProviderMeta(provider)
             return (
               <Button
                 key={provider}
@@ -90,13 +93,13 @@ export function BotTriggerProviderChooser({
     )
   }
 
-  const genericMeta = BOT_WEBHOOK_PROVIDER_META.generic
+  const genericMeta = localizedProviderMeta("generic")
   return (
     <section className="space-y-4">
       {header}
       <div className="grid grid-cols-2 gap-2">
         {WEBHOOK_NAMED_PROVIDERS.map((provider) => {
-          const meta = BOT_WEBHOOK_PROVIDER_META[provider]
+          const meta = localizedProviderMeta(provider)
           return (
             <Button
               key={provider}

@@ -11,6 +11,7 @@ import {
   queuePendingMobileSystemNotificationUnregistration,
   suspendMobileSystemNotificationRegistration,
 } from "@/lib/community/notifications/mobile-system-notification"
+import { translate } from "@/lib/i18n"
 
 export function useAccountSignOut() {
   const queryClient = useQueryClient()
@@ -34,7 +35,7 @@ export function useAccountSignOut() {
     try {
       if (!localOnly) {
         const result = await signOutWithOrigin(assertActive, { fetchOptions: { signal: controller.signal, onRequest: assertActive, onSuccess: assertActive } })
-        if (result?.error) { assertActive(); throw new Error(result.error.message || "Failed to log out") }
+        if (result?.error) { assertActive(); throw new Error(result.error.message || translate("app.account.logOutError")) }
       } else {
         suspendMobileSystemNotificationRegistration()
         queuePendingMobileSystemNotificationUnregistration()

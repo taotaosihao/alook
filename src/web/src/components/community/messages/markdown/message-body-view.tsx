@@ -29,12 +29,14 @@ import { CachedStaticMarkdownBlock } from "./static-markdown-cache"
 import { CommunityInviteCard } from "../../social/community-invite-card"
 import type { MessagePerspective } from "@/components/community/messages/message-presentation-types"
 import type { OpenProfile } from "@/components/community/social/profile-types"
+import { useT } from "@/lib/i18n"
 
 const HtmlPreviewAttachments = createContext<ReadonlyMap<string, FileAttachment>>(new Map())
 const EMPTY_INVITE_TOKENS: readonly string[] = []
 const EMPTY_HTML_PREVIEWS: ReadonlyMap<string, FileAttachment> = new Map()
 
 function HtmlPreviewMarkdown(props: Record<string, unknown>) {
+  const t = useT()
   const selected = useContext(HtmlPreviewAttachments)
   const shareMode = useIsShareImage()
   const id = props["data-attachment-id"]
@@ -49,7 +51,7 @@ function HtmlPreviewMarkdown(props: Record<string, unknown>) {
         <Code2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{attachment.name}</div>
-          <div className="text-xs text-muted-foreground">HTML preview</div>
+          <div className="text-xs text-muted-foreground">{t("chat.block.htmlPreview")}</div>
         </div>
       </div>
     )

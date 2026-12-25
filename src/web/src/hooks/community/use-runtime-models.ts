@@ -7,10 +7,12 @@ import { communityKeys } from "@/lib/query-keys"
 import { isAbortError } from "@/lib/errors"
 import { handleRuntimeModels, type RuntimeModelsState } from "@/lib/community/ws/presence-machine-events"
 import { useCommunityMutationOrigin } from "./community-origin"
+import { useT } from "@/lib/i18n"
 
 export type { RuntimeModelsState } from "@/lib/community/ws/presence-machine-events"
 
 export function useRuntimeModels(machineId: string, runtimeId: string, options?: { open?: boolean }) {
+  const t = useT()
   const queryClient = useQueryClient()
   const origin = useCommunityMutationOrigin()
   const ownedRequest = useRef<string | null>(null)
@@ -46,16 +48,16 @@ export function useRuntimeModels(machineId: string, runtimeId: string, options?:
       origin.assert(token)
       const result = RuntimeModelDiscoveryResultSchema.safeParse(response.result)
       if (response.requestId !== requestId || response.machineId !== machineId || response.backendId !== runtimeId || !result.success
-        || !["cached_report", "fresh_discovery"].includes(response.source) || !Number.isFinite(Date.parse(response.observedAt))) throw new Error("Could not load models.")
+        || !["cached_report", "fresh_discovery"].includes(response.source) || !Number.isFinite(Date.parse(response.observedAt))) throw new Error(t("chat.work.modelsFailed"))
       await handleRuntimeModels({ type: "community:runtime.models", requestId, machineId, runtimeId, result: result.data }, { queryClient }, "http")
     }).catch((error: unknown) => {
       if (isAbortError(error)) return
-      const message = typeof error === "object" && error !== null && "name" in error && error.name === "TimeoutError" ? "Couldn’t load models in time. Try again."
-        : error instanceof Error ? error.message : "Could not load models."
-      finishError(requestId, message === "UPGRADE_REQUIRED" ? "Update Alook on this machine to see available models."
-        : message === "MACHINE_OFFLINE" ? "This machine is offline." : message)
+      const message = typeof error === "object" && error !== null && "name" in error && error.name === "TimeoutError" ? t("chat.work.modelsSlow")
+        : error instanceof Error ? error.message : t("chat.work.modelsFailed")
+      finishError(requestId, message === "UPGRADE_REQUIRED" ? t("chat.work.modelsUpdate")
+        : message === "MACHINE_OFFLINE" ? t("chat.work.modelsOffline") : message)
     })
-  }, [finishError, machineId, origin, queryClient, queryKey, runtimeId])
+  }, [finishError, machineId, origin, queryClient, queryKey, runtimeId, t])
 
   const open = Boolean(options?.open)
   const lastAutoKeyRef = useRef<string | null>(null)

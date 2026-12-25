@@ -16,6 +16,7 @@ import {
 import { tid } from "@/lib/community/testids"
 
 import { ThreeBodyIndicator } from "./three-body-indicator"
+import { useT } from "@/lib/i18n"
 
 type BotAuditTone = "default" | "note"
 
@@ -31,6 +32,7 @@ export function BotAuditPreview({
   active: boolean
   onOpen: () => void
 }) {
+  const t = useT()
   const { events, isLoading, isError, isNotFound, hasData } = useBotAuditPreview(botId)
 
   if (isNotFound) return null
@@ -58,15 +60,15 @@ export function BotAuditPreview({
     >
       <span className="sr-only">
         {active
-          ? "Bot activity in progress. Open full bot activity log. "
-          : "Bot at rest. Open full bot activity log. "}
+          ? `${t("people.social.auditInProgress")} `
+          : `${t("people.social.auditAtRest")} `}
       </span>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/40 px-3">
         <Activity className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="shrink-0 text-xs font-medium text-foreground">Recent activity</span>
+        <span className="shrink-0 text-xs font-medium text-foreground">{t("people.social.recentActivity")}</span>
         <span className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-muted-foreground">
           <Lock className="size-3" aria-hidden />
-          Only you can see this
+          {t("people.social.onlyYouCanSeeThis")}
         </span>
         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       </div>
@@ -98,12 +100,13 @@ function BotAuditTimeline({
   tone?: BotAuditTone
   showEarlier?: boolean
 }) {
+  const t = useT()
   return (
     <div className={tone === "note" ? "flex flex-col pt-1" : "flex flex-col py-1"}>
       {showEarlier && (
         <div
           data-testid={tid.botAuditPreviewEarlier}
-          aria-label="Earlier activity omitted"
+          aria-label={t("people.social.earlierActivityOmitted")}
           className={tone === "note"
             ? "flex min-h-5 shrink-0 items-center px-0.5 text-left text-sm font-semibold leading-5 text-black"
             : "flex min-h-5 shrink-0 items-center px-3 text-left text-sm font-semibold leading-5 text-black"}
@@ -111,11 +114,11 @@ function BotAuditTimeline({
           …
         </div>
       )}
-      {isError && hasData && <PreviewStateRow label="Could not refresh activity" tone={tone} />}
+      {isError && hasData && <PreviewStateRow label={t("people.social.couldNotRefreshActivity")} tone={tone} />}
       {isLoading && !hasData ? (
         <PreviewSkeleton />
       ) : isError && !hasData ? (
-        <PreviewStateRow label="Activity unavailable" tone={tone} />
+        <PreviewStateRow label={t("people.social.activityUnavailable")} tone={tone} />
       ) : events.length > 0 ? (
         events.map((event) => (
           <div
@@ -142,7 +145,7 @@ function BotAuditTimeline({
           </div>
         ))
       ) : (
-        <PreviewStateRow label="No recent activity" tone={tone} />
+        <PreviewStateRow label={t("people.social.noRecentActivity")} tone={tone} />
       )}
       {active && <BotAuditActiveRow latestEventAt={events.at(-1)?.createdAt} tone={tone} />}
     </div>
@@ -158,6 +161,7 @@ export function BotAuditActiveRow({
   tone?: BotAuditTone
   showTime?: boolean
 }) {
+  const t = useT()
   const [nowMs, setNowMs] = useMountedClock()
 
   useEffect(() => {
@@ -195,8 +199,8 @@ export function BotAuditActiveRow({
       >
         {formatAuditPreviewTime(displayedAt)}
       </time>}
-      <span className="flex items-center gap-1" role={!showTime ? "status" : undefined} aria-label="Bot activity in progress">
-        {showTime && <span className={tone === "note" ? "mr-1 text-xs text-black" : "mr-1 text-xs text-primary/70"}>running</span>}
+      <span className="flex items-center gap-1" role={!showTime ? "status" : undefined} aria-label={t("people.social.botActivityInProgress")}>
+        {showTime && <span className={tone === "note" ? "mr-1 text-xs text-black" : "mr-1 text-xs text-primary/70"}>{t("people.social.running")}</span>}
         {!showTime ? <ThreeBodyIndicator /> : [0, 1, 2].map((index) => (
           <span
             key={index}
@@ -213,8 +217,9 @@ export function BotAuditActiveRow({
 }
 
 function PreviewSkeleton() {
+  const t = useT()
   return (
-    <SkeletonGroup className="flex min-h-0 flex-1 flex-col gap-1 px-3 py-1" aria-label="Loading recent activity">
+    <SkeletonGroup className="flex min-h-0 flex-1 flex-col gap-1 px-3 py-1" aria-label={t("people.social.loadingRecentActivity")}>
       {[0, 1, 2, 3].map((index) => (
         <div key={index} className="flex h-5 items-center gap-2">
           <Skeleton className="h-2 w-10 rounded" />

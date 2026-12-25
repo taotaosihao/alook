@@ -8,6 +8,8 @@ import { useAlookDocEditor } from "@/hooks/community/use-alook-doc-editor"
 import type { DocNode } from "@alook/shared/doc-markdown-ast"
 import { tid } from "@/lib/community/testids"
 import styles from "./alook-doc-editorial.module.css"
+import { useT } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
 
 export function AlookDocEditor({
   title,
@@ -30,6 +32,7 @@ export function AlookDocEditor({
   getMarkdownRef?: React.RefObject<(() => string) | null>
   onSave: () => void
 }) {
+  const t = useT()
   const articleRef = useRef<HTMLDivElement>(null)
   const {
     editor,
@@ -62,8 +65,8 @@ export function AlookDocEditor({
               value={title}
               disabled={saving}
               data-testid={tid.docTitleInput}
-              aria-label="Document title"
-              placeholder="Untitled doc"
+              aria-label={t("chat.page.docTitle")}
+              placeholder={t("chat.page.untitledDoc")}
               onChange={(event) => onTitleChange(event.target.value)}
               onKeyDown={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -77,7 +80,7 @@ export function AlookDocEditor({
               className={styles.docTitleInput}
             />
             <p className={styles.byline}>
-              Markdown shortcuts active · Type <code>/</code> for blocks · ⌘S to save
+              {richMessage(t("chat.page.byline"), { slash: <code>/</code> })}
             </p>
           </div>
 
@@ -100,14 +103,14 @@ export function AlookDocEditor({
                     className="h-6 w-44 rounded bg-background px-2 text-xs text-foreground outline-none ring-1 ring-border focus:ring-ring"
                   />
                   <button type="submit" className={styles.bubbleButton}>
-                    Set
+                    {t("chat.page.set")}
                   </button>
                 </form>
               ) : (
                 <>
                   <button
                     type="button"
-                    aria-label="Bold"
+                    aria-label={t("chat.page.bold")}
                     data-active={editor.isActive("bold") ? "true" : "false"}
                     className={styles.bubbleButton}
                     onMouseDown={(e) => e.preventDefault()}
@@ -117,7 +120,7 @@ export function AlookDocEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label="Italic"
+                    aria-label={t("chat.page.italic")}
                     data-active={editor.isActive("italic") ? "true" : "false"}
                     className={`${styles.bubbleButton} italic`}
                     onMouseDown={(e) => e.preventDefault()}
@@ -127,7 +130,7 @@ export function AlookDocEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label="Strikethrough"
+                    aria-label={t("chat.page.strike")}
                     data-active={editor.isActive("strike") ? "true" : "false"}
                     className={`${styles.bubbleButton} line-through`}
                     onMouseDown={(e) => e.preventDefault()}
@@ -137,7 +140,7 @@ export function AlookDocEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label="Inline code"
+                    aria-label={t("chat.page.inlineCode")}
                     data-active={editor.isActive("code") ? "true" : "false"}
                     className={`${styles.bubbleButton} font-mono`}
                     onMouseDown={(e) => e.preventDefault()}
@@ -147,7 +150,7 @@ export function AlookDocEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label="Link"
+                    aria-label={t("chat.page.link")}
                     data-active={editor.isActive("link") ? "true" : "false"}
                     className={styles.bubbleButton}
                     onMouseDown={(e) => e.preventDefault()}
@@ -157,7 +160,7 @@ export function AlookDocEditor({
                       setLinkDraftOpen(true)
                     }}
                   >
-                    Link
+                    {t("chat.page.link")}
                   </button>
                 </>
               )}
@@ -171,7 +174,7 @@ export function AlookDocEditor({
           {editor && slash && filteredSlash.length > 0 && (
             <div
               role="listbox"
-              aria-label="Insert block"
+              aria-label={t("chat.page.insertBlock")}
               className={`${styles.slashMenu} absolute z-30`}
               style={{ top: slash.top, left: Math.min(slash.left, 240) }}
             >
@@ -186,7 +189,7 @@ export function AlookDocEditor({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => executeSlashItem(editor, item, slash)}
                 >
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                   <span className={styles.slashHint}>{item.hint}</span>
                 </button>
               ))}

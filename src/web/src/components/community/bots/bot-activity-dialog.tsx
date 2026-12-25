@@ -21,6 +21,7 @@ import type { BotSummary } from "@/hooks/community/use-bots"
 import { tid } from "@/lib/community/testids"
 import { BotActivityRow } from "./bot-activity-row"
 import { compareAuditEventsNewestFirst, type AuditEvent } from "@/lib/community/models/audit"
+import { translate, useT, currentDateLocale } from "@/lib/i18n"
 
 const DAY_DIVIDER_HEIGHT = 33
 
@@ -56,6 +57,7 @@ export function BotActivityModal({
   onOpenChange: (open: boolean) => void
   onOpenChangeComplete: (open: boolean) => void
 }) {
+  const t = useT()
   // "Live" here means the bot's daemon is currently connected (its WS
   // presence). A viewer with a broken WS wouldn't receive events either, but
   // the daemon-side signal is what determines whether new rows are actually
@@ -96,7 +98,7 @@ export function BotActivityModal({
     if (element) {
       element.tabIndex = 0
       element.setAttribute("role", "region")
-      element.setAttribute("aria-label", "Activity log")
+      element.setAttribute("aria-label", translate("people.bots.activityLog"))
     }
     setScrollRoot(element)
   }, [setScrollRoot])
@@ -168,7 +170,7 @@ export function BotActivityModal({
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
-      title={bot?.name ?? "Bot"}
+      title={bot?.name ?? t("people.common.bot")}
       headerLeading={(
         <AgentAvatar name={bot?.name ?? ""} avatarUrl={bot?.image ?? null} seed={bot?.id} size={32} />
       )}
@@ -181,24 +183,24 @@ export function BotActivityModal({
             ].join(" ")}
             aria-hidden
           />
-          <span>{online ? "Live" : "Offline"}</span>
+          <span>{online ? t("people.bots.live") : t("machines.offline")}</span>
           <span aria-hidden className="text-muted-foreground/40">·</span>
-          <span>Activity log</span>
+          <span>{t("people.bots.activityLog")}</span>
         </span>
       )}
       headerSubbar={allChronological.length > 0 ? (
         <div
           role="group"
-          aria-label="Filter activity events"
+          aria-label={t("people.bots.filterActivityEvents")}
           data-slot="bot-activity-filter"
           className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 bg-background px-4 py-2"
         >
           {(
             [
-              { id: "all", label: "All" },
-              { id: "errors", label: errorCount > 0 ? `Errors ${errorCount}` : "Errors" },
-              { id: "tools", label: "Tools" },
-              { id: "lifecycle", label: "Lifecycle" },
+              { id: "all", label: t("people.bots.all") },
+              { id: "errors", label: errorCount > 0 ? t("people.bots.errorsCount", { count: errorCount }) : t("people.bots.errors") },
+              { id: "tools", label: t("people.bots.tools") },
+              { id: "lifecycle", label: t("people.bots.lifecycle") },
             ] as const
           ).map((option) => (
             <button
@@ -222,7 +224,7 @@ export function BotActivityModal({
           disabled={isFetching}
           className="min-h-11 rounded-md px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8"
         >
-          Retry older
+          {t("people.bots.retryOlder")}
         </Button>
       ) : undefined}
       contentTestId={tid.botActivityModal}
@@ -234,15 +236,15 @@ export function BotActivityModal({
         <SkeletonRows />
       ) : isError && allChronological.length === 0 ? (
         <div className="flex h-full flex-col">
-          <ConversationResolutionErrorFrame as="div" title="Could not load activity." retrying={isFetching} onRetry={() => { void refetch() }} />
+          <ConversationResolutionErrorFrame as="div" title={t("people.bots.couldNotLoadActivity")} retrying={isFetching} onRetry={() => { void refetch() }} />
         </div>
       ) : allChronological.length === 0 ? (
         <div className="flex h-full flex-col">
-          <EmptyState icon={Activity} label="No activity yet" description="This bot hasn&apos;t run since activity history was enabled. New runs will stream in here as they happen." />
+          <EmptyState icon={Activity} label={t("people.bots.noActivityYet")} description={t("people.bots.thisBotHasntRunSinceActivity")} />
         </div>
       ) : chronological.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center px-6 text-center text-sm text-muted-foreground">
-          No matching events in loaded history.
+          {t("people.bots.noMatchingEventsInLoadedHistory")}
         </div>
       ) : (
         <VirtualRows
@@ -306,12 +308,12 @@ function formatDayLabel(iso: string): string {
   const now = new Date()
   const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000)
-  if (days === 0) return "Today"
-  if (days === 1) return "Yesterday"
+  if (days === 0) return translate("people.common.today")
+  if (days === 1) return translate("people.common.yesterday")
   if (days < 7) {
-    return d.toLocaleDateString(undefined, { weekday: "long" })
+    return d.toLocaleDateString(currentDateLocale(), { weekday: "long" })
   }
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(currentDateLocale(), {
     month: "short",
     day: "numeric",
     year: d.getFullYear() === now.getFullYear() ? undefined : "numeric",

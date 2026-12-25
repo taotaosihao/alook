@@ -9,6 +9,7 @@ import { readCommunityProfile } from "@/lib/community/social/profile-read"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { threadWarmProps } from "@/lib/community/navigation/navigation-metadata"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 
 export function ThreadsPanelList({
   threads,
@@ -21,10 +22,11 @@ export function ThreadsPanelList({
   profilesByUserId: ReadonlyMap<string, CommunityProfile>
   onOpenThread: (threadId: string) => void
 }) {
+  const t = useT()
   const registry = useOptionalCommunityDbRegistry()
   return (
     <>
-      {threadsKnown ? threads.length === 0 ? <EmptyState icon={MessagesSquare} label="No threads yet" /> : <div className="mb-2 text-xs text-muted-foreground">{threads.length} threads</div> : null}
+      {threadsKnown ? threads.length === 0 ? <EmptyState icon={MessagesSquare} label={t("app.panel.noThreads")} /> : <div className="mb-2 text-xs text-muted-foreground">{t("app.panel.threadCount", { count: threads.length })}</div> : null}
       <div className="space-y-1">
         {threads.map((thread) => {
           const author = thread.parent.authorId
@@ -47,7 +49,7 @@ export function ThreadsPanelList({
                   {thread.pinnedAt && (
                     <Pin
                       data-testid={tid.threadsPanelPinnedBadge(thread.id)}
-                      aria-label="Pinned"
+                      aria-label={t("app.pinned")}
                       className="size-3 shrink-0 text-primary"
                     />
                   )}
@@ -59,7 +61,7 @@ export function ThreadsPanelList({
                   {thread.parent.text}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground" suppressHydrationWarning>
-                  {thread.messageCount} messages · {formatRelativeTime(thread.lastMessageAt)}
+                  {t("app.panel.threadMeta", { count: thread.messageCount, time: formatRelativeTime(thread.lastMessageAt) })}
                 </div>
               </div>
             </button>

@@ -50,6 +50,7 @@ import {
 } from "./work-draft-store"
 import { ArchivedSectionHeaderRow, ThreadRow } from "./work-threads-sidebar-rows"
 import { WorkThreadsSidebarVirtualList } from "./work-threads-sidebar-virtual-list"
+import { useT } from "@/lib/i18n"
 
 const AUTO_EXPAND_PROJECT_COUNT = 4
 const FILTER_BAR_PROJECT_THRESHOLD = 4
@@ -91,6 +92,7 @@ function WorkThreadsSidebarViewBody({
   onSelectThread, onOpenAddProject = noop, onNewThread = noop, onNewScratchThread = noop, onDeleteProject = noop,
   onRenameThread = noop, onTogglePinThread = noop, onToggleArchiveThread = noop, onDeleteThread = noop, children,
 }: WorkThreadsSidebarViewProps) {
+  const t = useT()
   const [localCollapse, setLocalCollapse] = useState<Record<string, boolean>>({})
   const collapseOverrides = controlledCollapse ?? localCollapse
   const setProjectCollapsed = useCallback((projectId: string, collapsed: boolean) => (
@@ -129,13 +131,13 @@ function WorkThreadsSidebarViewBody({
   const filtering = normalizedQuery.length > 0 || runningOnly
 
   const matchesThreadQuery = useCallback(
-    (t: WorkThreadSummary) => {
+    (thread: WorkThreadSummary) => {
       if (!normalizedQuery) return true
-      if ((t.title || "New thread").toLowerCase().includes(normalizedQuery)) return true
-      const projectName = t.projectId ? projectMap.get(t.projectId)?.name : undefined
+      if ((thread.title || t("chat.common.newThread")).toLowerCase().includes(normalizedQuery)) return true
+      const projectName = thread.projectId ? projectMap.get(thread.projectId)?.name : undefined
       return Boolean(projectName && projectName.toLowerCase().includes(normalizedQuery))
     },
-    [normalizedQuery, projectMap],
+    [normalizedQuery, projectMap, t],
   )
 
   const {
@@ -178,7 +180,7 @@ function WorkThreadsSidebarViewBody({
       const projectNameMatches = normalizedQuery.length > 0 && project.name.toLowerCase().includes(normalizedQuery)
       const matchedThreads = projectNameMatches
         ? [...allProjectThreads]
-        : allProjectThreads.filter((t) => !normalizedQuery || (t.title || "New thread").toLowerCase().includes(normalizedQuery))
+        : allProjectThreads.filter((thread) => !normalizedQuery || (thread.title || t("chat.common.newThread")).toLowerCase().includes(normalizedQuery))
       if (matchedThreads.length > 0 || (projectNameMatches && !runningOnly) || activeDraftProjectId === project.id) {
         byProject.set(project.id, matchedThreads)
         filteredProjects.push(project)
@@ -206,7 +208,7 @@ function WorkThreadsSidebarViewBody({
       scratchThreads: orderedScratch,
       archivedThreads: filteredArchived,
     }
-  }, [activeDraftProjectId, activeThreadsAll, archivedThreadsAll, filtering, matchesThreadQuery, normalizedQuery, projectOrder, projects, runningOnly, threadOrderByGroup])
+  }, [activeDraftProjectId, activeThreadsAll, archivedThreadsAll, filtering, matchesThreadQuery, normalizedQuery, projectOrder, projects, runningOnly, threadOrderByGroup, t])
 
   const autoExpandedProjectIds = useMemo(() => {
     const set = new Set<string>()
@@ -328,10 +330,10 @@ function WorkThreadsSidebarViewBody({
 
   const resolveContextLabel = useCallback((thread: WorkThreadSummary) => {
     const scope = thread.projectId
-      ? (projectMap.get(thread.projectId)?.name ?? "Folder")
-      : "Ideas"
+      ? (projectMap.get(thread.projectId)?.name ?? t("chat.work.folder"))
+      : t("chat.work.ideas")
     return `${scope} · ${compactRuntimeLabel(thread.runtime)}`
-  }, [projectMap])
+  }, [projectMap, t])
 
   return (
     <aside data-testid={tid.workThreadsSidebar} className="@container/sidebar-list flex min-h-0 min-w-0 flex-1 flex-col">
@@ -345,7 +347,7 @@ function WorkThreadsSidebarViewBody({
             className="min-w-0 truncate pr-1 font-brand leading-none font-bold text-foreground"
             style={SIDEBAR_TITLE_STYLE}
           >
-            Workbench
+            {t("chat.work.workbench")}
           </span>
         </div>
         <div className="ml-auto shrink-0">
@@ -354,7 +356,7 @@ function WorkThreadsSidebarViewBody({
             variant="ghost"
             size="icon"
             data-testid={tid.workThreadsNewButton}
-            tooltip={defaultMachine ? "New thread" : "Connect a machine first"}
+            tooltip={defaultMachine ? t("chat.common.newThread") : t("chat.work.connectFirst")}
             className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground sm:size-7 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={onNewScratchThread}
           >
@@ -371,8 +373,8 @@ function WorkThreadsSidebarViewBody({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter threads…"
-              aria-label="Filter threads"
+              placeholder={t("chat.work.filterPlaceholder")}
+              aria-label={t("chat.work.filter")}
               data-testid="work-threads-filter-input"
               className="h-7.5 min-h-7.5 w-full rounded-md border border-border/70 bg-background/60 pr-7 pl-7 text-xs text-foreground placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:h-7 sm:min-h-0 sm:pr-6"
             />
@@ -381,7 +383,7 @@ function WorkThreadsSidebarViewBody({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                tooltip="Clear filter"
+                tooltip={t("chat.work.clearFilter")}
                 onClick={() => setSearchQuery("")}
                 className="absolute right-0.5 size-6 text-muted-foreground hover:text-foreground sm:right-1 sm:size-5"
               >
@@ -401,7 +403,7 @@ function WorkThreadsSidebarViewBody({
                   ? "border-(--status-online)/50 bg-(--status-online)/15 text-(--status-online)"
                   : "border-border/70 bg-background/50 text-muted-foreground hover:text-foreground",
               )}
-              title="Show active threads only"
+              title={t("chat.work.activeOnly")}
             >
               {waitingTotalCount > 0 ? (
                 <CircleHelp className="size-3 text-warning" aria-hidden="true" />
@@ -424,8 +426,8 @@ function WorkThreadsSidebarViewBody({
             <ScrollAreaContent className="flex min-h-full shrink-0 flex-col">
               {isError ? (
                 <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-xs text-muted-foreground">
-                  <p>Couldn&apos;t load threads.</p>
-                  <button type="button" onClick={onRetry} className="font-medium text-primary hover:underline">Retry</button>
+                  <p>{t("chat.work.listFailed")}</p>
+                  <button type="button" onClick={onRetry} className="font-medium text-primary hover:underline">{t("todos.retry")}</button>
                 </div>
               ) : isPending ? (
                 <div className="flex flex-col gap-2 px-2 pt-1">
@@ -433,13 +435,13 @@ function WorkThreadsSidebarViewBody({
                 </div>
               ) : emptyFiltered ? (
                 <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center text-xs text-muted-foreground">
-                  <p>No matching threads</p>
+                  <p>{t("chat.work.noMatch")}</p>
                   <button
                     type="button"
                     onClick={() => { setSearchQuery(""); setRunningOnly(false) }}
                     className="font-medium text-primary hover:underline"
                   >
-                    Reset filter
+                    {t("chat.forum.resetFilter")}
                   </button>
                 </div>
               ) : (
@@ -569,6 +571,7 @@ export function WorkThreadsSidebar({
   onDeletedActiveThread,
   onOpenMachines,
 }: WorkThreadsSidebarProps) {
+  const t = useT()
   const threadsQuery = useWorkThreads()
   const { machines } = useMachines()
   const updateThread = useUpdateWorkThread()
@@ -647,15 +650,15 @@ export function WorkThreadsSidebar({
   }, [handleNewThread, newThreadTargetRef, onOpenMachinesRef])
 
   const handleDeleteProject = useCallback((projectId: string) => {
-    deleteProjectRef.current.mutate(projectId, { onError: (e) => toastApiError(e, "Failed to remove folder") })
-  }, [deleteProjectRef])
+    deleteProjectRef.current.mutate(projectId, { onError: (e) => toastApiError(e, t("chat.work.removeFolderFailed")) })
+  }, [deleteProjectRef, t])
 
   const handleRenameThread = useCallback((channelId: string, title: string) => {
     updateThreadRef.current.mutate(
       { channelId, title },
-      { onError: (error) => toastApiError(error, "Failed to rename thread") },
+      { onError: (error) => toastApiError(error, t("chat.work.renameFailed")) },
     )
-  }, [updateThreadRef])
+  }, [updateThreadRef, t])
 
   const handleTogglePinThread = useCallback((thread: WorkThreadSummary) => {
     const nextPinned = !thread.pinnedAt
@@ -664,17 +667,17 @@ export function WorkThreadsSidebar({
       {
         onSuccess: () => {
           if (!nextPinned) {
-            scheduleUndo("Thread unpinned", () => {
+            scheduleUndo(t("chat.work.unpinned"), () => {
               void updateThreadRef.current.mutateAsync({ channelId: thread.channelId, pinned: true }).catch((err) => {
-                toastApiError(err, "Failed to restore pin")
+                toastApiError(err, t("chat.work.restorePinFailed"))
               })
             })
           }
         },
-        onError: (error) => toastApiError(error, nextPinned ? "Failed to pin thread" : "Failed to unpin thread"),
+        onError: (error) => toastApiError(error, nextPinned ? t("chat.work.pinFailed") : t("chat.work.unpinFailed")),
       },
     )
-  }, [scheduleUndo, updateThreadRef])
+  }, [scheduleUndo, updateThreadRef, t])
 
   const handleToggleArchiveThread = useCallback((thread: WorkThreadSummary) => {
     const nextArchived = !thread.archivedAt
@@ -684,13 +687,13 @@ export function WorkThreadsSidebar({
         onSuccess: () => {
           if (nextArchived) {
             const isActiveNow = thread.channelId === activeChannelIdRef.current
-            scheduleUndo("Thread archived", () => {
+            scheduleUndo(t("chat.work.archived"), () => {
               void updateThreadRef.current.mutateAsync({ channelId: thread.channelId, archived: false })
                 .then(() => {
                   if (isActiveNow) onSelectThreadRef.current(thread.channelId)
                 })
                 .catch((err) => {
-                  toastApiError(err, "Failed to restore thread")
+                  toastApiError(err, t("chat.work.restoreFailed"))
                 })
             })
             if (isActiveNow) {
@@ -699,10 +702,10 @@ export function WorkThreadsSidebar({
             }
           }
         },
-        onError: (error) => toastApiError(error, nextArchived ? "Failed to archive thread" : "Failed to unarchive thread"),
+        onError: (error) => toastApiError(error, nextArchived ? t("chat.work.archiveFailed") : t("chat.work.unarchiveFailed")),
       },
     )
-  }, [activeChannelIdRef, activeThreadsAllRef, onDeletedActiveThreadRef, onSelectThreadRef, scheduleUndo, updateThreadRef])
+  }, [activeChannelIdRef, activeThreadsAllRef, onDeletedActiveThreadRef, onSelectThreadRef, scheduleUndo, updateThreadRef, t])
 
   const handleDeleteThread = useCallback((channelId: string) => {
     deleteThreadRef.current.mutate(channelId, {
@@ -712,9 +715,9 @@ export function WorkThreadsSidebar({
           onDeletedActiveThreadRef.current?.(remaining[0]?.channelId ?? null)
         }
       },
-      onError: (error) => toastApiError(error, "Failed to delete thread"),
+      onError: (error) => toastApiError(error, t("chat.work.deleteFailed")),
     })
-  }, [activeChannelIdRef, activeThreadsAllRef, deleteThreadRef, onDeletedActiveThreadRef])
+  }, [activeChannelIdRef, activeThreadsAllRef, deleteThreadRef, onDeletedActiveThreadRef, t])
 
   const handleOpenAddProject = useCallback(() => setAddProjectOpen(true), [])
   const handleRetry = useCallback(() => { void threadsQuery.refetch() }, [threadsQuery])

@@ -16,6 +16,7 @@ import {
   isWorkTurnEnded,
   patchWorkLiveTurnMeta,
 } from "@/stores/community/work-stream"
+import { translate } from "@/lib/i18n"
 
 export function handleLocalWorkFrame(
   frame: LocalBridgeWorkFrame,
@@ -134,7 +135,7 @@ export function handleLocalWorkFrame(
       pendingInput: null,
       sessionPhase: undefined,
       subagents: undefined,
-      lastError: frame.status === "failed" ? (frame.error ?? "Reply failed") : null,
+      lastError: frame.status === "failed" ? (frame.error ?? translate("chat.common.replyFailed")) : null,
       ...(frame.externalSessionId ? { externalSessionId: frame.externalSessionId } : {}),
       ...(frame.resolvedModel ? { model: frame.resolvedModel } : {}),
       ...(frame.resolvedEffort ? { effort: frame.resolvedEffort } : {}),

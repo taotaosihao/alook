@@ -47,6 +47,8 @@ import {
   observeCommunityVirtualizerRect,
 } from "@/hooks/community/virtualizer-react-options"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 const FRIEND_ROW_ESTIMATE = 52
 const BLOCKED_ROW_ESTIMATE = 52
@@ -97,7 +99,7 @@ const FriendRow = memo(function FriendRow({
             )}
           </div>
           {hasStatus(friend.statusEmoji, friend.statusText) && (
-            <div className="truncate text-xs text-muted-foreground">{friend.statusEmoji} {friend.statusText}</div>
+            <div className="truncate text-xs text-muted-foreground">{friend.statusEmoji} {displayStatusText(friend.statusEmoji, friend.statusText)}</div>
           )}
         </div>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground"><MessagesSquare className="size-4" /></span>
@@ -122,12 +124,13 @@ function FriendActionsDropdown({
   onRequestRemove: (friend: Friend) => void
   onBlock?: (id: string) => void
 }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
   const triggerButton = (
     <Button
       variant="ghost"
       size="icon"
-      aria-label={`More actions for ${friend.name}`}
+      aria-label={t("people.social.moreActionsForName", { name: friend.name })}
       data-testid={tid.friendActionsMenu(friend.id)}
       onClick={(event) => event.stopPropagation()}
       className="size-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground sm:size-8"
@@ -140,7 +143,7 @@ function FriendActionsDropdown({
       {hoverCapable ? (
         <Tooltip>
           <DropdownMenuTrigger render={<TooltipTrigger render={triggerButton} />} />
-          <TooltipContent>More actions</TooltipContent>
+          <TooltipContent>{t("people.social.moreActions")}</TooltipContent>
         </Tooltip>
       ) : (
         <DropdownMenuTrigger render={triggerButton} />
@@ -154,14 +157,14 @@ function FriendActionsDropdown({
           data-testid={tid.friendRemoveMenuItem(friend.id)}
           onClick={() => onRequestRemove(friend)}
         >
-          <UserMinus className="size-4" /> Remove friend
+          <UserMinus className="size-4" />{" "}{t("people.social.removeFriend")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
           onClick={() => onBlock?.(friend.userId ?? friend.id)}
         >
-          <Ban className="size-4" /> Block
+          <Ban className="size-4" />{" "}{t("people.social.block")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -175,11 +178,12 @@ const BlockedFriendRow = memo(function BlockedFriendRow({
   user: BlockedUser
   onUnblock?: (id: string) => void
 }) {
+  const t = useT()
   return (
     <div className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-accent">
       <Avatar label={user.avatar} seed={user.userId} size={32} dim />
       <div className="min-w-0 flex-1 truncate text-sm font-medium">{user.name}</div>
-      <Button variant="secondary" size="sm" onClick={() => onUnblock?.(user.userId ?? user.id)}>Unblock</Button>
+      <Button variant="secondary" size="sm" onClick={() => onUnblock?.(user.userId ?? user.id)}>{t("people.social.unblock")}</Button>
     </div>
   )
 })
@@ -191,11 +195,12 @@ const OutgoingRequestRow = memo(function OutgoingRequestRow({
   request: PendingRequest
   onCancelRequest?: (req: { id: string }) => void
 }) {
+  const t = useT()
   return (
     <div className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-accent">
       <Avatar label={request.avatar} seed={request.userId} size={32} />
       <div className="min-w-0 flex-1 truncate text-sm font-medium">{request.name}</div>
-      <IconButton variant="secondary" size="icon-sm" onClick={() => onCancelRequest?.({ id: request.id })} className="rounded-full" tooltip="Cancel request" aria-label="Cancel"><X className="size-4" /></IconButton>
+      <IconButton variant="secondary" size="icon-sm" onClick={() => onCancelRequest?.({ id: request.id })} className="rounded-full" tooltip={t("people.social.cancelRequest")} aria-label={t("pins.cancel")}><X className="size-4" /></IconButton>
     </div>
   )
 })
@@ -240,6 +245,7 @@ export function FriendsPage({
   onBlock?: (id: string) => void
   onDm?: (userId: string) => void
 }) {
+  const t = useT()
   const previewProfiles = useCommunityPreviewProfiles()
   const profileQueryClient = useQueryClient()
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -368,7 +374,7 @@ export function FriendsPage({
         return result
       } catch (error) {
         assertActive()
-        if (!isAbortError(error)) toastApiError(error, "Search failed", assertActive)
+        if (!isAbortError(error)) toastApiError(error, t("people.social.searchFailed"), assertActive)
         throw error
       }
     },
@@ -476,13 +482,13 @@ export function FriendsPage({
       <div className="shrink-0 px-4 max-sm:border-b max-sm:border-border/40">
         <header data-slot="home-tab-column" className={`${HOME_TAB_COLUMN_CLASS} flex h-12 items-center gap-2 sm:h-auto sm:min-h-12 sm:border-b sm:border-border/40 sm:pt-4 sm:pb-2.5`}>
           {onBack && (
-            <Button variant="ghost" size="icon-sm" onClick={onBack} className="shrink-0 text-muted-foreground hover:text-foreground sm:hidden" aria-label="Back"><ChevronLeft className="size-5" /></Button>
+            <Button variant="ghost" size="icon-sm" onClick={onBack} className="shrink-0 text-muted-foreground hover:text-foreground sm:hidden" aria-label={t("schedule.back")}><ChevronLeft className="size-5" /></Button>
           )}
           <TabsList variant="line" className="h-9 group-data-horizontal/tabs:h-9">
-            <TabsTrigger value="all" className="h-full px-3.5">All</TabsTrigger>
+            <TabsTrigger value="all" className="h-full px-3.5">{t("people.bots.all")}</TabsTrigger>
             <TabsTrigger value="new" className="h-full px-3.5">
               <span className="inline-flex items-center gap-1.5">
-                New
+                {t("people.social.newTab")}
                 {incomingCount && (
                   <TabsCount data-testid={tid.friendsNewBadge}>
                     {incomingCount}
@@ -502,7 +508,7 @@ export function FriendsPage({
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="h-11 pl-9"
-                placeholder="Search friends"
+                placeholder={t("people.social.searchFriends")}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
@@ -516,15 +522,15 @@ export function FriendsPage({
               className="w-fit"
             >
               <TabsList
-                aria-label="Filter friends by status"
+                aria-label={t("people.social.filterFriendsByStatus")}
                 className="group-data-horizontal/tabs:h-11 sm:group-data-horizontal/tabs:h-9"
               >
                 <TabsTrigger value="all" className="h-9 px-3 text-xs tabular-nums sm:h-7">
-                  All {friends.length}
+                  {t("people.social.allCount", { count: friends.length })}
                 </TabsTrigger>
                 <TabsTrigger value="online" className="h-9 gap-1.5 px-3 text-xs tabular-nums sm:h-7">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-status-online" />
-                  Online {onlineCount}
+                  {t("people.social.onlineCount", { count: onlineCount })}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -532,38 +538,38 @@ export function FriendsPage({
 
           {loading && friends.length === 0 ? (
             <div className="flex min-h-0 flex-col">
-              <div className="mb-2 text-xs font-semibold text-muted-foreground">All friends — …</div>
+              <div className="mb-2 text-xs font-semibold text-muted-foreground">{t("people.social.allFriends")}</div>
               <FriendRowsSkeleton />
             </div>
           ) : (
             <FriendSection
-              title={presenceFilter === "online" ? `Online friends — ${filteredFriends.length}` : `All friends — ${filteredFriends.length}`}
+              title={presenceFilter === "online" ? t("people.social.onlineFriendsCount", { count: filteredFriends.length }) : t("people.social.allFriendsCount", { count: filteredFriends.length })}
               count={filteredFriends.length}
               emptyLabel={debouncedFilter.trim()
-                ? "No friends match that search."
+                ? t("people.social.noFriendsMatchThatSearch")
                 : presenceFilter === "online"
-                  ? "No friends are online right now."
-                  : "No friends yet"}
+                  ? t("people.social.noFriendsAreOnlineRightNow")
+                  : t("people.social.noFriendsYet")}
               emptyDescription={!debouncedFilter.trim() && presenceFilter === "all"
-                ? "Add people by username to message them directly or invite them to servers."
+                ? t("people.social.addPeopleByUsernameToMessage")
                 : undefined}
               emptyAction={debouncedFilter.trim()
                 ? (
                   <Button type="button" variant="outline" size="sm" className="h-11 px-4 sm:h-9" onClick={() => setFilter("")}>
-                    Clear search
+                    {t("people.social.clearSearch")}
                   </Button>
                 )
                 : presenceFilter === "online"
                   ? (
                     <Button type="button" variant="outline" size="sm" className="h-11 px-4 sm:h-9" onClick={() => setPresenceFilter("all")}>
-                      Show all friends
+                      {t("people.social.showAllFriends")}
                     </Button>
                   )
                   : onActiveTabChange
                     ? (
                       <Button type="button" size="sm" className="h-11 px-4 sm:h-9" data-testid={tid.friendsEmptyAdd} onClick={() => onActiveTabChange("new")}>
                         <UserPlus aria-hidden="true" className="size-4" />
-                        Add a friend
+                        {t("sidebar.addFriend")}
                       </Button>
                     )
                     : undefined}
@@ -608,9 +614,9 @@ export function FriendsPage({
                 </ContextMenuTrigger>
                 {contextFriend && !isSelfBotFriendship(contextFriend.id) && (
                   <ContextMenuContent className="w-44">
-                    <ContextMenuItem onClick={() => handleRequestRemove(contextFriend)}><UserMinus className="size-4" /> Remove friend</ContextMenuItem>
+                    <ContextMenuItem onClick={() => handleRequestRemove(contextFriend)}><UserMinus className="size-4" />{" "}{t("people.social.removeFriend")}</ContextMenuItem>
                     <ContextMenuSeparator />
-                    <ContextMenuItem onClick={() => onBlock?.(contextFriend.userId ?? contextFriend.id)} className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"><Ban className="size-4" /> Block</ContextMenuItem>
+                    <ContextMenuItem onClick={() => onBlock?.(contextFriend.userId ?? contextFriend.id)} className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"><Ban className="size-4" />{" "}{t("people.social.block")}</ContextMenuItem>
                   </ContextMenuContent>
                 )}
               </ContextMenu>
@@ -619,12 +625,12 @@ export function FriendsPage({
 
           {loading && blocked.length === 0 ? (
             <div className="mt-8 flex min-h-0 flex-col">
-              <div className="mb-2 text-xs font-semibold text-muted-foreground">Blocked — …</div>
+              <div className="mb-2 text-xs font-semibold text-muted-foreground">{t("people.social.blocked")}</div>
               <FriendRowsSkeleton withActions />
             </div>
           ) : blocked.length > 0 ? (
             <div className="mt-8">
-              <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">Blocked — {blocked.length}</div>
+              <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">{t("people.social.blockedCount", { count: blocked.length })}</div>
               <div ref={blockedVirtualizer.containerRef} className="relative w-full shrink-0" style={{ height: blockedVirtualizer.getTotalSize() }}>
                 {blockedVirtualItems.map((virtualItem) => {
                   const b = blocked[virtualItem.index]
@@ -648,14 +654,14 @@ export function FriendsPage({
 
         <TabsContent value="new">
           <div className="mb-4">
-            <div className="text-xs font-semibold text-muted-foreground">Add a friend</div>
+            <div className="text-xs font-semibold text-muted-foreground">{t("sidebar.addFriend")}</div>
             <div className="relative mt-2">
               <div className="relative">
                 <AtSign className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   ref={setAddInputNode}
                   className="h-11 pl-9"
-                  placeholder="Search by username"
+                  placeholder={t("people.social.searchByUsername")}
                   value={addValue}
                   aria-invalid={notFound || searchFailed || undefined}
                   aria-describedby="friends-add-status"
@@ -681,12 +687,12 @@ export function FriendsPage({
                 />
               </div>
               <div id="friends-add-status" data-testid="friends-add-status" aria-live="polite" className="min-h-5 pt-1.5 text-xs">
-                {notFound ? <FieldError>No one goes by “{typedTerm}”. Check the username and try again.</FieldError>
-                  : searchFailed ? <><FieldError>Search didn’t work. Try again.</FieldError><Button variant="ghost" size="sm" disabled={searchQuery.isFetching} onClick={() => { void searchQuery.refetch() }}>Retry search</Button>{searchComplete && searchResults.length === 0 && <span className="text-muted-foreground">Previous search had no matches.</span>}</>
-                  : searching ? <span className="inline-flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />Searching…</span>
-                  : sendState.status === "sending" ? <span className="inline-flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />Sending a request to {sendState.name}…</span>
-                  : sendState.status === "sent" ? <span className="inline-flex items-center gap-1.5 text-foreground"><Check aria-hidden className="size-3.5 text-(--tn-led-ok,var(--primary))" />Request sent to {sendState.name}.</span>
-                  : sendState.status === "failed" ? <FieldError>Couldn’t send a request to {sendState.name}. Try again.</FieldError>
+                {notFound ? <FieldError>{t("people.social.noMatch", { name: typedTerm })}</FieldError>
+                  : searchFailed ? <><FieldError>{t("people.social.searchDidntWorkTryAgain")}</FieldError><Button variant="ghost" size="sm" disabled={searchQuery.isFetching} onClick={() => { void searchQuery.refetch() }}>{t("people.social.retrySearch")}</Button>{searchComplete && searchResults.length === 0 && <span className="text-muted-foreground">{t("people.social.previousSearchHadNoMatches")}</span>}</>
+                  : searching ? <span className="inline-flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />{t("people.social.searching")}</span>
+                  : sendState.status === "sending" ? <span className="inline-flex items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />{t("people.social.sendingTo", { name: sendState.name ?? "" })}</span>
+                  : sendState.status === "sent" ? <span className="inline-flex items-center gap-1.5 text-foreground"><Check aria-hidden className="size-3.5 text-(--tn-led-ok,var(--primary))" />{t("people.social.sentTo", { name: sendState.name ?? "" })}</span>
+                  : sendState.status === "failed" ? <FieldError>{t("people.social.sendFailed", { name: sendState.name ?? "" })}</FieldError>
                   : null}
               </div>
               {searchResults.length > 0 && (
@@ -694,7 +700,7 @@ export function FriendsPage({
                   {searchResults.map((userId) => {
                     const u = readCommunityProfile(profilesByUserId.get(userId), userId)
                     const rel = relById.get(userId)
-                    const relLabel = rel === "friend" ? "Friends" : rel === "pending" ? "Pending" : rel === "blocked" ? "Blocked" : null
+                    const relLabel = rel === "friend" ? t("sidebar.friends") : rel === "pending" ? t("people.social.pendingTab") : rel === "blocked" ? t("people.social.blocked2") : null
                     return (
                       <button
                         key={userId}
@@ -729,14 +735,14 @@ export function FriendsPage({
 
           {loading && pending.length === 0 ? (
             <div className="flex min-h-0 flex-col">
-              <div className="mb-2 text-xs font-semibold text-muted-foreground">Pending — …</div>
+              <div className="mb-2 text-xs font-semibold text-muted-foreground">{t("people.social.pending")}</div>
               <FriendRowsSkeleton withActions />
             </div>
           ) : (
             <>
               {incomingActions.items.length > 0 && (
                 <div>
-                  <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">Incoming — {incomingActions.items.length}</div>
+                  <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">{t("people.social.incomingCount", { count: incomingActions.items.length })}</div>
                   <div ref={incomingVirtualizer.containerRef} className="relative w-full shrink-0" style={{ height: incomingTotalSize }}>
                     {incomingVirtualItems.map((virtualItem) => {
                       const item = incomingActions.items[virtualItem.index]
@@ -764,10 +770,10 @@ export function FriendsPage({
                                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
                               </button>
                               <div className="flex gap-2">
-                                <IconButton variant="secondary" size="icon" disabled={actionPending} onClick={() => { void incomingActions.act(item, "accept") }} className="size-11 rounded-full sm:size-8" tooltip="Accept" aria-label={`Accept ${p.name}'s friend request`}>
+                                <IconButton variant="secondary" size="icon" disabled={actionPending} onClick={() => { void incomingActions.act(item, "accept") }} className="size-11 rounded-full sm:size-8" tooltip={t("people.social.accept")} aria-label={t("people.social.acceptNamesFriendRequest", { name: p.name })}>
                                   {actionPending && item.action === "accept" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : <Check className={actionPending ? "size-4" : "size-4 text-status-online"} />}
                                 </IconButton>
-                                <IconButton variant="secondary" size="icon" disabled={actionPending} onClick={() => { void incomingActions.act(item, "reject") }} className="size-11 rounded-full text-destructive sm:size-8" tooltip="Reject" aria-label={`Reject ${p.name}'s friend request`}>
+                                <IconButton variant="secondary" size="icon" disabled={actionPending} onClick={() => { void incomingActions.act(item, "reject") }} className="size-11 rounded-full text-destructive sm:size-8" tooltip={t("people.social.reject")} aria-label={t("people.social.rejectNamesFriendRequest", { name: p.name })}>
                                   {actionPending && item.action === "reject" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : <X className="size-4" />}
                                 </IconButton>
                               </div>
@@ -775,7 +781,7 @@ export function FriendsPage({
                             {item.error && (
                               <div role="status" aria-live="polite" className="mt-1 flex items-center justify-end gap-2 text-xs text-destructive">
                                 <span>{item.error}</span>
-                                <Button variant="ghost" size="sm" className="min-h-11 min-w-11 font-medium underline sm:min-h-0 sm:min-w-0" onClick={() => { void incomingActions.retry(item) }}>Retry</Button>
+                                <Button variant="ghost" size="sm" className="min-h-11 min-w-11 font-medium underline sm:min-h-0 sm:min-w-0" onClick={() => { void incomingActions.retry(item) }}>{t("pins.retry")}</Button>
                               </div>
                             )}
                           </div>
@@ -788,7 +794,7 @@ export function FriendsPage({
 
               {outgoing.length > 0 && (
                 <div className={incomingActions.items.length > 0 ? "mt-8" : ""}>
-                  <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">Outgoing — {outgoing.length}</div>
+                  <div className="mb-2 text-xs font-semibold tabular-nums text-muted-foreground">{t("people.social.outgoingCount", { count: outgoing.length })}</div>
                   <div ref={outgoingVirtualizer.containerRef} className="relative w-full shrink-0" style={{ height: outgoingVirtualizer.getTotalSize() }}>
                     {outgoingVirtualItems.map((virtualItem) => {
                       const p = outgoing[virtualItem.index]
@@ -819,10 +825,10 @@ export function FriendsPage({
         onOpenChange={(next) => {
           if (!next && !removingRef.current) setPendingRemove(null)
         }}
-        title={`Remove ${activeRemoveTarget?.name} from friends?`}
-        description="You won't be able to DM each other unless you share a server or add each other again. Past messages will remain."
-        confirmLabel="Remove friend"
-        loadingLabel="Removing…"
+        title={t("people.social.removeNameFromFriends", { name: activeRemoveTarget?.name ?? "" })}
+        description={t("people.social.youWontBeAbleToDm")}
+        confirmLabel={t("people.social.removeFriend")}
+        loadingLabel={t("people.common.removing")}
         loading={removing}
         confirmTestId={tid.friendRemoveConfirm}
         actionClassName="min-h-11 sm:min-h-0"

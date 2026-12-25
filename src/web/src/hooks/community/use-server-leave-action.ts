@@ -14,6 +14,7 @@ import {
 import { readCommunityServerRailServers } from "@/lib/community-db/server-rail"
 import type { CommunityDbRegistry } from "@/lib/community-db/collections"
 import type { NavigationServer } from "@/lib/community/models/navigation"
+import { translate } from "@/lib/i18n"
 import type { CommunityNavigationController } from "@/contexts/community/route-frame"
 import { useLeaveServer } from "@/hooks/community/mutations"
 
@@ -65,7 +66,7 @@ export function useServerLeaveAction({
       {
         onSuccess: () => {
           const { mounted, navigation: currentNavigation } = stateAtom.get()
-          if (mounted && isUiCurrent()) toast("Left server")
+          if (mounted && isUiCurrent()) toast(translate("app.server.left"))
           if (!mounted) return
           const activeHref = currentNavigation.navigationPending
             ? currentNavigation.pendingHref ?? ""
@@ -78,7 +79,7 @@ export function useServerLeaveAction({
         },
         onError: (error) => {
           consumeVoluntaryLeave(queryClient, serverId)
-          toastApiError(error, "Failed to leave server", assertUi)
+          toastApiError(error, translate("app.server.leaveError"), assertUi)
         },
       },
     )

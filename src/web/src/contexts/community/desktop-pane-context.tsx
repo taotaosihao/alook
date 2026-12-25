@@ -7,6 +7,7 @@ import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import type { CommunityRuntime } from "@/stores/community/runtime"
 import type { ForwardedMessagesPreviewTarget } from "@/stores/community"
 import { communityScopeAllowsAccess } from "@/stores/community/ws-store"
+import { translate } from "@/lib/i18n"
 
 const WIDE_PX = 681, DEFAULT_MAX_PANE_PX = 640, MIN_PRIMARY_PX = 320, EXIT_MS = 120
 const WIDTH_KEY = "community:desktopSidePaneWidth:v1"
@@ -171,7 +172,7 @@ export function guardDesktopPane(slot: string) {
 export const isDesktopPaneGuarded = (slot: string) => guardedSlots.has(slot)
 export function mayRemoveDesktopPane(slot: string) {
   if (!guardedSlots.has(slot)) return true
-  toast("Save or discard your changes before closing this tab")
+  toast(translate("chat.misc.saveBeforeClose"))
   return false
 }
 

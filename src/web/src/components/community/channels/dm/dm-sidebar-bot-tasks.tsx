@@ -12,6 +12,7 @@ import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
 import { BotTaskSpinner } from "./bot-task-spinner"
 import styles from "./dm-sidebar-bot-tasks.module.css"
+import { useT } from "@/lib/i18n"
 
 const DM_SIDEBAR_BOT_TASKS_DEFAULT_LIMIT = 5
 
@@ -49,6 +50,7 @@ export function DmSidebarBotTasksFolder({
   }
   className?: string
 }) {
+  const t = useT()
   const [showAll, setShowAll] = useState(defaultShowAll)
   if (!expanded || tasks.length === 0) return null
 
@@ -66,7 +68,7 @@ export function DmSidebarBotTasksFolder({
       data-slot="dm-bot-tasks-folder"
       data-testid={folderId}
       role="region"
-      aria-label="Parallel tasks"
+      aria-label={t("chat.dm.tasks")}
       className={cn(styles.folder, className)}
     >
       <ul data-slot="dm-bot-tasks-list" className={styles.list}>
@@ -87,13 +89,13 @@ export function DmSidebarBotTasksFolder({
               data-slot="dm-bot-tasks-row"
               data-task-status={task.status}
               data-testid={testIds ? testIds.row(task.id) : tid.dmBotTasksRow(task.id)}
-              title={`${working ? "Working" : "Idle"} — ${task.purpose}`}
+              title={t(working ? "chat.dm.taskWorking" : "chat.dm.taskIdle", { purpose: task.purpose })}
               className={styles.row}
             >
               <span aria-hidden="true" className={styles.indicator}>
                 <BotTaskStatusIndicator working={working} />
               </span>
-              <span className="sr-only">{working ? "Working:" : "Idle:"}</span>
+              <span className="sr-only">{working ? t("chat.dm.workingPrefix") : t("chat.dm.idlePrefix")}</span>
               <div className={styles.body}>
                 <span
                   data-slot="dm-bot-tasks-purpose"
@@ -145,7 +147,7 @@ export function DmSidebarBotTasksFolder({
           onClick={() => setShowAll((prev) => !prev)}
           className={styles.showMore}
         >
-          {showAll ? "Show fewer" : "Show more"}
+          {showAll ? t("chat.dm.showFewer") : t("chat.dm.showMore")}
         </button>
       )}
     </div>

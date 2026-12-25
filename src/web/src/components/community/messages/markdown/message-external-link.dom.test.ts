@@ -4,9 +4,6 @@ import { fireEvent, render, screen } from "@/test/react-dom-harness"
 import { toast } from "sonner"
 import {
   copyMessageExternalLink,
-  MESSAGE_EXTERNAL_LINK_COPY_ERROR,
-  MESSAGE_EXTERNAL_LINK_COPY_SUCCESS,
-  MESSAGE_EXTERNAL_LINK_ERROR,
   MessageExternalLink,
   handleMessageExternalLinkClick,
   messageExternalLinkTargetFromEventTarget,
@@ -104,7 +101,7 @@ describe("handleMessageExternalLinkClick", () => {
 
     expect(event.preventDefault).toHaveBeenCalledOnce()
     expect(toast.error).toHaveBeenCalledOnce()
-    expect(toast.error).toHaveBeenCalledWith(MESSAGE_EXTERNAL_LINK_ERROR)
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open link in your browser")
   })
 
   it.each([
@@ -192,7 +189,7 @@ describe("message external-link menu actions", () => {
 
     expect(writeText).toHaveBeenCalledOnce()
     expect(writeText).toHaveBeenCalledWith(target.href)
-    expect(toast).toHaveBeenCalledWith(MESSAGE_EXTERNAL_LINK_COPY_SUCCESS)
+    expect(toast).toHaveBeenCalledWith("Copied to clipboard")
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -203,7 +200,7 @@ describe("message external-link menu actions", () => {
     await expect(copyMessageExternalLink(target, { writeText })).resolves.toBe(false)
 
     expect(toast.error).toHaveBeenCalledOnce()
-    expect(toast.error).toHaveBeenCalledWith(MESSAGE_EXTERNAL_LINK_COPY_ERROR)
+    expect(toast.error).toHaveBeenCalledWith("Couldn't copy link")
   })
 
   it.each([
@@ -243,7 +240,7 @@ describe("message external-link menu actions", () => {
     await openMessageExternalLink(target, options)
 
     expect(toast.error).toHaveBeenCalledOnce()
-    expect(toast.error).toHaveBeenCalledWith(MESSAGE_EXTERNAL_LINK_ERROR)
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open link in your browser")
   })
 })
 

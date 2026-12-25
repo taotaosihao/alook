@@ -4,10 +4,12 @@ import { useAtom, useCreateAtom } from "@tanstack/react-store"
 import { ChevronDown } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { PromptCopyPreview } from "@/components/ui/prompt-copy-preview"
+import { useT } from "@/lib/i18n"
 
 const setupPrompt = "Read https://alook.ai/agent.md and help me configure Alook Automation. Ask what I want to automate, guide me through choosing access-code permissions and limits, then help me configure the code locally and run the right CLI commands."
 
 export function AutomationSetupPrompt() {
+  const t = useT()
   const [open, setOpen] = useAtom(useCreateAtom(false))
   const [copyState, setCopyState] = useAtom(useCreateAtom<"idle" | "copied" | "error">("idle"))
   return (
@@ -25,16 +27,16 @@ export function AutomationSetupPrompt() {
           aria-hidden="true"
           className={`size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-0" : "-rotate-90"}`}
         />
-        Set up with an AI agent
+        {t("app.settings.auto.setup")}
       </Button>
       {open ? (
         <div id="automation-setup-prompt-panel" className="space-y-2.5">
           <p className="text-xs leading-5 text-muted-foreground">
-            Paste into your AI agent to pick permissions and configure locally.
+            {t("app.settings.auto.setupDesc")}
           </p>
           <PromptCopyPreview
             value={setupPrompt}
-            label="Automation setup prompt"
+            label={t("app.settings.auto.promptLabel")}
             copied={copyState === "copied"}
             onCopy={async () => {
               try {
@@ -49,7 +51,7 @@ export function AutomationSetupPrompt() {
             role="status"
             className={copyState === "error" ? "block text-xs leading-5 text-muted-foreground" : "sr-only"}
           >
-            {copyState === "copied" ? "Prompt copied" : copyState === "error" ? "Copy failed. Select the prompt and copy it manually." : ""}
+            {copyState === "copied" ? t("app.settings.auto.promptCopied") : copyState === "error" ? t("app.settings.auto.promptCopyFailed") : ""}
           </span>
         </div>
       ) : null}

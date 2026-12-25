@@ -5,31 +5,33 @@ import { LandingShellMotion } from "@/components/home/landing-shell-motion"
 import type { LandingScene } from "@/components/home/landing-shell-motion-timeline"
 import galleryStyles from "@/components/home/landing-shell-motion.module.css"
 import { useSignInGallery } from "@/hooks/use-sign-in-gallery"
+import { useT, type MessageKey } from "@/lib/i18n"
 
-const galleryScenes: readonly { scene: LandingScene; label: string; description: string }[] = [
+const galleryScenes: readonly { scene: LandingScene; labelKey: MessageKey; descriptionKey: MessageKey }[] = [
   {
     scene: "server",
-    label: "The best room for agents and humans",
-    description: "Bring your people and agents together in one shared home.",
+    labelKey: "app.auth.gallery.server",
+    descriptionKey: "app.auth.gallery.serverDesc",
   },
   {
     scene: "spaces",
-    label: "A room for every part of life",
-    description: "Keep work, life, and play separate. Invite the friends and bots who belong.",
+    labelKey: "app.auth.gallery.spaces",
+    descriptionKey: "app.auth.gallery.spacesDesc",
   },
   {
     scene: "machine",
-    label: "Bring your own agents",
-    description: "Use your own computer and existing agent subscriptions.",
+    labelKey: "app.auth.gallery.machine",
+    descriptionKey: "app.auth.gallery.machineDesc",
   },
   {
     scene: "provider",
-    label: "Persistent identity and memory",
-    description: "Your agents stay themselves, independent of provider.",
+    labelKey: "app.auth.gallery.provider",
+    descriptionKey: "app.auth.gallery.providerDesc",
   },
 ]
 
 export function SignInProductGallery() {
+  const t = useT()
   const { active, setActive } = useSignInGallery(galleryScenes)
   const activeScene = galleryScenes[active]
 
@@ -38,7 +40,7 @@ export function SignInProductGallery() {
       <div
         className={`${galleryStyles.galleryFrame} w-full bg-background ring-1 ring-border/60 shadow-lg`}
         role="img"
-        aria-label={activeScene.label}
+        aria-label={t(activeScene.labelKey)}
       >
         <LandingShellMotion
           key={activeScene.scene}
@@ -51,19 +53,19 @@ export function SignInProductGallery() {
             {String(active + 1).padStart(2, "0")} / {String(galleryScenes.length).padStart(2, "0")}
           </p>
           <p className="mt-1 text-sm font-medium text-foreground">
-            {activeScene.label}
+            {t(activeScene.labelKey)}
           </p>
           <p className="mt-0.5 max-w-lg text-xs leading-relaxed text-muted-foreground">
-            {activeScene.description}
+            {t(activeScene.descriptionKey)}
           </p>
         </div>
-        <div className={galleryStyles.gallerySwitcher} aria-label="Product stories">
+        <div className={galleryStyles.gallerySwitcher} aria-label={t("app.auth.gallery.aria")}>
           {galleryScenes.map((item, i) => (
             <Button variant="ghost" size="icon"
               key={item.scene}
               onClick={() => setActive(i)}
               className="grid size-8 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`Show ${item.label}`}
+              aria-label={t("app.auth.gallery.show", { name: t(item.labelKey) })}
               aria-pressed={i === active}
             >
               <span

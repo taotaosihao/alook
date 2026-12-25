@@ -3,7 +3,7 @@
 import { useHydratedClient } from "@/hooks/use-hydrated-client"
 import { createElement, lazy, Suspense, useEffect, useEffectEvent, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
 import { discoverDocumentUpdate, isChunkLoadError } from "./business-schema-lifecycle"
-import { LazyFeedback, LazyRenderBoundary, type LoadControl } from "./lazy-feedback"
+import { LazyFeedback, LazyRenderBoundary, type LazyLabel, type LoadControl } from "./lazy-feedback"
 import type { ViewRecovery } from "./view-recovery"
 
 const ignoreUpdates = () => () => {}
@@ -105,7 +105,7 @@ export type PreloadableLazyOptions = {
   silent?: boolean
   view?: typeof ViewRecovery
   compact?: boolean
-  label?: string
+  label?: LazyLabel
 }
 
 export function createPreloadableLazy<P extends object>(

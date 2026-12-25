@@ -1,4 +1,6 @@
 import { SESSION_ACCOUNT_HEADER, SESSION_ACCOUNT_MISMATCH_HEADER } from "@/lib/session-account"
+import { translate } from "@/lib/i18n/translate";
+import { enMessages, type MessageKey } from "@/lib/i18n/messages/en";
 import { BusinessSchemaMismatch, discoverDocumentUpdate, requestBusinessSchemaUpdate } from "@/lib/business-schema-lifecycle"
 import { COMMUNITY_CONTRACT_HEADER, COMMUNITY_CONTRACT_VERSION } from "@alook/shared/community-contract"
 import { communityReadTarget } from "@/lib/community/read-response-target"
@@ -358,9 +360,26 @@ export async function apiFetch<T>(path: string, options?: ApiRequestOptions): Pr
   }
 }
 
+// Text this client writes itself. Server text has no entry here and stays as sent.
+const CLIENT_ERROR_KEYS = new Map<string, MessageKey>(([
+  "app.error.offline",
+  "app.error.rateLimited",
+  "app.error.genericRetry",
+  "app.error.generic",
+  "app.error.content",
+  "app.error.unauthorized",
+  "app.error.updateTimeout",
+  "app.error.needsUpdate",
+] as const).map((key) => [enMessages[key], key]));
+
+export function localizeErrorText(message: string): string {
+  const key = CLIENT_ERROR_KEYS.get(message);
+  return key ? translate(key) : message;
+}
+
 export function getErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) return err.message || fallback;
-  if (err instanceof Error && err.message) return err.message;
+  if (err instanceof ApiError) return localizeErrorText(err.message) || fallback;
+  if (err instanceof Error && err.message) return localizeErrorText(err.message);
   return fallback;
 }
 

@@ -10,6 +10,7 @@ import type { InboxUnreadMessagesInput } from "@/lib/community/models/inbox"
 import { flattenMessageItems } from "@/lib/community/messages/message-list-items"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
@@ -44,6 +45,7 @@ export function InboxUnreadMessages({
   activeTodosByMessageId,
   onSelectTodo,
 }: InboxUnreadMessagesInput) {
+  const t = useT()
   const query = useInboxChannelMessages(channelId, throughSeq, { enabled: !mentionsOnly })
   const mentionById = useMemo(() => new Map(mentions.map(mention => [mention.m.id, mention])), [mentions])
   const messages = useMemo(() => [...new Map([...(mentionsOnly ? [] : query.messages), ...mentions.map(mention => mention.m)].map(message => [message.id, message])).values()]
@@ -89,8 +91,8 @@ export function InboxUnreadMessages({
   }, [isForumChannel, messages, openForumPosts])
   const profiles = useCanonicalIdentitiesByUserId(profileIds, profileIds.length > 0)
   const resolveUserName = useCallback((userId: string) => (
-    profiles.get(userId)?.name ?? "Unknown user"
-  ), [profiles])
+    profiles.get(userId)?.name ?? t("app.unknownUser")
+  ), [profiles, t])
   const previewIds = useMemo(() => messages.flatMap(message => {
     if ((!isForumChannel && !openForumPosts?.has(message.id)) || !message.thread) return []
     const firstMessageId = channels.get(message.thread.id)?.firstMessageId ?? message.thread.firstMessageId
@@ -109,11 +111,11 @@ export function InboxUnreadMessages({
   const messagesContainerRef = useRef<HTMLDivElement | null>(null)
   useInboxArrivalMotion(channelId, messageKeys, messagesContainerRef)
   const isForumSkeleton = isForumChannel
-  if (!query.accessAllowed) return <p className="py-1.5 text-sm text-muted-foreground">This conversation is unavailable</p>
+  if (!query.accessAllowed) return <p className="py-1.5 text-sm text-muted-foreground">{t("app.inboxCard.unavailable")}</p>
   return <div className="flex flex-col gap-1" data-testid={tid.inboxUnreadMessages(channelId)}>
     {query.loading && messages.length === 0 && (
       isForumSkeleton
-        ? <div role="status" aria-label="Loading unread messages" className="-mx-1 flex flex-col gap-2 pb-1">
+        ? <div role="status" aria-label={t("app.inboxCard.loadingMessages")} className="-mx-1 flex flex-col gap-2 pb-1">
             <ForumPostListItem first>
               <ForumPostSkeleton />
             </ForumPostListItem>
@@ -124,7 +126,7 @@ export function InboxUnreadMessages({
             </div>
           </div>
         : continuation
-          ? <SkeletonGroup role="status" aria-label="Loading unread messages" className="flex flex-col gap-4 py-2">
+          ? <SkeletonGroup role="status" aria-label={t("app.inboxCard.loadingMessages")} className="flex flex-col gap-4 py-2">
               <div className="flex min-w-0 flex-col gap-2">
                 <Skeleton className="h-2.5 w-14 rounded opacity-70" />
                 <Skeleton className="h-3.5 w-11/12 rounded" />
@@ -139,7 +141,7 @@ export function InboxUnreadMessages({
                 <Skeleton className="h-3.5 w-1/2 rounded" />
               </div>
             </SkeletonGroup>
-          : <SkeletonGroup role="status" aria-label="Loading unread messages" className="flex flex-col gap-4 py-2">
+          : <SkeletonGroup role="status" aria-label={t("app.inboxCard.loadingMessages")} className="flex flex-col gap-4 py-2">
               <div className="flex items-start gap-2">
                 <Skeleton className="size-8 shrink-0 rounded-full" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -172,9 +174,9 @@ export function InboxUnreadMessages({
     )}
     {query.failed && messages.length === 0 && (
       <div role="alert" data-slot="inbox-unread-error" className="flex items-center justify-between gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
-        <span>Couldn&apos;t load unread messages</span>
+        <span>{t("app.inboxCard.messagesError")}</span>
         <Button type="button" variant="ghost" size="sm" className="min-h-11 px-2 text-xs text-destructive hover:bg-destructive/12 hover:text-destructive sm:h-7 sm:min-h-0" onClick={() => { void query.retry() }}>
-          Retry
+          {t("app.retry")}
         </Button>
       </div>
     )}
@@ -183,7 +185,7 @@ export function InboxUnreadMessages({
         data-slot="inbox-earlier-unread-banner"
         className="cursor-pointer rounded-lg bg-muted/60 px-2.5 py-1.5 text-center text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
       >
-        Jump to channel for earlier unread messages
+        {t("app.inboxCard.earlier")}
       </div>
     )}
     {flattened.length > 0 && (
@@ -198,7 +200,7 @@ export function InboxUnreadMessages({
               const fallbackOpenForumPost = !openForumPost && isForumChannel && rawThread && onOpenForumPost
                 ? () => onOpenForumPost({
                     channelId: rawThread.id,
-                    channelName: rawThread.name ?? item.m.content ?? "Post",
+                    channelName: rawThread.name ?? item.m.content ?? t("app.post"),
                     openerMessageId: item.m.id,
                     ...(item.m.seq === undefined ? {} : { openerSeq: item.m.seq }),
                     lastMessageAt: postChannel?.lastMessageAt ?? rawThread.lastReplyAt ?? item.m.createdAt ?? "",
@@ -264,7 +266,7 @@ export function InboxUnreadMessages({
               }
               const resolvedAuthorName = (item.m.authorId ? profiles.get(item.m.authorId)?.name : undefined)
                 ?? item.m.authorName
-                ?? "Unknown user"
+                ?? t("app.unknownUser")
               return <InboxMessagePreview key={item.key} rowKey={item.key} message={item.m} continuation={continuation}
                 first={index === 0}
                 testId={mention ? tid.inboxMention(mention.id) : undefined}
@@ -296,6 +298,6 @@ export function InboxUnreadMessages({
           </div>
         </MessageOverlayHostProvider>
     )}
-    {query.empty && messages.length === 0 && <p className="py-1.5 text-sm text-muted-foreground">No unread messages</p>}
+    {query.empty && messages.length === 0 && <p className="py-1.5 text-sm text-muted-foreground">{t("app.inboxCard.noUnread")}</p>}
   </div>
 }

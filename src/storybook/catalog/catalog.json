@@ -4014,6 +4014,7 @@
       "candidates": [
         "HealthyRuntimePopoverChip",
         "MachineRuntimes",
+        "MissingRuntimesNotice",
         "RuntimeBadge",
         "RuntimeChip",
         "UnhealthyRuntimePopoverChip",
@@ -10954,7 +10955,21 @@
       "source": "src/web/src/components/runtime/analytics-consent.tsx",
       "application": "Web",
       "candidates": [
-        "AnalyticsConsent",
+        "AnalyticsConsent"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-public-pages--privacy",
+          "region": "Analytics choices in the actual privacy content; consent-button states are shared. AnalyticsConsent itself is hidden GTM/iframe instrumentation and is deliberately not mounted."
+        }
+      ],
+      "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+    },
+    {
+      "source": "src/web/src/components/runtime/analytics-preference-control.tsx",
+      "application": "Web",
+      "candidates": [
         "AnalyticsPreferenceControl",
         "ConsentButtons"
       ],

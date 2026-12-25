@@ -1,3 +1,6 @@
+import { translateBase, type BaseMessageKey } from "@/lib/i18n/base"
+import { baseEn } from "@/lib/i18n/messages/areas/base.en"
+
 const reasons: Record<string, string> = {
   PROVIDER_NOT_FOUND: "Provider not found",
   ID_TOKEN_NOT_SUPPORTED: "ID token not supported",
@@ -62,22 +65,41 @@ const callbackCodeAliases: Record<string, string> = {
   internal_server_error: "INTERNAL_SERVER_ERROR",
 }
 
-const callbackMessages: Record<string, string> = {
-  ACCESS_DENIED: "Sign-in was cancelled. You can try again.",
-  STATE_MISMATCH: "This sign-in attempt expired. Try again.",
-  USER_EMAIL_NOT_FOUND: "Your provider did not share an email address. Try another sign-in method or use email.",
-  EMAIL_NOT_VERIFIED: "Verify your email address with your provider, or sign in with email.",
-  ACCOUNT_NOT_LINKED: "Could not link that account. Try signing in with your original method.",
-  SIGNUP_DISABLED: "Sign-up with this provider is unavailable. Try email instead.",
-  DISPOSABLE_EMAIL_NOT_ALLOWED: "Disposable email addresses are not allowed. Use a permanent email address or another account.",
-  INVALID_EMAIL_DOMAIN: "This email domain cannot receive emails. Try another sign-in method or use a different email.",
-  ACCOUNT_DELETED: "This account has been deleted and cannot sign in.",
+const callbackMessages: Record<string, BaseMessageKey> = {
+  ACCESS_DENIED: "app.auth.oauth.accessDenied",
+  STATE_MISMATCH: "app.auth.oauth.stateMismatch",
+  USER_EMAIL_NOT_FOUND: "app.auth.oauth.userEmailNotFound",
+  EMAIL_NOT_VERIFIED: "app.auth.oauth.emailNotVerified",
+  ACCOUNT_NOT_LINKED: "app.auth.oauth.accountNotLinked",
+  SIGNUP_DISABLED: "app.auth.oauth.signupDisabled",
+  DISPOSABLE_EMAIL_NOT_ALLOWED: "app.auth.oauth.disposableEmailNotAllowed",
+  INVALID_EMAIL_DOMAIN: "app.auth.oauth.invalidEmailDomain",
+  ACCOUNT_DELETED: "app.auth.oauth.accountDeleted",
 }
 
 export function oauthCallbackErrorMessage(errorCode: string): string {
   return Object.hasOwn(callbackMessages, errorCode)
-    ? callbackMessages[errorCode]
-    : "Couldn't complete sign-in. Try again or use email."
+    ? translateBase(callbackMessages[errorCode])
+    : translateBase("app.auth.oauth.generic")
+}
+
+/** Auth errors the server words the same way every time; anything else stays as sent. */
+const SERVER_MESSAGE_KEYS = new Map<string, BaseMessageKey>(([
+  "app.auth.server.invalidOtp",
+  "app.auth.server.otpExpired",
+  "app.auth.server.tooManyAttempts",
+  "app.auth.invalidLogin",
+  "app.auth.oauth.accountDeleted",
+  "app.auth.server.disposableEmail",
+  "app.auth.server.emailDomain",
+  "app.auth.server.invalidEmail",
+  "app.auth.server.checkRequired",
+  "app.auth.server.checkFailed",
+] as const).map((key) => [baseEn[key], key]))
+
+export function localizeAuthServerMessage(message: string): string {
+  const key = SERVER_MESSAGE_KEYS.get(message)
+  return key ? translateBase(key) : message
 }
 
 export function authFailureParams(error: unknown): Record<string, string> {

@@ -44,7 +44,7 @@ import { RailIndicator } from "./rail-indicator"
 import {
   cloneRailState,
   commitRailInstruction,
-  railMoveAnnouncement,
+  railMoveAnnouncement, railRejectionAnnouncement,
   railStateFromData,
   railTopLevel,
   type RailEntity,
@@ -72,6 +72,7 @@ import { useServerRailVirtualizer } from "@/hooks/community/use-server-rail-virt
 import { useServerRailFolderMotion } from "@/hooks/community/use-server-rail-folder-motion"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import type { NavigationServer, CommunityFolder } from "@/lib/community/models/navigation"
+import { useT } from "@/lib/i18n"
 import type { View } from "@/components/community/shell/shell-types"
 
 const CreateServerDialog = createPreloadableLazy(
@@ -261,6 +262,7 @@ function ServerRailContent({
   onOpenInvitePopover?: (serverId: string) => void
   onOpenNotifications?: (serverId: string) => void
 }) {
+  const t = useT()
   const dragInstructionsId = useId()
   const [announcement, announce] = useAtom(useCreateAtom(""))
   const breakpoint = useBreakpoint()
@@ -309,11 +311,11 @@ function ServerRailContent({
   const serverIds = useMemo(() => new Set(servers.map((server) => server.id)), [servers])
   const claimMutation = useCallback(() => {
     if (railMutation.isCommandPending()) {
-      announce("A server rail move is already being saved")
+      announce(t("app.rail.saving"))
       return false
     }
     return true
-  }, [announce, railMutation])
+  }, [announce, railMutation, t])
   const releaseMutation = useCallback(() => expansionOverrides.set(() => new Map()), [expansionOverrides])
   useEffect(() => {
     try {
@@ -430,14 +432,14 @@ function ServerRailContent({
     }
     const result = commitRailInstruction(before, instruction)
     if (!result.applied) {
-      announce(result.reason)
+      announce(railRejectionAnnouncement(result.reason, t))
       setPendingFocusEntity(instruction.source)
       focusEntity(instruction.source, { preferred: focusTarget })
       return
     }
     if (!claimMutation()) return
     setPendingFocusEntity(instruction.source)
-    const label = railMoveAnnouncement(instruction, { servers: serverNames, folders: folderNames })
+    const label = railMoveAnnouncement(instruction, { servers: serverNames, folders: folderNames }, t)
     const assertUI = captureUI()
     setExpanded(result.state.expanded)
     railMutation.mutate(
@@ -460,7 +462,7 @@ function ServerRailContent({
             for (const [id, open] of expansionOverrides.get()) { if (open) restored.add(id); else restored.delete(id) }
             return [...restored].filter((id) => !created.has(id))
           })
-          announce(`${label} failed and was rolled back`)
+          announce(t("app.rail.moveFailed", { move: label }))
         },
         onSettled: () => {
           try { assertUI() } catch { return }
@@ -469,7 +471,7 @@ function ServerRailContent({
         },
       },
     )
-  }, [announce, isPreview, captureUI, claimMutation, expansionOverrides, focusEntity, folderNames, railMutation, releaseMutation, serverNames, setExpanded, setPendingFocusEntity])
+  }, [announce, isPreview, captureUI, claimMutation, expansionOverrides, focusEntity, folderNames, railMutation, releaseMutation, serverNames, setExpanded, setPendingFocusEntity, t])
 
   const dnd = useServerRailDnd({
     getState: () => renderState,
@@ -573,8 +575,8 @@ function ServerRailContent({
 
   const homeBadgeCount = Math.max(0, Math.floor(homeUnreadCount))
   const homeDisplayCount = homeBadgeCount > 99 ? "99+" : String(homeBadgeCount)
-  const homeAriaLabel = homeBadgeCount > 0 ? `Home, ${homeDisplayCount} unread` : "Home"
-  const homeTooltipLabel = homeBadgeCount > 0 ? `Home · ${homeDisplayCount} unread` : "Home"
+  const homeAriaLabel = homeBadgeCount > 0 ? t("app.rail.homeUnread", { count: homeDisplayCount }) : t("app.home")
+  const homeTooltipLabel = homeBadgeCount > 0 ? t("app.rail.homeUnreadDot", { count: homeDisplayCount }) : t("app.home")
 
   const home = (
     <Tooltip>
@@ -617,12 +619,12 @@ function ServerRailContent({
   const workbenchCompletedUnread = Math.max(0, workbenchBadgeCount - workbenchNeedsInput)
   const hasWorkbenchAttention = workbenchBadgeCount > 0
   const workbenchLabel = workbenchNeedsInput > 0 && workbenchCompletedUnread > 0
-    ? `Workbench · ${workbenchNeedsInput} needs input, ${workbenchCompletedUnread} unread`
+    ? t("app.rail.workbenchBoth", { input: workbenchNeedsInput, unread: workbenchCompletedUnread })
     : workbenchNeedsInput > 0
-      ? `Workbench · ${workbenchNeedsInput} needs input`
+      ? t("app.rail.workbenchInput", { input: workbenchNeedsInput })
       : workbenchBadgeCount > 0
-        ? `Workbench · ${workbenchBadgeCount} unread`
-        : "Workbench"
+        ? t("app.rail.workbenchUnread", { unread: workbenchBadgeCount })
+        : t("app.workbench")
   const threads = onThreads ? (
     <Tooltip>
       <TooltipTrigger render={<div data-rail-active-tab-target={isThreadsActive ? "threads" : undefined} className="group relative flex w-full justify-center" />}>
@@ -722,7 +724,7 @@ function ServerRailContent({
           label={<RefreshCw aria-hidden="true" className={retryingServers ? "size-5 animate-spin motion-reduce:animate-none" : "size-5"} />}
           round
           disabled={retryingServers}
-          tooltip={retryingServers ? "Retrying servers…" : "Couldn’t load servers · Retry"}
+          tooltip={retryingServers ? t("app.rail.retrying") : t("app.rail.loadError")}
           onClick={onRetryServers}
         />
       </div>
@@ -798,7 +800,7 @@ function ServerRailContent({
                 data-slot="community-rail-folder-header"
                 data-folder-motion={animateRailDisplacement && !isMega ? "true" : undefined}
               >
-                <RailFolder folderId={folderId} name={folderNames.get(folderId) ?? "Group"} open={open}
+                <RailFolder folderId={folderId} name={folderNames.get(folderId) ?? t("app.rail.group")} open={open}
                   active={!open && active}
                   unread={!open && children.some((server) => server.unread || server.mentions > 0)}
                   mentions={open ? 0 : folderMentions}
@@ -872,7 +874,7 @@ function ServerRailContent({
 
   return (
     <ServerRailFrame
-      ariaLabel="Server navigation"
+      ariaLabel={t("app.rail.nav")}
       home={home}
       threads={threads}
       items={items}
@@ -890,7 +892,7 @@ function ServerRailContent({
             label={<Plus className="size-6" />}
             round
             accent
-            tooltip="Add a Server"
+            tooltip={t("app.rail.add")}
             testId={tid.serverAdd}
             onboardingTarget="add-server"
             onClick={() => {
@@ -902,7 +904,7 @@ function ServerRailContent({
               label={<Search className="size-5" />}
               round
               accent
-              tooltip="Quick Switcher (⌘K)"
+              tooltip={t("app.rail.quick")}
               testId={tid.serverRailQuickSwitcher}
               onClick={openQuickSwitcher}
             />
@@ -912,7 +914,7 @@ function ServerRailContent({
               label={<Download className="size-5" />}
               round
               accent
-              tooltip="Download App"
+              tooltip={t("app.rail.download")}
               testId={tid.serverRailDownload}
               href="/download"
               target="_blank"
@@ -929,7 +931,7 @@ function ServerRailContent({
     >
       <ServerRailDragPreview dnd={dnd} servers={serverById} folderNames={folderNames} state={renderState} activeServerId={isServerView ? activeId : ""} />
       <span id={dragInstructionsId} className="sr-only">
-        Drag to move a server or group. On touch screens, hold before moving. Escape cancels.
+        {t("app.rail.dragHelp")}
       </span>
       <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
       {createOpen && (

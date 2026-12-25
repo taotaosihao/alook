@@ -77,6 +77,8 @@ import {
   serializeWebhookFilterDraft,
 } from "./bot-webhook-filter-fields"
 import { WebhookProviderIcon } from "./webhook-provider-icon"
+import { useT } from "@/lib/i18n"
+import { localizedProviderMeta, rotateLinkDescriptionKey } from "./webhook-provider-copy"
 
 const control = TRIGGER_CONTROL_CLASS
 
@@ -129,8 +131,9 @@ function ImPairingSection({
   refreshing: boolean
   onRefreshCode: (webhookId: string) => Promise<void>
 }) {
+  const t = useT()
   const [refreshError, setRefreshError] = useAtom(useCreateAtom<string | null>(null))
-  const meta = BOT_WEBHOOK_PROVIDER_META[effectiveWebhookProvider(webhook)]
+  const meta = localizedProviderMeta(effectiveWebhookProvider(webhook))
   const isPaired = webhook.accessPolicy === "anyone" || webhook.allowedSenders.length > 0
   const code = webhook.pairingCode
   const isExpired = !code && Boolean(webhook.pairingExpiresAt)
@@ -141,7 +144,7 @@ function ImPairingSection({
       await onRefreshCode(webhook.id)
     } catch (cause) {
       if (!isAbortError(cause)) {
-        setRefreshError(getErrorMessage(cause, "Could not generate a new pairing code. Try again."))
+        setRefreshError(getErrorMessage(cause, t("people.bots.couldNotGenerateANewPairing")))
       }
     }
   }
@@ -154,9 +157,9 @@ function ImPairingSection({
       >
         <CircleCheck className="mt-0.5 size-4 shrink-0 text-status-online" aria-hidden />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-sm font-medium text-foreground">Account verified</p>
+          <p className="text-sm font-medium text-foreground">{t("people.bots.accountVerified")}</p>
           <p className="text-xs leading-5 text-muted-foreground">
-            You can chat with {botName} in {meta.label} right away.
+            {t("people.bots.youCanChatWithBotIn", { bot: botName, provider: meta.label })}
           </p>
         </div>
       </div>
@@ -197,7 +200,8 @@ function ImPairingPanel({
   onRefreshCode: (webhookId: string) => Promise<void>
   onDone: () => void
 }) {
-  const meta = BOT_WEBHOOK_PROVIDER_META[effectiveWebhookProvider(webhook)]
+  const t = useT()
+  const meta = localizedProviderMeta(effectiveWebhookProvider(webhook))
   const isPaired = webhook.accessPolicy === "anyone" || webhook.allowedSenders.length > 0
 
   return (
@@ -206,13 +210,13 @@ function ImPairingPanel({
         <div className="flex items-center gap-2">
           <WebhookProviderIcon provider={webhook.provider} className="size-5 shrink-0" />
           <h3 className="text-base font-medium">
-            {isPaired ? `${webhook.name} is ready` : `Verify ${webhook.name}`}
+            {isPaired ? t("people.bots.nameIsReady", { name: webhook.name }) : t("people.bots.verifyName", { name: webhook.name })}
           </h3>
         </div>
         <p className="text-sm leading-6 text-muted-foreground">
           {isPaired
-            ? `Your ${meta.label} account is linked to ${botName}.`
-            : `Complete this quick check so only your messages can wake ${botName}.`}
+            ? t("people.bots.yourProviderAccountIsLinkedTo", { provider: meta.label, bot: botName })
+            : t("people.bots.completeThisQuickCheckSoOnly", { bot: botName })}
         </p>
       </div>
 
@@ -225,7 +229,7 @@ function ImPairingPanel({
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant={isPaired ? "default" : "ghost"} className={control} onClick={onDone}>
-          {isPaired ? "Done" : "Skip for now"}
+          {isPaired ? t("people.common.done") : t("people.bots.skipForNow")}
         </Button>
       </div>
     </section>
@@ -257,8 +261,9 @@ function CredentialsReveal({
   onSendTest: (webhook: BotWebhookSummary) => Promise<void>
   onRequestDone: (needsConfirm: boolean) => void
 }) {
+  const t = useT()
   const [externalSecret, setExternalSecret] = useAtom(useCreateAtom(""))
-  const meta = BOT_WEBHOOK_PROVIDER_META[effectiveWebhookProvider(liveWebhook)]
+  const meta = localizedProviderMeta(effectiveWebhookProvider(liveWebhook))
   const isIm = liveWebhook.category === "im"
   const showImPairing =
     isIm &&
@@ -287,10 +292,10 @@ function CredentialsReveal({
         {hasOneTimeSecret ? (
           <p className="text-sm leading-6 text-muted-foreground">
             {revealed.webhookUrl && revealed.signingSecret
-              ? "Copy this link and key now. You cannot view them again after leaving this screen."
+              ? t("people.bots.copyThisLinkAndKeyNow")
               : revealed.webhookUrl
-                ? "Copy this link now. You cannot view it again after leaving this screen."
-                : "Copy this verification key now. You cannot view it again after leaving this screen."}
+                ? t("people.bots.copyThisLinkNowYouCannot")
+                : t("people.bots.copyThisVerificationKeyNowYou")}
           </p>
         ) : null}
       </div>
@@ -307,7 +312,7 @@ function CredentialsReveal({
         {revealed.signingSecret ? (
           <CopyableWellField
             id="bot-webhook-secret"
-            label="Verification key"
+            label={t("people.common.verificationKey")}
             value={revealed.signingSecret}
             testId={tid.botWebhookSecretValue}
           />
@@ -351,7 +356,7 @@ function CredentialsReveal({
             onClick={() => { void onSendTest(revealed.webhook) }}
           >
             <Play className="size-3.5" aria-hidden />
-            {testing ? "Sending test…" : "Send test"}
+            {testing ? t("people.bots.sendingTest") : t("people.bots.sendTest")}
           </Button>
         ) : null}
         <Button
@@ -359,7 +364,7 @@ function CredentialsReveal({
           className={control}
           onClick={() => onRequestDone(hasOneTimeSecret)}
         >
-          Done
+          {t("people.common.done")}
         </Button>
       </div>
     </section>
@@ -379,8 +384,9 @@ function WeChatQrPanel({
   onStartQr: (triggerId: string) => Promise<void>
   onBack: () => void
 }) {
+  const t = useT()
   const [startError, setStartError] = useAtom(useCreateAtom<string | null>(null))
-  const machineLabel = webhook.machineName ?? "your machine"
+  const machineLabel = webhook.machineName ?? t("people.bots.yourMachine")
 
   const triggerGenerate = async () => {
     setStartError(null)
@@ -388,7 +394,7 @@ function WeChatQrPanel({
       await onStartQr(webhook.id)
     } catch (cause) {
       if (!isAbortError(cause)) {
-        setStartError(getErrorMessage(cause, "Could not generate a WeChat QR code. Try again."))
+        setStartError(getErrorMessage(cause, t("people.bots.couldNotGenerateAWechatQr")))
       }
     }
   }
@@ -401,7 +407,7 @@ function WeChatQrPanel({
             type="button"
             variant="ghost"
             size="icon-sm"
-            tooltip="Back to Triggers"
+            tooltip={t("people.bots.backToTriggers")}
             className="-ml-1.5 size-11 text-muted-foreground hover:text-foreground sm:size-7"
             onClick={onBack}
           >
@@ -411,7 +417,7 @@ function WeChatQrPanel({
           <h3 className="text-base font-medium">{webhook.name}</h3>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
-          Runs on {machineLabel} while online. Supports 1:1 DMs only — group chats aren&apos;t supported.
+          {t("people.bots.runsOnMachineWhileOnlineSupports", { machine: machineLabel })}
         </p>
       </div>
 
@@ -433,17 +439,17 @@ function WeChatQrPanel({
         generateTestId={tid.botImQrGenerate}
         backAction={
           <Button type="button" variant="ghost" className={control} onClick={onBack}>
-            Back
+            {t("schedule.back")}
           </Button>
         }
         laterAction={
           <Button type="button" variant="ghost" className={control} onClick={onBack}>
-            Later
+            {t("people.bots.later")}
           </Button>
         }
         doneAction={
           <Button type="button" className={control} onClick={onBack}>
-            Done
+            {t("people.common.done")}
           </Button>
         }
       />
@@ -472,15 +478,16 @@ function TriggerForm({
   onSubmitCreate: (input: BotWebhookCreateInput) => Promise<void>
   onSubmitUpdate: (webhookId: string, input: BotWebhookUpdateInput) => Promise<void>
 }) {
+  const t = useT()
   const effectiveProvider = webhook ? effectiveWebhookProvider(webhook) : provider
-  const meta = BOT_WEBHOOK_PROVIDER_META[effectiveProvider]
+  const meta = localizedProviderMeta(effectiveProvider)
   const isIm = meta.category === "im"
   const isFeishuFamily = isFeishuFamilyProvider(effectiveProvider)
   const defaultName = webhook
     ? webhook.name
     : provider === "generic"
       ? ""
-      : meta.label
+      : BOT_WEBHOOK_PROVIDER_META[effectiveProvider].label
   const initialRequireSecret = webhook?.hasSigningSecret ?? false
   const initialFeishuAppId = webhook?.feishuAppId ?? ""
   const initialAccessPolicy: BotImAccessPolicy = webhook?.accessPolicy ?? defaultBotImAccessPolicy(provider)
@@ -603,20 +610,20 @@ function TriggerForm({
 
         if (!webhook && isIm) {
           if (provider === "telegram" && !trimmedBotToken) {
-            setError("Bot Token is required.")
+            setError(t("people.bots.botTokenIsRequired"))
             return
           }
           if (isFeishuFamily && (!trimmedAppId || !trimmedAppSecret)) {
-            setError("App ID and App Secret are required.")
+            setError(t("people.bots.appIdAndAppSecretAre"))
             return
           }
           if (provider === "slack") {
             if (!trimmedSecret) {
-              setError("Slack Signing Secret is required.")
+              setError(t("people.bots.slackSigningSecretIsRequired"))
               return
             }
             if (!trimmedBotToken) {
-              setError("Slack Bot User OAuth Token (xoxb-...) is required.")
+              setError(t("people.bots.slackBotUserOauthTokenXoxb"))
               return
             }
           }
@@ -661,14 +668,14 @@ function TriggerForm({
           }
           const parsed = BotWebhookUpdateSchema.safeParse(updatePayload)
           if (!parsed.success) {
-            setError(parsed.error.issues[0]?.message ?? "Check the fields and try again.")
+            setError(parsed.error.issues[0]?.message ?? t("people.bots.checkTheFieldsAndTryAgain"))
             return
           }
           try {
             await onSubmitUpdate(webhook.id, parsed.data)
           } catch (cause) {
             if (!isAbortError(cause)) {
-              setError(getErrorMessage(cause, "Could not update this trigger. Try again."))
+              setError(getErrorMessage(cause, t("people.bots.couldNotUpdateThisTriggerTry")))
             }
           }
           return
@@ -691,14 +698,14 @@ function TriggerForm({
         }
         const parsed = BotWebhookCreateSchema.safeParse(createPayload)
         if (!parsed.success) {
-          setError(parsed.error.issues[0]?.message ?? "Check the fields and try again.")
+          setError(parsed.error.issues[0]?.message ?? t("people.bots.checkTheFieldsAndTryAgain"))
           return
         }
         try {
           await onSubmitCreate(parsed.data)
         } catch (cause) {
           if (!isAbortError(cause)) {
-            setError(getErrorMessage(cause, "Could not create this trigger. Try again."))
+            setError(getErrorMessage(cause, t("people.bots.couldNotCreateThisTriggerTry")))
           }
         }
       }}
@@ -711,7 +718,7 @@ function TriggerForm({
               variant="ghost"
               size="icon-sm"
               data-testid={tid.botWebhookChangeProvider}
-              tooltip="Choose another source"
+              tooltip={t("people.bots.chooseAnotherSource")}
               className="-ml-1.5 size-11 text-muted-foreground hover:text-foreground sm:size-7"
               onClick={requestChangeProvider}
               disabled={pending}
@@ -722,21 +729,21 @@ function TriggerForm({
           <WebhookProviderIcon provider={provider} className="size-5 shrink-0" />
           <h3 className="text-base font-medium">
             {webhook
-              ? `Edit ${meta.label}`
+              ? t("people.bots.editName", { name: meta.label })
               : isIm
-                ? `Connect ${meta.label}`
-                : `New ${meta.label} trigger`}
+                ? t("people.bots.connectName", { name: meta.label })
+                : t("people.bots.newNameTrigger", { name: meta.label })}
           </h3>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
           {provider === "wechat"
-            ? "Runs on your bot's machine while online. Supports 1:1 DMs only — group chats aren't supported."
+            ? t("people.bots.runsOnYourBotsMachineWhile")
             : meta.shortDescription}
         </p>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="bot-webhook-name">Name</Label>
+        <Label htmlFor="bot-webhook-name">{t("pins.name")}</Label>
         <Input
           id="bot-webhook-name"
           data-testid={tid.botWebhookNameInput}
@@ -783,7 +790,7 @@ function TriggerForm({
       ) : provider === "wechat" ? null : meta.secretMode === "optional" ? (
         <div className="space-y-2">
           <Label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 sm:min-h-8">
-            <span>Protect with a key</span>
+            <span>{t("people.bots.protectWithAKey")}</span>
             <Switch
               data-testid={tid.botWebhookRequireSecret}
               checked={requireSecret}
@@ -793,23 +800,23 @@ function TriggerForm({
           </Label>
           <p className="text-xs leading-5 text-muted-foreground">
             {requireSecret
-              ? "Other apps must include the verification key shown once after saving."
+              ? t("people.bots.otherAppsMustIncludeTheVerification")
               : webhook
-                ? "Anyone with the private trigger link can wake this bot."
-                : "Next: Alook creates a private link. Anyone with this link can wake this bot."}
+                ? t("people.bots.anyoneWithThePrivateTriggerLink")
+                : t("people.bots.nextAlookCreatesAPrivateLink")}
           </p>
         </div>
       ) : meta.secretMode === "external" && webhook ? (
         <div className="space-y-4">
           <MonoInputField
             id="bot-webhook-edit-secret"
-            label={webhook.hasSigningSecret ? "Replace verification key (optional)" : "Verification key"}
+            label={webhook.hasSigningSecret ? t("people.bots.replaceVerificationKeyOptional") : t("people.common.verificationKey")}
             testId={tid.botWebhookExternalSecretInput}
             value={externalSecret}
             onChange={setExternalSecret}
             maxLength={BOT_WEBHOOK_SECRET_MAX_LENGTH}
             placeholder={
-              webhook.hasSigningSecret ? "Leave blank to keep current key" : meta.secretPlaceholder
+              webhook.hasSigningSecret ? t("people.bots.leaveBlankToKeepCurrentKey") : meta.secretPlaceholder
             }
             disabled={pending}
           />
@@ -818,8 +825,8 @@ function TriggerForm({
       ) : !webhook ? (
         <p className="text-xs leading-5 text-muted-foreground">
           {meta.secretMode === "generated"
-            ? `Next: Alook creates a private link and key for you to paste into ${meta.label}.`
-            : `Next: Alook creates a private link to paste into ${meta.label}, then you paste back the key ${meta.label} gives you.`}
+            ? t("people.bots.nextAlookCreatesAPrivateLink2", { provider: meta.label })
+            : t("people.bots.nextExternalKey", { provider: meta.label })}
         </p>
       ) : null}
 
@@ -828,7 +835,7 @@ function TriggerForm({
           <DisclosureToggle
             open={eventFilterOpen}
             onToggle={() => setEventFilterOpen((open) => !open)}
-            label="Filters & duplicate limits (optional)"
+            label={t("people.bots.filtersDuplicateLimitsOptional")}
             testId={tid.botWebhookEventFilterToggle}
           />
           {eventFilterOpen ? (
@@ -848,11 +855,11 @@ function TriggerForm({
         <div className="space-y-4">
           <Separator />
           <div className="space-y-2">
-            <Label>Who can reach {botName}</Label>
+            <Label>{t("people.bots.whoCanReachName", { name: botName })}</Label>
             <RadioGroup
               value={accessPolicy}
               name="im-access-policy"
-              aria-label={`Who can reach ${botName}`}
+              aria-label={t("people.bots.whoCanReachName", { name: botName })}
               onValueChange={(value) => setAccessPolicy(value as BotImAccessPolicy)}
               className="flex flex-col gap-2"
             >
@@ -860,16 +867,16 @@ function TriggerForm({
                 [
                   {
                     value: "allowlist",
-                    label: "Allowed senders only",
-                    description: "Verify yourself with a 6-digit code or list allowed sender IDs.",
+                    label: t("people.bots.allowedSendersOnly"),
+                    description: t("people.bots.verifyYourselfWithA6Digit"),
                   },
                   {
                     value: "anyone",
-                    label: "Anyone",
+                    label: t("people.bots.anyone"),
                     description:
                       provider === "wechat"
-                        ? "Messages from the WeChat account that scans this QR code are accepted automatically."
-                        : "Anyone who finds this bot can wake it and run tasks on your machine.",
+                        ? t("people.bots.messagesFromTheWechatAccountThat")
+                        : t("people.bots.anyoneWhoFindsThisBotCan"),
                   },
                 ] as const
               ).map((option) => {
@@ -910,12 +917,12 @@ function TriggerForm({
                 <DisclosureToggle
                   open={allowedSendersOpen}
                   onToggle={() => setAllowedSendersOpen((open) => !open)}
-                  label="Pre-approve sender IDs (optional)"
+                  label={t("people.bots.preApproveSenderIdsOptional")}
                 />
                 {allowedSendersOpen ? (
                   <div className="space-y-1.5 pt-1">
                     <Label htmlFor="bot-im-allowed-senders" className="text-xs text-muted-foreground">
-                      Allowed sender IDs
+                      {t("people.bots.allowedSenderIds")}
                     </Label>
                     <Textarea
                       id="bot-im-allowed-senders"
@@ -923,12 +930,12 @@ function TriggerForm({
                       rows={2}
                       value={allowedSendersText}
                       onChange={(event) => setAllowedSendersText(event.target.value)}
-                      placeholder="One sender ID per line, or leave empty"
+                      placeholder={t("people.bots.oneSenderIdPerLineOr")}
                       disabled={pending}
                       className="font-mono text-xs"
                     />
                     <p className="text-xs leading-5 text-muted-foreground">
-                      Leave empty to verify yourself with a 6-digit code in the next step.
+                      {t("people.bots.leaveEmptyToVerifyYourselfWith")}
                     </p>
                   </div>
                 ) : null}
@@ -938,7 +945,7 @@ function TriggerForm({
 
           {meta.supportsGroups ? (
             <Label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 sm:min-h-8">
-              <span>Only respond when @mentioned in groups</span>
+              <span>{t("people.bots.onlyRespondWhenMentionedInGroups")}</span>
               <Switch
                 data-testid={tid.botImRequireMention}
                 checked={requireMentionInGroups}
@@ -958,7 +965,7 @@ function TriggerForm({
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" className={control} onClick={requestCancel} disabled={pending}>
-          Cancel
+          {t("pins.cancel")}
         </Button>
         <Button
           type="submit"
@@ -967,14 +974,14 @@ function TriggerForm({
           disabled={pending || (Boolean(webhook) && !dirty)}
         >
           {pending
-            ? "Saving…"
+            ? t("pins.saving")
             : webhook
-              ? "Save changes"
+              ? t("todos.saveChanges")
               : provider === "wechat"
-                ? "Continue to QR"
+                ? t("people.bots.continueToQr")
                 : isIm
-                  ? `Connect ${meta.label}`
-                  : "Create trigger"}
+                  ? t("people.bots.connectName", { name: meta.label })
+                  : t("people.bots.createTrigger")}
         </Button>
       </div>
       </form>
@@ -1046,15 +1053,16 @@ function BotWebhooksSheetContent({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const t = useT()
   const [selectedTab, setSelectedTab] = useAtom(useCreateAtom<BotTriggerCategory | null>(null))
   const [view, setView] = useAtom(useCreateAtom<SheetView>({ kind: "list" }))
   const [revealed, setRevealed] = useAtom(useCreateAtom<RevealedCredentials | null>(null))
   const [confirmDone, setConfirmDone] = useAtom(
     useCreateAtom<DoneDialogState>({
       open: false,
-      title: "Have you saved this link?",
-      description: "You cannot view the full link again after leaving this screen.",
-      confirmLabel: "I've saved it",
+      title: t("people.bots.haveYouSavedThisLink"),
+      description: t("people.bots.youCannotViewTheFullLink"),
+      confirmLabel: t("people.bots.iveSavedIt"),
     }),
   )
   const [expandedDeliveriesId, setExpandedDeliveriesId] = useAtom(useCreateAtom<string | null>(null))
@@ -1103,39 +1111,25 @@ function BotWebhooksSheetContent({
   }
 
   const handleSendTest = (webhook: BotWebhookSummary) =>
-    runWebhookAction("Could not send a test notification. Try again.", async () => {
+    runWebhookAction(t("people.bots.couldNotSendATestNotification"), async () => {
       const { delivery } = await webhooksApi.testWebhook(webhook.id)
       if (delivery.status === "dispatched") {
-        toast.success(`Test sent to ${bot.name}`)
+        toast.success(t("people.bots.testSentToBot", { bot: bot.name }))
       } else if (delivery.status === "pending") {
-        toast.success(`Test queued — ${bot.name}'s machine is offline`)
+        toast.success(t("people.bots.testQueuedBotsMachineIsOffline", { bot: bot.name }))
       } else {
-        toast.error(formatDeliveryError(delivery.lastError) ?? "Could not wake this bot")
+        toast.error(formatDeliveryError(delivery.lastError) ?? t("people.bots.couldNotWakeThisBot"))
       }
       setExpandedDeliveriesId(webhook.id)
     })
 
   const handleAllowSender = (webhook: BotWebhookSummary, senderId: string) =>
-    runWebhookAction("Could not allow this sender. Try again.", async () => {
+    runWebhookAction(t("people.bots.couldNotAllowThisSenderTry"), async () => {
       await webhooksApi.allowSender(webhook.id, senderId)
-      toast.success("Sender allowed")
+      toast.success(t("people.bots.senderAllowed"))
     })
 
-  const rotateDialogDescription = (() => {
-    const target = confirmRotate.webhook
-    if (!target) return ""
-    if (target.provider === "telegram") {
-      return "Alook will create a new private link and reconnect Telegram automatically."
-    }
-    const meta = BOT_WEBHOOK_PROVIDER_META[target.provider]
-    if (meta.secretMode === "generated" || (meta.secretMode === "optional" && target.hasSigningSecret)) {
-      return "The current link and verification key will stop working right away. Update the other app with the new details."
-    }
-    if ((meta.secretMode === "external" || target.category === "im") && target.hasSigningSecret) {
-      return "The current link will stop working right away. Your saved credentials stay unchanged."
-    }
-    return "The current link will stop working right away. Update the other app with the new link."
-  })()
+  const rotateDialogDescription = confirmRotate.webhook ? t(rotateLinkDescriptionKey(confirmRotate.webhook)) : ""
 
   const activeQrWebhook =
     view.kind === "qr"
@@ -1170,7 +1164,7 @@ function BotWebhooksSheetContent({
           }
           onOpenChange(next)
         }}
-        title="Triggers"
+        title={t("people.bots.triggers")}
         description={
           <span className="flex min-w-0 items-center gap-2">
             <AgentAvatar name={bot.name} avatarUrl={bot.image} seed={bot.id} size={24} />
@@ -1195,7 +1189,7 @@ function BotWebhooksSheetContent({
             onSaveExternalSecret={async (webhookId, signingSecret) => {
               const updated = await webhooksApi.updateWebhook(webhookId, { signingSecret })
               updateRevealedWebhook(webhookId, updated.webhook)
-              toast.success("Verification key saved")
+              toast.success(t("people.bots.verificationKeySaved"))
             }}
             onRefreshPairingCode={handleRefreshPairingCode}
             onSendTest={handleSendTest}
@@ -1209,16 +1203,16 @@ function BotWebhooksSheetContent({
               setConfirmDone({
                 open: true,
                 title: both
-                  ? "Have you saved this link and key?"
+                  ? t("people.bots.haveYouSavedThisLinkAnd")
                   : onlyUrl
-                    ? "Have you saved this link?"
-                    : "Have you saved this key?",
+                    ? t("people.bots.haveYouSavedThisLink")
+                    : t("people.bots.haveYouSavedThisKey"),
                 description: both
-                  ? "You cannot view the full link or verification key again after leaving this screen."
+                  ? t("people.bots.youCannotViewTheFullLink2")
                   : onlyUrl
-                    ? "You cannot view the full link again after leaving this screen."
-                    : "You cannot view this verification key again after leaving this screen.",
-                confirmLabel: both ? "I've saved them" : "I've saved it",
+                    ? t("people.bots.youCannotViewTheFullLink")
+                    : t("people.bots.youCannotViewThisVerificationKey"),
+                confirmLabel: both ? t("people.bots.iveSavedThem") : t("people.bots.iveSavedIt"),
               })
             }}
           />
@@ -1290,18 +1284,18 @@ function BotWebhooksSheetContent({
                 const handle = created.webhook.botUsername
                   ? `@${created.webhook.botUsername.replace(/^@/, "")}`
                   : created.webhook.name
-                toast.success(`Connected as ${handle}`)
+                toast.success(t("people.bots.connectedAsName", { name: handle }))
               } else if (created.webhookUrl || created.signingSecret) {
                 setView({ kind: "list" })
                 setRevealed({
-                  heading: `${created.webhook.name} is ready`,
+                  heading: t("people.bots.nameIsReady", { name: created.webhook.name }),
                   webhook: created.webhook,
                   webhookUrl: created.webhookUrl,
                   signingSecret: created.signingSecret,
                 })
               } else {
                 setView({ kind: "list" })
-                toast.success(`${created.webhook.name} connected`)
+                toast.success(t("people.bots.nameConnected", { name: created.webhook.name }))
               }
             }}
             onSubmitUpdate={async () => {}}
@@ -1321,13 +1315,13 @@ function BotWebhooksSheetContent({
               setView({ kind: "list" })
               if (updated.webhook.provider !== "telegram" && (updated.webhookUrl || updated.signingSecret)) {
                 setRevealed({
-                  heading: "Verification key created",
+                  heading: t("people.bots.verificationKeyCreated"),
                   webhook: updated.webhook,
                   webhookUrl: updated.webhookUrl,
                   signingSecret: updated.signingSecret ?? null,
                 })
               } else {
-                toast.success("Trigger updated")
+                toast.success(t("people.bots.triggerUpdated"))
               }
             }}
           />
@@ -1336,14 +1330,14 @@ function BotWebhooksSheetContent({
             {webhooksApi.isError && webhooksApi.data ? (
               <ConversationResolutionErrorFrame
                 as="div"
-                title="Could not refresh triggers."
+                title={t("people.bots.couldNotRefreshTriggers")}
                 retrying={webhooksApi.isFetching}
                 onRetry={() => { void webhooksApi.refetch() }}
               />
             ) : null}
 
             {webhooksApi.isPending && !webhooksApi.data ? (
-              <div className="space-y-4" aria-label="Loading triggers" role="status">
+              <div className="space-y-4" aria-label={t("people.bots.loadingTriggers")} role="status">
                 {[0, 1].map((index) => (
                   <div key={index} className="space-y-2 py-3">
                     <Skeleton className="h-5 w-40" />
@@ -1355,7 +1349,7 @@ function BotWebhooksSheetContent({
             ) : webhooksApi.isError && !webhooksApi.data ? (
               <ConversationResolutionErrorFrame
                 as="div"
-                title="Could not load triggers."
+                title={t("people.bots.couldNotLoadTriggers")}
                 retrying={webhooksApi.isFetching}
                 onRetry={() => { void webhooksApi.refetch() }}
               />
@@ -1374,7 +1368,7 @@ function BotWebhooksSheetContent({
                     category={activeTab}
                     canGoBack={false}
                     disabled={atLimit}
-                    disabledReason={atLimit ? `Maximum of ${BOT_WEBHOOK_MAX_PER_BOT} triggers per bot reached.` : undefined}
+                    disabledReason={atLimit ? t("people.bots.maximumOfCountTriggersPerBot", { count: BOT_WEBHOOK_MAX_PER_BOT }) : undefined}
                     onSelect={(provider) => { setActionError(null); setView({ kind: "create", provider }) }}
                     onCancel={() => setView({ kind: "list" })}
                   />
@@ -1395,9 +1389,9 @@ function BotWebhooksSheetContent({
                     setActionError(null)
                     try {
                       await webhooksApi.updateWebhook(webhook.id, { enabled: checked })
-                      toast.success(checked ? `${webhook.name} enabled` : `${webhook.name} paused`)
+                      toast.success(checked ? t("people.bots.nameEnabled", { name: webhook.name }) : t("people.bots.namePaused", { name: webhook.name }))
                     } catch (cause) {
-                      if (!isAbortError(cause)) setActionError(getErrorMessage(cause, "Could not update trigger status. Try again."))
+                      if (!isAbortError(cause)) setActionError(getErrorMessage(cause, t("people.bots.couldNotUpdateTriggerStatusTry")))
                     }
                   },
                   onSendTest: handleSendTest,
@@ -1444,25 +1438,25 @@ function BotWebhooksSheetContent({
             setConfirmRotate((current) => ({ ...current, open: false }))
           }
         }}
-        title={`Reset link for “${confirmRotate.webhook?.name ?? "trigger"}”?`}
+        title={t("people.bots.resetLinkForName2", { name: confirmRotate.webhook?.name ?? t("people.bots.triggerFallback") })}
         description={rotateDialogDescription}
-        confirmLabel="Reset link"
-        loadingLabel="Resetting…"
+        confirmLabel={t("people.bots.resetLink")}
+        loadingLabel={t("people.bots.resetting")}
         confirmVariant="destructive"
         loading={webhooksApi.updating}
         onConfirm={async () => {
           const target = confirmRotate.webhook
           if (!target || webhooksApi.updating) return
           await runWebhookAction(
-            "Could not reset link. Try again.",
+            t("people.bots.couldNotResetLinkTryAgain"),
             async () => {
               const rotated = await webhooksApi.updateWebhook(target.id, { rotateCredentials: true })
               setConfirmRotate((current) => ({ ...current, open: false }))
               if (rotated.webhook.provider === "telegram") {
-                toast.success("Telegram link reset and re-registered")
+                toast.success(t("people.bots.telegramLinkResetAndReRegistered"))
               } else {
                 setRevealed({
-                  heading: "Link reset",
+                  heading: t("people.bots.linkReset"),
                   webhook: rotated.webhook,
                   webhookUrl: rotated.webhookUrl,
                   signingSecret: rotated.signingSecret ?? null,
@@ -1481,26 +1475,26 @@ function BotWebhooksSheetContent({
             setConfirmDelete((current) => ({ ...current, open: false }))
           }
         }}
-        title={`Delete “${confirmDelete.webhook?.name ?? "trigger"}”?`}
+        title={t("people.bots.deleteName2", { name: confirmDelete.webhook?.name ?? t("people.bots.triggerFallback") })}
         description={
           confirmDelete.webhook?.category === "im"
-            ? `Messages from this app will stop reaching ${bot.name} right away.`
-            : "This trigger link will stop working right away and its history will be removed."
+            ? t("people.bots.messagesFromThisAppWillStop", { bot: bot.name })
+            : t("people.bots.thisTriggerLinkWillStopWorking")
         }
-        confirmLabel="Delete trigger"
-        loadingLabel="Deleting…"
+        confirmLabel={t("people.bots.deleteTrigger")}
+        loadingLabel={t("todos.deleting")}
         confirmVariant="destructive"
         loading={webhooksApi.deleting}
         onConfirm={async () => {
           const target = confirmDelete.webhook
           if (!target || webhooksApi.deleting) return
           await runWebhookAction(
-            "Could not delete this trigger. Try again.",
+            t("people.bots.couldNotDeleteThisTriggerTry"),
             async () => {
               await webhooksApi.deleteWebhook(target.id)
               if (expandedDeliveriesId === target.id) setExpandedDeliveriesId(null)
               setConfirmDelete((current) => ({ ...current, open: false }))
-              toast.success(`Deleted ${target.name}`)
+              toast.success(t("people.bots.deletedName", { name: target.name }))
             },
             () => setConfirmDelete((current) => ({ ...current, open: false })),
           )

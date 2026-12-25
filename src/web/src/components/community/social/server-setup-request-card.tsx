@@ -14,6 +14,7 @@ import { isAbortError } from "@/lib/errors"
 import { tid } from "@/lib/community/testids"
 import { useUiHandlers } from "@/stores/community"
 import type { OpenProfile } from "./profile-types"
+import { useT } from "@/lib/i18n"
 
 const MAX_VISIBLE_AVATARS = 6
 
@@ -66,6 +67,7 @@ export function ServerSetupRequestCard({
   viewerUserId?: string
   onOpenProfile?: OpenProfile
 }) {
+  const t = useT()
   const decide = useServerSetupDecision()
   const uiHandlers = useUiHandlers()
   const pending = request.status === "pending"
@@ -83,7 +85,7 @@ export function ServerSetupRequestCard({
   return (
     <section
       className="flex w-full max-w-100 min-w-0 flex-col gap-2"
-      aria-label="Server setup request"
+      aria-label={t("people.social.serverSetupRequest")}
       data-testid={tid.serverSetupRequestCard}
       data-request-status={request.status}
     >
@@ -103,7 +105,7 @@ export function ServerSetupRequestCard({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground">
-                {pending ? "New server proposal" : "Server"}
+                {pending ? t("people.social.newServerProposal") : t("people.social.server")}
               </span>
               {!pending && (
                 <Badge
@@ -113,7 +115,7 @@ export function ServerSetupRequestCard({
                   {request.status === "approved"
                     ? <Check aria-hidden className="size-3" />
                     : <X aria-hidden className="size-3" />}
-                  {request.status === "approved" ? "Approved" : "Declined"}
+                  {request.status === "approved" ? t("people.common.approved") : t("people.common.declined")}
                 </Badge>
               )}
             </div>
@@ -138,7 +140,7 @@ export function ServerSetupRequestCard({
 
         <OverlayScrollArea
           className="flex min-h-0 flex-col"
-          viewportProps={{ tabIndex: 0, "aria-label": `${request.name} reason` }}
+          viewportProps={{ tabIndex: 0, "aria-label": t("people.social.nameReason", { name: request.name }) }}
           viewportClassName="max-h-24 overscroll-y-contain rounded-sm pr-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <p className="wrap-anywhere whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -150,7 +152,7 @@ export function ServerSetupRequestCard({
           <div className="flex min-w-0 items-center gap-2">
             <div
               role="group"
-              aria-label="Invited members"
+              aria-label={t("people.social.invitedMembers")}
               className="flex items-center -space-x-1.5"
             >
               {visibleMembers.map((member) => (
@@ -159,14 +161,14 @@ export function ServerSetupRequestCard({
               {overflowCount > 0 && (
                 <span
                   className="relative grid size-6 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground ring-2 ring-card"
-                  title={`${overflowCount} more`}
+                  title={t("people.social.countMore", { count: overflowCount })}
                 >
                   +{overflowCount}
                 </span>
               )}
             </div>
             <span className="text-xs text-muted-foreground">
-              {request.members.length} {request.members.length === 1 ? "member" : "members"}
+              {t(request.members.length === 1 ? "people.social.memberOne" : "people.social.memberMany", { count: request.members.length })}
             </span>
           </div>
 
@@ -178,7 +180,7 @@ export function ServerSetupRequestCard({
               data-testid={tid.serverSetupOpen}
               onClick={() => uiHandlers.navigate?.(request.createdServer!.id, request.createdServer!.defaultChannelId)}
             >
-              Open server
+              {t("people.social.openServer")}
               <ArrowUpRight aria-hidden className="size-3.5" />
             </Button>
           )}
@@ -199,7 +201,7 @@ export function ServerSetupRequestCard({
               data-testid={tid.serverSetupApprove}
               onClick={() => submit("approve")}
             >
-              {decide.isPending && decide.variables?.decision === "approve" ? "Creating…" : "Create server"}
+              {decide.isPending && decide.variables?.decision === "approve" ? t("people.common.creating") : t("people.social.createServer")}
             </Button>
             <Button
               size="lg"
@@ -208,13 +210,13 @@ export function ServerSetupRequestCard({
               data-testid={tid.serverSetupDecline}
               onClick={() => submit("decline")}
             >
-              {decide.isPending && decide.variables?.decision === "decline" ? "Declining…" : "Decline"}
+              {decide.isPending && decide.variables?.decision === "decline" ? t("people.common.declining") : t("people.common.decline")}
             </Button>
           </div>
         </div>
       ) : !pending ? null : (
         <p role="status" className="text-xs font-medium text-muted-foreground">
-          Waiting for your owner’s decision
+          {t("people.common.waitingForYourOwnersDecision")}
         </p>
       )}
     </section>

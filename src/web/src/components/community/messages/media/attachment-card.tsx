@@ -20,6 +20,7 @@ import {
   fileDownloadStatusText,
   useFileDownload,
 } from "@/lib/file-download"
+import { useT } from "@/lib/i18n"
 
 const PanePreview = createPreloadableLazy(
   () => import("./attachment-preview-sheet").then(module => module.AttachmentPreviewSheet),
@@ -111,6 +112,7 @@ function FileAttachmentCard({
   onPreview?: (attachment: FileAttachment) => void
   contextMenuDisabled?: boolean
 }) {
+  const t = useT()
   const openPane = useOpenDesktopPane()
   const presentation = resolveAttachmentPresentation(attachment.name, attachment.contentType)
   const preview = onPreview && openPane && attachment.id
@@ -137,12 +139,12 @@ function FileAttachmentCard({
           ? RefreshCw
           : Download
   const action = canPreview
-    ? "Preview"
+    ? t("chat.media.preview")
     : download.state.status === "downloading"
-      ? "Cancel download"
+      ? t("chat.common.cancelDownload")
       : download.state.status === "error"
-        ? "Retry download"
-        : "Download"
+        ? t("chat.common.retryDownload")
+        : t("chat.common.download")
 
   const detailText = statusText ?? attachment.size ?? ""
   const handlePrimaryAction = () => (

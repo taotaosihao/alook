@@ -5,6 +5,7 @@ import type { Element, Root } from "hast"
 import type { Plugin } from "unified"
 import { Check, FileText } from "@/components/icons/lucide"
 import { useCopyFeedback } from "@/hooks/community/use-message-block-actions"
+import { useT } from "@/lib/i18n"
 
 const FILE_SCHEME_RE = /^\s*file:/i
 const LOCALHOST_PREFIX_RE = /^\/\/localhost(?=\/)/i
@@ -65,6 +66,7 @@ export function LocalFileLinkPill({
   children,
   ...props
 }: Record<string, unknown> & { children?: ReactNode }) {
+  const t = useT()
   const { copied, copyText } = useCopyFeedback()
   const filePath = typeof props["data-file-path"] === "string" ? props["data-file-path"] : ""
   const displayLabel =
@@ -79,13 +81,13 @@ export function LocalFileLinkPill({
       type="button"
       data-local-file-link=""
       data-copied={copied ? "true" : undefined}
-      title={copied ? `Copied: ${filePath}` : filePath || undefined}
+      title={copied ? t("chat.ref.copiedPath", { path: filePath }) : filePath || undefined}
       aria-label={
         copied
-          ? `Copied path ${filePath}`
+          ? t("chat.ref.copiedPathAria", { path: filePath })
           : filePath
-            ? `Copy local file path ${filePath}`
-            : "Local file reference"
+            ? t("chat.ref.copyPathAria", { path: filePath })
+            : t("chat.ref.localFile")
       }
       onClick={(event) => {
         event.stopPropagation()

@@ -4,8 +4,10 @@ import { AlertCircle } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker"
 import { reloadForLatestDocument } from "./business-schema-lifecycle"
+import { useT } from "@/lib/i18n"
 
 export function ViewRecovery({ compact, chunk, retry }: { compact?: boolean; chunk?: boolean; retry: () => void }) {
+  const t = useT()
   const Element = compact ? "div" : "main"
   const hasDocumentUpdate = useHasDocumentUpdate()
   const updateAvailable = Boolean(chunk) && hasDocumentUpdate
@@ -22,22 +24,22 @@ export function ViewRecovery({ compact, chunk, retry }: { compact?: boolean; chu
           <AlertCircle className="size-6" aria-hidden />
         </div>
         <p className="text-sm leading-snug font-medium">
-          {updateAvailable ? "A newer version is available" : chunk ? "Couldn't load this view" : "Couldn't display this view"}
+          {updateAvailable ? t("app.load.newVersion") : chunk ? t("app.load.viewError") : t("app.load.viewRenderError")}
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {updateAvailable
-            ? "Reload to get the latest version."
-            : chunk ? "A newer version may be available, or your connection was interrupted." : "Try opening this view again."}
+            ? t("app.load.reloadForLatest")
+            : chunk ? t("app.load.maybeNewVersion") : t("app.load.reopen")}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
         {!updateAvailable && (
           <Button variant="outline" size={compact ? "sm" : "lg"} onClick={retry}>
-            Try again
+            {t("app.tryAgain")}
           </Button>
         )}
         <Button size={compact ? "sm" : "lg"} onClick={() => { void reloadForLatestDocument() }}>
-          Reload
+          {t("app.reload")}
         </Button>
       </div>
     </Element>

@@ -11,6 +11,7 @@ import { parseNameAndTag } from "@alook/shared/lib/discriminator"
 import type { CommunityChannelResource, CommunityServerResource } from "@alook/shared/community-resources"
 import type { CommunityUiHandlers } from "@/stores/community/ui-store"
 import type { CommunityWsStoreState } from "@/stores/community/ws-store"
+import { translate } from "@/lib/i18n"
 
 export type ChannelRefResources = {
   servers: CommunityServerResource[]
@@ -76,7 +77,7 @@ export function parseDisplayRefParts(ref: string | null | undefined): {
   icon?: "channel" | "group"
 } {
   if (!ref) {
-    return { label: "Linked chat", showIcon: true }
+    return { label: translate("chat.ref.linkedChat"), showIcon: true }
   }
   try {
     const parsed = parseRef(ref)
@@ -90,11 +91,11 @@ export function parseDisplayRefParts(ref: string | null | undefined): {
       }
     }
     const containerMeta = parsed.server === GROUP_SERVER
-      ? { label: "Group chat", showIcon: true, icon: "group" as const }
+      ? { label: translate("chat.common.groupChat"), showIcon: true, icon: "group" as const }
       : parsed.server === WORK_SERVER
-        ? { label: "Workbench", showIcon: false }
+        ? { label: translate("chat.work.workbench"), showIcon: false }
         : parsed.server === LOCAL_SERVER
-          ? { label: "Background tasks", showIcon: false }
+          ? { label: translate("chat.ref.backgroundTasks"), showIcon: false }
           : null
     if (containerMeta) {
       const iconProp = containerMeta.icon ? { icon: containerMeta.icon } : {}

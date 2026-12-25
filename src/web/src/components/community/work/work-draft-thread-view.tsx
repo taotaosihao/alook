@@ -61,6 +61,7 @@ import { WorkMachineLabel } from "./work-running-bars"
 import { extractLeafFolder } from "./work-thread-chrome"
 import { WorkThreadRuntimeBar } from "./work-thread-runtime-bar"
 import { WorkDraftOptimisticStream, WorkThreadHero } from "./work-thread-hero"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_COMPOSER_MEMBERS: never[] = []
 const MAX_WORK_ATTACHMENTS = 10
@@ -84,6 +85,7 @@ export function WorkDraftThreadView({
   onMobileBack: () => void
   onCreatedThread: (channelId: string) => void
 }) {
+  const t = useT()
   const bp = useBreakpoint()
   const { channelRefCandidates, channelRefCandidateSource, onChannelRefIntent } = useCrossServerChannelRefCandidates()
   const isMobile = bp === "mobile"
@@ -195,7 +197,7 @@ export function WorkDraftThreadView({
   const composerDraftStorageScope = registry ? `${registry.accountId}:${draftScopeKey}` : draftScopeKey
   const compactRuntime = compactRuntimeLabel(resolvedRuntime)
   const mobileLocationLabel =
-    project?.name ?? extractLeafFolder(resolvedCwd) ?? resolvedMachine?.displayName ?? "Ideas"
+    project?.name ?? extractLeafFolder(resolvedCwd) ?? resolvedMachine?.displayName ?? t("chat.work.ideas")
 
   const handleUpdateDraft = useCallback(
     (patch: { runtime?: string; model?: string | null; effort?: string | null }) => {
@@ -248,11 +250,11 @@ export function WorkDraftThreadView({
       if (!trimmed && (!attachments || attachments.length === 0)) return false
       if (submittingRevisionRef.current === draft.revision) return false
       if (!resolvedMachine) {
-        toast.error("Connect a machine before starting a thread.")
+        toast.error(t("chat.work.connectFirstThread"))
         return false
       }
       if (attachments && attachments.length > MAX_WORK_ATTACHMENTS) {
-        toast.error(`You can attach at most ${MAX_WORK_ATTACHMENTS} files per turn.`)
+        toast.error(t("chat.work.attachLimit", { count: MAX_WORK_ATTACHMENTS }))
         return false
       }
 
@@ -379,10 +381,10 @@ export function WorkDraftThreadView({
           toastApiError(
             err,
             stage === "upload"
-              ? "Failed to upload attachment"
+              ? t("chat.work.uploadFailed")
               : stage === "send"
-                ? "Failed to send prompt"
-                : "Failed to start thread",
+                ? t("chat.work.sendFailed")
+                : t("chat.work.startFailed"),
           )
         } finally {
           if (attachments?.length && !handedAttachmentsToStream) {
@@ -421,12 +423,13 @@ export function WorkDraftThreadView({
       restoreFailedDraft,
       sendTurn,
       uploadFile,
+      t,
     ],
   )
 
   const optimisticTitle = activePendingSend
-    ? (deriveWorkThreadAutoTitle(activePendingSend.content) ?? "New thread")
-    : "New thread"
+    ? (deriveWorkThreadAutoTitle(activePendingSend.content) ?? t("chat.common.newThread"))
+    : t("chat.common.newThread")
 
   return (
     <ConversationSurface
@@ -435,15 +438,15 @@ export function WorkDraftThreadView({
       inputActive={conversationActive && routeCommitted}
       header={
         <MessageHeader
-          leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label="Back to threads" />}
+          leading={<MessageHeaderMobileBack onNavigate={onMobileBack} label={t("chat.work.back")} />}
           identityClassName="min-w-0 flex-1 gap-2.5"
           identity={
             <>
               <button
                 type="button"
                 data-channel-header-icon
-                aria-label={`Choose agent (${compactRuntime})`}
-                title="Switch agent or model"
+                aria-label={t("chat.work.chooseAgent", { agent: compactRuntime })}
+                title={t("chat.work.switchAgent")}
                 onClick={() => setRuntimePickerOpen(true)}
                 className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md bg-muted text-foreground transition-transform active:translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
@@ -484,7 +487,7 @@ export function WorkDraftThreadView({
                   {resolvedCwd ? (
                     <span className="min-w-0 truncate">{resolvedCwd}</span>
                   ) : (
-                    <span>Ideas</span>
+                    <span>{t("chat.work.ideas")}</span>
                   )}
                   {resolvedGitBranch && (
                     <>
@@ -521,8 +524,8 @@ export function WorkDraftThreadView({
               heroTitle={optimisticTitle}
               heroDescription={
                 resolvedCwd
-                  ? `Running ${compactRuntimeLabel(activePendingSend.runtime)} directly in ${resolvedCwd}.`
-                  : `Running ${compactRuntimeLabel(activePendingSend.runtime)} directly on ${resolvedMachine?.displayName ?? "your machine"}.`
+                  ? t("chat.work.runningIn", { agent: compactRuntimeLabel(activePendingSend.runtime), path: resolvedCwd })
+                  : t("chat.work.runningOn", { agent: compactRuntimeLabel(activePendingSend.runtime), machine: resolvedMachine?.displayName ?? t("chat.work.yourMachine") })
               }
             />
           ) : (
@@ -534,18 +537,18 @@ export function WorkDraftThreadView({
               <WorkThreadHero
                 runtime={resolvedRuntime}
                 compactRuntime={compactRuntime}
-                title="New thread"
+                title={t("chat.common.newThread")}
                 headingLevel="h1"
                 iconTestId="work-draft-empty-icon"
-                ariaLabel={`Choose agent (${compactRuntime})`}
-                iconTitle="Switch agent or model"
+                ariaLabel={t("chat.work.chooseAgent", { agent: compactRuntime })}
+                iconTitle={t("chat.work.switchAgent")}
                 onOpenRuntimePicker={() => setRuntimePickerOpen(true)}
                 description={
                   resolvedCwd
-                    ? `Running ${compactRuntime} directly in ${resolvedCwd}.`
+                    ? t("chat.work.runningIn", { agent: compactRuntime, path: resolvedCwd })
                     : resolvedMachine
-                      ? `Running ${compactRuntime} directly on ${resolvedMachine.displayName}.`
-                      : "Connect a machine in Home → Machines to run sessions."
+                      ? t("chat.work.runningOn", { agent: compactRuntime, machine: resolvedMachine.displayName })
+                      : t("chat.work.connectHome")
                 }
               />
             </div>
@@ -578,8 +581,8 @@ export function WorkDraftThreadView({
             draftKey={draftScopeKey}
             placeholder={
               resolvedMachine
-                ? `Ask ${compactRuntime}…`
-                : "Connect a machine to start…"
+                ? t("chat.work.ask", { agent: compactRuntime })
+                : t("chat.work.connectStart")
             }
             onAcceptSend={handleAcceptSend}
           />

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import { FORUM_ARCHIVE_TAG } from "@alook/shared"
 import { Avatar } from "../../community-avatar"
 import { InlineMarkdown } from "../../messages/markdown/inline-marks"
+import { useT } from "@/lib/i18n"
 
 const MAX_AVATARS = 5
 const MAX_VISIBLE_TAGS = 2
@@ -30,6 +31,7 @@ export function shouldActivateForumRow(event: {
 }
 
 function ForumTagSummary({ tags }: { tags: string[] }) {
+  const t = useT()
   const ordinaryTags = tags.filter((tag) => tag !== FORUM_ARCHIVE_TAG)
   const shown = ordinaryTags.slice(0, MAX_VISIBLE_TAGS)
   const hidden = ordinaryTags.slice(MAX_VISIBLE_TAGS)
@@ -49,7 +51,7 @@ function ForumTagSummary({ tags }: { tags: string[] }) {
               <Button variant="ghost" size="sm"
                 type="button"
                 className="h-auto shrink-0 px-1 py-0.5 text-xs"
-                aria-label={`Show ${hidden.length} more tags`}
+                aria-label={t("chat.forum.moreTags", { count: hidden.length })}
                 onClick={(event) => event.stopPropagation()}
               >
                 +{hidden.length}
@@ -85,10 +87,12 @@ const ForumPostTitle = memo(function ForumPostTitle({
   pinned?: boolean
   archived?: boolean
 }) {
+  const t = useT()
+  const fullName = seq === undefined ? name : `${name} #${seq}`
   return (
     <h3
       data-testid={tid.forumThreadTitle(postId)}
-      aria-label={`${name}${seq === undefined ? "" : ` #${seq}`}${archived ? " (Archived)" : ""}`}
+      aria-label={archived ? t("chat.forum.archivedSuffix", { name: fullName }) : fullName}
       title={name}
       className="w-full min-w-0 max-w-full self-center text-[15px] font-semibold leading-snug"
     >
@@ -96,7 +100,7 @@ const ForumPostTitle = memo(function ForumPostTitle({
         {pinned && (
           <Pin
             data-testid={tid.forumPostPinnedBadge(postId)}
-            aria-label="Pinned"
+            aria-label={t("sidebar.pinned")}
             className="mr-1.5 size-3.5 shrink-0 self-center text-primary"
           />
         )}
@@ -121,7 +125,7 @@ const ForumPostTitle = memo(function ForumPostTitle({
             className="ml-2 inline-flex h-5 shrink-0 items-center gap-1 self-center rounded-md border border-border/70 bg-muted/80 px-1.5 text-xs font-medium text-muted-foreground"
           >
             <Archive aria-hidden="true" className="size-3 shrink-0" />
-            Archived
+            {t("chat.common.archived")}
           </span>
         )}
       </span>
@@ -137,6 +141,7 @@ export const ForumPostItem = memo(function ForumPostItem({ post: p, profilesByUs
   actions?: ReactNode
   showArchivedBadge?: boolean
 }) {
+  const t = useT()
   const [menuActivated, setMenuActivated] = useState(false)
   const activateMenu = useCallback(() => {
     if (!menuActivated) setMenuActivated(true)
@@ -192,7 +197,7 @@ export const ForumPostItem = memo(function ForumPostItem({ post: p, profilesByUs
         <Avatar label={author.avatar} seed={p.authorId} size={20} />
         <span data-slot="community-forum-post-author" title={author.name} className="min-w-0 max-w-[min(12rem,40%)] shrink-0 truncate py-0.5 -my-0.5 font-medium text-foreground" suppressHydrationWarning>{author.name}</span>
         <span className="shrink-0" aria-hidden>·</span>
-        <span className="shrink-0" suppressHydrationWarning>Active {formatRelativeTime(p.lastMessageAt)}</span>
+        <span className="shrink-0" suppressHydrationWarning>{t("chat.forum.activeAt", { time: formatRelativeTime(p.lastMessageAt) })}</span>
         {hasOrdinaryTags && <span className="shrink-0 max-sm:hidden" aria-hidden>·</span>}
         <ForumTagSummary tags={p.tags} />
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -242,7 +247,7 @@ export const ForumPostItem = memo(function ForumPostItem({ post: p, profilesByUs
             }}
           >
             {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-            {isPinned ? "Unpin from top" : "Pin to top"}
+            {isPinned ? t("sidebar.unpinFromTop") : t("sidebar.pinToTop")}
           </ContextMenuItem>
         </ContextMenuContent>
       )}

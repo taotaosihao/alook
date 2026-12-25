@@ -12,6 +12,7 @@ import type { UnreadServer } from "@/lib/community/models/inbox"
 import type { EntityKind } from "@/lib/community/models/navigation"
 import type { GroupDmMemberPreview } from "@/lib/community/models/people"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n";
 import { Avatar } from "../../community-avatar"
 import { EntityIcon } from "../../entity-icon"
 import { GroupDmAvatar } from "../../group-dm-avatar"
@@ -188,9 +189,10 @@ export function InboxUnreadOverflowIcon() {
 }
 
 export function InboxDeckCountPill({ count }: { count: number }) {
+  const t = useT()
   const displayCount = useRetainedInboxCount(count)
   if (count <= 0) return null
-  const label = `${count} unread ${count === 1 ? "message" : "messages"}`
+  const label = t(count === 1 ? "app.deck.unreadMessageOne" : "app.deck.unreadMessageMany", { count })
   return (
     <span
       role="img"
@@ -212,12 +214,13 @@ export function InboxUnreadIndicator({ count, fallbackCount = 0, partial = false
   showOverflowCount?: boolean
   fallbackCount?: number
 }) {
+  const t = useT()
   const total = count || fallbackCount
   const displayCount = useRetainedInboxCount(total)
   const overflow = displayCount > 99
   return (
     <>
-      <span id={descriptionId} className="sr-only">{description ?? (count > 0 ? `${count}${partial ? "+" : ""} unread conversations or requests` : "No unread items")}</span>
+      <span id={descriptionId} className="sr-only">{description ?? (count > 0 ? t("app.dock.unreadItems", { count: `${count}${partial ? "+" : ""}` }) : t("app.dock.none"))}</span>
       <span className={`${styles.indicator} ${styles.motion}`} data-unread={total > 0 && !open} data-count={count} data-partial={partial} aria-hidden="true" data-slot="inbox-unread-indicator">
         <span className={`${styles.circle} ${styles.countMotion}`} data-slot="inbox-unread-circle">
           {overflow && showOverflowCount ? <span data-slot="inbox-unread-overflow-count">99+</span> : overflow || partial ? <InboxUnreadOverflowIcon /> : <NumberTicker value={displayCount} duration={220} />}

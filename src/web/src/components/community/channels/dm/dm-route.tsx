@@ -39,6 +39,7 @@ import {
   COMMUNITY_COLD_ENTRY_FALLBACK,
   consumeCommunityColdEntryFailure,
 } from "@/lib/community/navigation/last-community-route"
+import { useT, translate } from "@/lib/i18n"
 
 function GroupDmThreadPane({
   threadId,
@@ -61,6 +62,7 @@ function GroupDmThreadPane({
   onNavigateParent: () => void
   onOpenThread: (childId: string) => void
 }) {
+  const t = useT()
   const currentUser = useCurrentUser()
   const uiHandlers = useUiHandlers()
   const notifications = useNotificationSettings(false)
@@ -107,9 +109,9 @@ function GroupDmThreadPane({
   const notifLevel = (notifications.channel[threadId] ?? USE_SERVER_DEFAULT) as ChannelNotifLevel
   const handleSetNotifLevel = useCallback((level: ChannelNotifLevel) => {
     setNotification.mutate({ channelId: threadId, level }, {
-      onError: (error) => toastApiError(error, "Failed to update notification level"),
+      onError: (error) => toastApiError(error, t("chat.channel.notifFailed")),
     })
-  }, [setNotification, threadId])
+  }, [setNotification, threadId, t])
 
   const {
     channelRefCandidates,
@@ -162,6 +164,7 @@ export function DmRoute({
   targetHref?: string
   routeCommitted?: boolean
 }) {
+  const t = useT()
   const runtime = useCommunityRuntime()
   const router = useRouter()
   const currentUser = useCurrentUser()
@@ -208,7 +211,7 @@ export function DmRoute({
     if (exitedTarget.current === target) return
     exitedTarget.current = target
     if (wasGroupScopedIdRef.current === dmId && !consumeVoluntaryGroupDmExit(dmId)) {
-      toast("You no longer have access to this group chat.")
+      toast(translate("chat.dm.groupNoAccess"))
     }
     if (focusedDesktop) { closeActiveTab?.({ force: true }); return }
     const href = dmHref(dmId)
@@ -252,7 +255,7 @@ export function DmRoute({
   const dmReady = blocked || verification.identityKnown || knownDm || verification.status === "readable"
 
   if (dmReady && isGroupDmThread && parentGroupDmId) {
-    const threadName = routeChannel?.name ?? verification.data?.name ?? "Thread"
+    const threadName = routeChannel?.name ?? verification.data?.name ?? t("chat.common.thread")
     const parentMessageId = routeChannel?.parentMessageId ?? verification.data?.parentMessageId ?? null
     const creatorId = routeChannel?.creatorId ?? verification.data?.creatorId ?? null
     const threadPane = (
@@ -294,7 +297,7 @@ export function DmRoute({
                   <section
                     data-alook="thread-panel"
                     data-testid={tid.threadSplitPanel}
-                    aria-label="Thread"
+                    aria-label={t("chat.common.thread")}
                     className="flex min-h-0 min-w-0 flex-1 flex-col"
                   >
                     {threadPane}

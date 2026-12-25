@@ -15,24 +15,31 @@ import {
   type EstimatedCostSummary,
   type UsageMetricMode,
 } from "./bot-token-usage-model"
+import { useT, translate } from "@/lib/i18n"
 
 export { modelLogoProvider }
 
 const METER_BLOCKS = 10
 const RANK_BADGE_VARIANTS = { 1: "default", 2: "secondary", 3: "outline" } as const
 
-export function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`
+const COUNT_KEYS = {
+  bot: ["people.bots.countBotOne", "people.bots.countBotMany"],
+  machine: ["people.bots.countMachineOne", "people.bots.countMachineMany"],
+  model: ["people.bots.countModelOne", "people.bots.countModelMany"],
+} as const
+
+export function pluralCount(count: number, unit: keyof typeof COUNT_KEYS): string {
+  return translate(COUNT_KEYS[unit][count === 1 ? 0 : 1], { count })
 }
 
 export function formatOrdinalRank(rank: number): string {
   const mod100 = rank % 100
-  if (mod100 >= 11 && mod100 <= 13) return `${rank}th`
+  if (mod100 >= 11 && mod100 <= 13) return translate("people.bots.rankTh", { rank })
   const mod10 = rank % 10
-  if (mod10 === 1) return `${rank}st`
-  if (mod10 === 2) return `${rank}nd`
-  if (mod10 === 3) return `${rank}rd`
-  return `${rank}th`
+  if (mod10 === 1) return translate("people.bots.rankSt", { rank })
+  if (mod10 === 2) return translate("people.bots.rankNd", { rank })
+  if (mod10 === 3) return translate("people.bots.rankRd", { rank })
+  return translate("people.bots.rankTh", { rank })
 }
 
 function RankBadge({ rank }: { rank: number }) {
@@ -85,14 +92,15 @@ export function DetailMetricTabs({
   onChange: (next: UsageMetricMode) => void
   metricTestId?: (metric: UsageMetricMode) => string
 }) {
+  const t = useT()
   return (
     <Tabs value={value} onValueChange={(next) => { if (next === "tokens" || next === "active_time") onChange(next) }}>
       <TabsList className="h-auto w-fit shrink-0 p-0.5">
         <TabsTrigger value="tokens" data-testid={metricTestId("tokens")} className="min-h-10 px-3 text-xs sm:min-h-7 sm:px-2.5">
-          Tokens
+          {t("people.bots.tokens")}
         </TabsTrigger>
         <TabsTrigger value="active_time" data-testid={metricTestId("active_time")} className="min-h-10 px-3 text-xs sm:min-h-7 sm:px-2.5">
-          Agent time
+          {t("people.bots.agentTime")}
         </TabsTrigger>
       </TabsList>
     </Tabs>
@@ -116,11 +124,12 @@ export function UsageMetricCell({
   cost: EstimatedCostSummary
   unpricedLabel?: string
 }) {
+  const t = useT()
   const isActiveMode = metricMode === "active_time"
   const isLeaderboard = variant === "leaderboard"
   const primaryLabel = isActiveMode ? formatActiveDuration(activeMs) : formatCompactTokens(total)
   const secondaryLabel = isActiveMode
-    ? (total > 0 ? `${formatCompactTokens(total)} tok` : (activeSharePct && activeSharePct > 0 ? `${activeSharePct}%` : null))
+    ? (total > 0 ? t("people.bots.countTok", { count: formatCompactTokens(total) }) : (activeSharePct && activeSharePct > 0 ? `${activeSharePct}%` : null))
     : (formatEstimatedCostSummary(cost) ?? unpricedLabel ?? (isLeaderboard && total === 0 && activeMs > 0 ? formatActiveDuration(activeMs) : null))
 
   const stack = (

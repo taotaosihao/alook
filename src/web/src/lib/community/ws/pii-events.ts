@@ -1,4 +1,5 @@
 import type { PiiResult, PiiSnapshot } from "@alook/shared"
+import { translate } from "@/lib/i18n/translate"
 import { communityKeys } from "@/lib/query-keys"
 import type { BotPiiState } from "@/hooks/community/use-bot-pii"
 import type { PresenceMachineEventContext } from "./handler-context"
@@ -9,18 +10,23 @@ function formatPreviewError(
   snapshot: PiiSnapshot | undefined,
 ): string {
   const pluginName = pluginId ? snapshot?.plugins.find((plugin) => plugin.id === pluginId)?.name : undefined
-  const target = pluginName ? `Filter “${pluginName}”` : "A privacy filter"
   switch (code) {
     case "PII_INVALID_RESULT":
-      return `${target} must return true or false. Disable or update it and try again.`
+      return pluginName
+        ? translate("people.pii.namedInvalidResult", { name: pluginName })
+        : translate("people.pii.someInvalidResult")
     case "PII_PLUGIN_TIMEOUT":
-      return `${target} timed out. Disable or simplify it and try again.`
+      return pluginName
+        ? translate("people.pii.namedTimeout", { name: pluginName })
+        : translate("people.pii.someTimeout")
     case "PII_INVALID_SOURCE":
-      return `${target} has invalid code. Disable or update it and try again.`
+      return pluginName
+        ? translate("people.pii.namedInvalidSource", { name: pluginName })
+        : translate("people.pii.someInvalidSource")
     default:
       return pluginName
-        ? `${target} failed while checking this message. Disable or update it and try again.`
-        : "The filters could not process this message. Check the filters and try again."
+        ? translate("people.pii.namedFailed", { name: pluginName })
+        : translate("people.pii.processFailed")
   }
 }
 
@@ -37,7 +43,7 @@ export function handleBotPii(event: { machineId: string; botId: string; requestI
       status: preview && !hasVerdict ? "error" : "complete",
       output: preview ? result.output : undefined,
       triggeredFilters: preview && hasVerdict ? result.triggeredFilters : undefined,
-      error: preview && !hasVerdict ? "Could not read the test result. Run it again." : undefined,
+      error: preview && !hasVerdict ? translate("people.pii.resultUnreadable") : undefined,
     })
     return
   }
@@ -45,9 +51,9 @@ export function handleBotPii(event: { machineId: string; botId: string; requestI
   queryClient.setQueryData<BotPiiState>(key, {
     requestId: event.requestId, operation: pending.operation, status: "error", snapshot,
     uncertain: !preview && !result.snapshot,
-    error: result.code === "PII_CONFLICT" ? "Filters changed elsewhere. Review the updated list and try again."
-      : result.code === "PII_PLUGIN_NOT_FOUND" ? "This plugin was removed. Reload filters."
+    error: result.code === "PII_CONFLICT" ? translate("people.pii.conflict")
+      : result.code === "PII_PLUGIN_NOT_FOUND" ? translate("people.pii.pluginRemoved")
       : preview ? formatPreviewError(result.code, result.pluginId, snapshot)
-      : "Filters are unavailable. Reload to try again.",
+      : translate("people.pii.unavailable"),
   })
 }

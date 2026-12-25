@@ -35,6 +35,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { useHomeRailAttentionProjection } from "@/lib/community-db/home-rail-projection"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { useWorkbenchRailBadge } from "@/lib/community-db/work-thread-attention"
+import { useT } from "@/lib/i18n"
 
 import { communityServerLandingHref, useCommunityRailHrefs } from "./use-community-rail-hrefs"
 
@@ -67,6 +68,7 @@ export function useShellRailController({
   onOpenActiveServerNotifications,
   accountId,
 }: Options) {
+  const t = useT()
   const communityDb = useOptionalCommunityDbRegistry()
   const origin = useCommunityMutationOrigin()
   const serversQuery = useServers()
@@ -151,18 +153,18 @@ export function useShellRailController({
       const data = await createServerAsync({ name })
       assertUi()
       const newId = data.server.id
-      toast(`Server "${name}" created`)
+      toast(t("app.server.created", { name }))
       if (icon) {
         uploadServerIconMutate(
           { serverId: newId, file: icon },
-          { onError: (error) => toastApiError(error, "Server created, but the icon failed to upload", assertUi) },
+          { onError: (error) => toastApiError(error, t("app.server.createdIconError"), assertUi) },
         )
       }
       viewOwner.get().navigation.push(`/c/channels/${newId}`)
     } catch (error) {
-      toastApiError(error, "Failed to create server", assertUi)
+      toastApiError(error, t("app.server.createError"), assertUi)
     }
-  }, [captureOperation, createServerAsync, uploadServerIconMutate, viewOwner, viewCurrent])
+  }, [captureOperation, createServerAsync, uploadServerIconMutate, viewOwner, viewCurrent, t])
   const onLeaveServer = useCallback((id: string) => {
     const generation = viewOwner.get().generation
     if (!viewCurrent(generation)) return
@@ -174,7 +176,7 @@ export function useShellRailController({
       {
         onSuccess: () => {
           try { assertAccount() } catch { return }
-          try { assertUi(); toast("Left server") } catch {}
+          try { assertUi(); toast(t("app.server.left")) } catch {}
           const currentNavigation = viewOwner.get().navigation
           if (currentNavigation && communityServerId(currentNavigation.navigationPending
             ? currentNavigation.pendingHref ?? ""
@@ -185,11 +187,11 @@ export function useShellRailController({
         },
         onError: (error) => {
           consumeVoluntaryLeave(queryClient, id)
-          toastApiError(error, "Failed to leave server", assertUi)
+          toastApiError(error, t("app.server.leaveError"), assertUi)
         },
       },
     )
-  }, [captureOperation, communityDb, leaveServerMutate, queryClient, viewCurrent, viewOwner])
+  }, [captureOperation, communityDb, leaveServerMutate, queryClient, viewCurrent, viewOwner, t])
   const onOpenSettings = useCallback((id?: string) => {
     if (!id) return
     const currentNavigation = viewOwner.get().navigation

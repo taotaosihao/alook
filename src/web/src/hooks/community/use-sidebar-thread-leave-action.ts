@@ -6,6 +6,7 @@ import { toastApiError } from "@/lib/api/client"
 import { channelHref, resolveCommunityModulePlan, serverRootHref } from "@/lib/community/navigation/community-route"
 import { channelMembershipKey } from "@/lib/community-db/schema"
 import type { CommunityDbRegistry } from "@/lib/community-db/collections"
+import { translate } from "@/lib/i18n"
 import type { CommunityNavigationController } from "@/contexts/community/route-frame"
 import type { ForumSidebarThread } from "@/hooks/community/use-forum-sidebar-threads"
 import { useLeaveSidebarThread } from "@/hooks/community/use-thread-participants"
@@ -104,7 +105,7 @@ export function useSidebarThreadLeaveAction({
           navigateParentIfViewing()
         },
         (error) => {
-          toastApiError(error, "Failed to leave thread", assertUi)
+          toastApiError(error, translate("app.channel.threadLeaveError"), assertUi)
         },
       )
       .finally(() => {

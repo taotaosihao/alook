@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils"
 import { tid } from "@/lib/community/testids"
 import type { OpenProfile } from "../social/profile-types"
 import { MentionPill } from "./markdown/inline-marks"
+import { useT } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
 
 const OTHER_RADIO_VALUE = "__decision_card_other__"
 
@@ -98,6 +100,7 @@ function AssigneeMention({
   answered?: boolean
   onOpenProfile?: OpenProfile
 }) {
+  const t = useT()
   const canonical = useCanonicalCommunityProfile(assignee.userId)
   const { name, discriminator } = resolveAssigneeIdentity(assignee, canonical)
   const fullLabel = discriminator ? `@${name}#${discriminator}` : `@${name}`
@@ -109,7 +112,7 @@ function AssigneeMention({
       >
         @{name}
       </MentionPill>
-      {answered && <Check className="size-3 text-primary" aria-label="Responded" />}
+      {answered && <Check className="size-3 text-primary" aria-label={t("chat.decision.responded")} />}
     </span>
   )
 }
@@ -147,6 +150,7 @@ export function DecisionCard({
   footer?: ReactNode
   className?: string
 }) {
+  const t = useT()
   const [draft, setDraft] = useState<DraftMap>(() => createInitialDraft(card))
   const [activeQuestionId, setActiveQuestionId] = useState<string>(() => card.questions[0]?.id ?? "")
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -330,7 +334,7 @@ export function DecisionCard({
       if (receipt.replyToId !== messageId) {
         setPendingNonce(null)
         if (previousExpandedOverride === true) setExpandedOverride(true)
-        setErrorMessage("Could not link your answer to this question — reload and try again.")
+        setErrorMessage(t("chat.decision.linkFailed"))
         return
       }
       setPendingNonce(null)
@@ -340,7 +344,7 @@ export function DecisionCard({
     } catch (error) {
       if (previousExpandedOverride === true) setExpandedOverride(true)
       if (!isAbortError(error)) {
-        setErrorMessage(error instanceof Error ? error.message : "Could not send answer — try again.")
+        setErrorMessage(error instanceof Error ? error.message : t("chat.decision.sendFailed"))
       }
     } finally {
       setSubmitting(false)
@@ -383,7 +387,7 @@ export function DecisionCard({
         <span className="wrap-anywhere">{option.label}</span>
         {option.recommended && (
           <Badge variant="secondary" className="text-[11px] font-medium">
-            Recommended
+            {t("chat.decision.recommended")}
           </Badge>
         )}
       </span>
@@ -414,8 +418,8 @@ export function DecisionCard({
           value={entry.otherText}
           disabled={disabled}
           maxLength={DECISION_CARD_OTHER_TEXT_MAX_LENGTH}
-          placeholder="Write your answer..."
-          aria-label={`Other answer for ${question.header ?? question.question}`}
+          placeholder={t("chat.decision.write")}
+          aria-label={t("chat.decision.otherFor", { question: question.header ?? question.question })}
           data-slot="decision-answer"
           data-testid={tid.decisionCardOtherInput(question.id)}
           enterKeyHint={isMultiQuestion && nextUnansweredId ? "next" : "send"}
@@ -431,7 +435,7 @@ export function DecisionCard({
         className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border px-2.5 py-2 text-left transition-colors has-data-disabled:pointer-events-none has-data-disabled:opacity-60 sm:min-h-9"
       >
         {control}
-        <span className="text-sm font-medium leading-snug text-foreground">Other</span>
+        <span className="text-sm font-medium leading-snug text-foreground">{t("chat.decision.other")}</span>
       </FieldLabel>
     )
   )
@@ -480,13 +484,13 @@ export function DecisionCard({
           ),
           question.multiSelect ? (
             <Checkbox
-              aria-label="Other"
+              aria-label={t("chat.decision.other")}
               checked={entry.otherSelected}
               disabled={disabled}
               onCheckedChange={() => toggleMultiOther(question)}
             />
           ) : (
-            <RadioGroupItem aria-label="Other" value={OTHER_RADIO_VALUE} disabled={disabled} />
+            <RadioGroupItem aria-label={t("chat.decision.other")} value={OTHER_RADIO_VALUE} disabled={disabled} />
           ),
         )}
       </>
@@ -503,7 +507,7 @@ export function DecisionCard({
                 </Badge>
               )}
               {question.multiSelect && (
-                <span className="text-xs text-muted-foreground">Select all that apply</span>
+                <span className="text-xs text-muted-foreground">{t("chat.decision.selectAll")}</span>
               )}
             </div>
           )}
@@ -531,25 +535,25 @@ export function DecisionCard({
     )
   }
 
-  const collapsedTitle = card.summary ?? card.questions[0]?.question ?? "Decision card"
+  const collapsedTitle = card.summary ?? card.questions[0]?.question ?? t("chat.decision.card")
   const statusBadge = viewerHasResponded ? (
     <Badge variant="secondary" className="shrink-0 gap-1 text-[11px] font-medium">
       <Check isAnimated={false} className="size-3 text-primary" aria-hidden />
-      <span>Answered</span>
+      <span>{t("chat.decision.answered")}</span>
     </Badge>
   ) : viewerDismissed ? (
     <Badge variant="secondary" className="shrink-0 text-[11px] font-medium text-muted-foreground">
-      Dismissed
+      {t("chat.decision.dismissed")}
     </Badge>
   ) : viewerNotMentioned ? (
     hasAssignees && respondedAssigneeCount === card.assignees.length ? (
       <Badge variant="secondary" className="shrink-0 gap-1 text-[11px] font-medium">
         <Check isAnimated={false} className="size-3 text-primary" aria-hidden />
-        <span>Answered</span>
+        <span>{t("chat.decision.answered")}</span>
       </Badge>
     ) : (
       <Badge variant="secondary" className="shrink-0 text-[11px] font-medium text-muted-foreground">
-        {card.questions.length === 1 ? "Question" : `${card.questions.length} questions`}
+        {card.questions.length === 1 ? t("chat.decision.question") : t("chat.decision.questions", { count: card.questions.length })}
       </Badge>
     )
   ) : null
@@ -568,15 +572,15 @@ export function DecisionCard({
         />
       ))}
       <span>
-        {respondedAssigneeCount}/{card.assignees.length} responded
+        {t("chat.decision.respondedOf", { count: respondedAssigneeCount, total: card.assignees.length })}
       </span>
     </div>
   ) : (
     respondedUserIds.size > 0 && (
       <p data-testid={tid.decisionCardResponders} className="text-xs text-muted-foreground">
         {respondedUserIds.size === 1
-          ? "1 person responded"
-          : `${respondedUserIds.size} people responded`}
+          ? t("chat.decision.oneResponded")
+          : t("chat.decision.manyResponded", { count: respondedUserIds.size })}
       </p>
     )
   )
@@ -588,7 +592,7 @@ export function DecisionCard({
       return (
         <div
           role="region"
-          aria-label={card.summary ?? "Decision card"}
+          aria-label={card.summary ?? t("chat.decision.card")}
           data-testid={tid.decisionCard}
           data-collapsed={isCollapsed ? "true" : undefined}
           data-message-controls=""
@@ -603,7 +607,7 @@ export function DecisionCard({
         size="sm"
         surface="sticker"
         role="region"
-        aria-label={card.summary ?? "Decision card"}
+        aria-label={card.summary ?? t("chat.decision.card")}
         data-testid={tid.decisionCard}
         data-collapsed={isCollapsed ? "true" : undefined}
         data-message-controls=""
@@ -640,7 +644,7 @@ export function DecisionCard({
           </span>
           {" "}
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
-            <span>Show</span>
+            <span>{t("chat.decision.show")}</span>
             <ChevronDown isAnimated={false} className="size-4" aria-hidden />
           </span>
         </button>
@@ -674,11 +678,11 @@ export function DecisionCard({
                   type="button"
                   data-testid={tid.decisionCardToggle}
                   aria-expanded={true}
-                  aria-label={`Collapse ${collapsedTitle}`}
+                  aria-label={t("chat.decision.collapse", { title: collapsedTitle })}
                   onClick={() => setExpandedOverride(false)}
                   className="-mr-1.5 inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-h-7"
                 >
-                  <span>Hide</span>
+                  <span>{t("chat.decision.hide")}</span>
                   <ChevronDown isAnimated={false} className="size-4 rotate-180" aria-hidden />
                 </button>
               )}
@@ -738,10 +742,10 @@ export function DecisionCard({
                 onClick={handleSubmit}
               >
                 {submitting
-                  ? "Sending…"
+                  ? t("files.sending")
                   : isMultiQuestion
-                    ? "Send answers"
-                    : "Send answer"}
+                    ? t("chat.decision.sendAnswers")
+                    : t("chat.decision.sendAnswer")}
               </Button>
             ) : isMultiQuestion && currentAnswered && nextUnansweredId ? (
               <Button
@@ -752,18 +756,18 @@ export function DecisionCard({
                 data-testid={tid.decisionCardNext}
                 onClick={advanceToNextQuestion}
               >
-                Next
+                {t("chat.common.next")}
               </Button>
             ) : isMultiQuestion ? (
               <span className="text-xs text-muted-foreground">
-                {answeredCount}/{card.questions.length} answered
+                {t("chat.decision.answeredOf", { count: answeredCount, total: card.questions.length })}
               </span>
             ) : null}
 
             {submittedNotice && (
               <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Check className="size-3.5 text-primary" aria-hidden />
-                <span>Answer sent</span>
+                <span>{t("chat.decision.answerSent")}</span>
               </span>
             )}
           </div>
@@ -771,14 +775,14 @@ export function DecisionCard({
       ) : (
         hasAssignees && !viewerIsAssignee && (
           <p data-testid={tid.decisionCardReadonlyNotice} className="text-xs text-muted-foreground">
-            {"Waiting for "}
-            {card.assignees.map((assignee, idx) => (
-              <span key={assignee.userId}>
-                {idx > 0 ? ", " : null}
-                <AssigneeMention assignee={assignee} onOpenProfile={onOpenProfile} />
-              </span>
-            ))}
-            {" to answer"}
+            {richMessage(t("chat.decision.waiting"), {
+              names: card.assignees.map((assignee, idx) => (
+                <span key={assignee.userId}>
+                  {idx > 0 ? ", " : null}
+                  <AssigneeMention assignee={assignee} onOpenProfile={onOpenProfile} />
+                </span>
+              )),
+            })}
           </p>
         )
       )}

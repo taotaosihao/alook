@@ -1,4 +1,5 @@
 import { isWorkAgentApprovalCardMessage, type Msg } from "@/lib/community/models/message"
+import { translate } from "@/lib/i18n"
 
 export type TimelineParticipant = { id?: string; name: string; avatar?: string | null }
 export type TimelineAnchor = {
@@ -21,11 +22,11 @@ export type MessageTimelineModel = {
 }
 
 export const MAX_TIMELINE_SCAN_MESSAGES = 400
-export const formatTimelineReplyCount = (n: number) => (n === 1 ? "1 reply" : n > 1 ? `${n} replies` : undefined)
+export const formatTimelineReplyCount = (n: number) => (n === 1 ? translate("chat.msg.replyOne") : n > 1 ? translate("chat.msg.replyMany", { count: n }) : undefined)
 
 const isEligible = (m: Msg) =>
   !m.failed && !m.deletedAt && m.type !== "system" && !m.botMemoryUpdate && !m.botError && !m.workTurn && !isWorkAgentApprovalCardMessage(m)
-const authorOf = (name?: string, id?: string, resolve?: (userId: string) => string) => name || (id ? resolve?.(id) : undefined) || "Unknown"
+const authorOf = (name?: string, id?: string, resolve?: (userId: string) => string) => name || (id ? resolve?.(id) : undefined) || translate("chat.common.unknown")
 
 function pushParticipant(list: TimelineParticipant[], candidate: TimelineParticipant) {
   const key = candidate.id ?? candidate.name

@@ -1,4 +1,13 @@
+import { chatEn } from "./areas/chat.en"
+import { peopleEn } from "./areas/people.en"
+import { appEn } from "./areas/app.en"
+import { baseEn } from "./areas/base.en"
+
 export const enMessages = {
+  ...chatEn,
+  ...peopleEn,
+  ...appEn,
+  ...baseEn,
   "settings.userSettings": "User Settings",
   "settings.close": "Close settings",
   "settings.logOut": "Log Out",
@@ -69,17 +78,6 @@ export const enMessages = {
   "sidebar.unpinFromTop": "Unpin from top",
   "sidebar.expandTasks": "Expand parallel tasks",
   "sidebar.collapseTasks": "Collapse parallel tasks",
-  "error.from": "From:",
-  "error.to": "To:",
-  "error.subject": "Subject:",
-  "error.you": "you",
-  "error.subjectUnexpected": "Something went wrong",
-  "error.bodyUnexpected": "An unexpected error occurred. Our team has been notified. You can try again or head back home.",
-  "error.reload": "Reload",
-  "error.tryAgain": "Try again",
-  "error.goHome": "Go home",
-  "error.subjectNotFound": "Undeliverable — page not found",
-  "error.bodyNotFound": "The page you're looking for doesn't exist or has been moved. Check the address and try again.",
   "public.footer.useCases": "Use Cases",
   "public.footer.blog": "Blog",
   "public.footer.privacy": "Privacy",

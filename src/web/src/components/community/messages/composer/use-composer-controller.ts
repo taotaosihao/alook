@@ -53,6 +53,7 @@ import type { ComposerViewProps } from "./composer-view"
 import { useComposerSuggestions } from "./use-composer-suggestions"
 import { useComposerReplyMention } from "./use-composer-reply-mention"
 import { createComposerFilePickerKeyboard } from "./composer-file-picker-keyboard"
+import { useT } from "@/lib/i18n"
 
 type ComposerDocState = {
   bareEmpty: boolean
@@ -101,6 +102,7 @@ export function useComposerController(
   }: ComposerProps,
   ref: ForwardedRef<ComposerHandle>,
 ): ComposerViewProps {
+  const t = useT()
   const active = useConversationActivity()
   const registry = useOptionalCommunityDbRegistry()
   const draftKey = registry && requestedDraftKey ? `${registry.accountId}:${requestedDraftKey}` : undefined
@@ -126,7 +128,7 @@ export function useComposerController(
     onJumpToQuote,
   })
   const enterKeyHint = isForumThreadBody || !hoverCapable ? "enter" : "send"
-  const resolvedPlaceholder = placeholder ?? (context === "channel" ? `Message /${channel}` : `Message ${channel}`)
+  const resolvedPlaceholder = placeholder ?? (context === "channel" ? t("chat.composer.placeholderChannel", { name: channel }) : t("chat.composer.placeholder", { name: channel }))
   const attachments = useFileAttachments(isForumThreadBody ? undefined : draftKey)
   const {
     pendingFiles,

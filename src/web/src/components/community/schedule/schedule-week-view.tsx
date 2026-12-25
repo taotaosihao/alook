@@ -55,6 +55,7 @@ import {
 } from "./schedule-status"
 import type { ScheduleActor, ScheduleOccurrenceItem } from "./schedule-types"
 import styles from "./schedule.module.css"
+import { useT } from "@/lib/i18n"
 
 const TOTAL_GRID_HEIGHT_PX = WEEK_HOURS.length * WEEK_HOUR_HEIGHT_PX
 const SWIPE_SETTLE_FALLBACK_MS = 240
@@ -95,6 +96,7 @@ function ScheduleOverflowRail({
   selectedOccurrenceKey: string | null
   onSelectOccurrence: (occurrence: ScheduleOccurrenceItem) => void
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const firstItem = overflow.items[0]
   const slotTime = firstItem ? formatOccurrenceStartTime(firstItem) : ""
@@ -111,7 +113,7 @@ function ScheduleOverflowRail({
             type="button"
             data-open={open || undefined}
             data-schedule-overflow-trigger=""
-            aria-label={`Show ${overflow.hiddenCount} more overlapping tasks around ${slotTime}`}
+            aria-label={t("people.schedule.showCountMoreOverlappingTasksAround", { count: overflow.hiddenCount, time: slotTime })}
             style={{
               top: overflow.topPx + 1,
               height: blockHeight,
@@ -145,7 +147,7 @@ function ScheduleOverflowRail({
             {slotTime}
           </span>
           <span className="text-xs text-muted-foreground">
-            {overflow.items.length} overlapping tasks
+            {t("people.schedule.overlappingTasks", { count: overflow.items.length })}
           </span>
         </div>
         <ScrollArea className="max-h-72" contentClassName="divide-y divide-border/45">
@@ -238,20 +240,19 @@ function MobileDayPane({
   interactive: boolean
   slideClassName?: string
 }) {
-  const heading = useMemo(() => formatMobileDayHeading(day, now), [day, now])
+  const t = useT()
+  const heading = formatMobileDayHeading(day, now)
   const countLabel = refreshing
-    ? "Updating…"
+    ? t("machines.updating")
     : items.length === 0
-      ? "No tasks"
-      : items.length === 1
-        ? "1 task"
-        : `${items.length} tasks`
+      ? t("people.schedule.noTasks")
+      : t(items.length === 1 ? "people.schedule.taskOne" : "people.schedule.taskMany", { count: items.length })
 
   const body = refreshing ? (
     <ScheduleAgendaInlineSkeleton />
   ) : items.length === 0 ? (
     <div className="flex flex-1 items-center justify-center px-6 py-16">
-      <EmptyState icon={CalendarDays} label="No scheduled tasks for this day." />
+      <EmptyState icon={CalendarDays} label={t("people.schedule.noScheduledTasksForThisDay")} />
     </div>
   ) : (
     <div className="flex flex-col divide-y divide-border/45 pb-6">
@@ -340,6 +341,7 @@ export function ScheduleWeekView({
   onOpenBots?: () => void
   onClearBotFilter?: () => void
 }) {
+  const t = useT()
   const now = useScheduleClockMinute()
   const scrollViewportRef = useRef<HTMLDivElement>(null)
   const initialHour = Math.max(0, Math.min(18, now.getHours() - 1, 8))
@@ -384,8 +386,8 @@ export function ScheduleWeekView({
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
   const nowTopPx = (nowMinutes / 60) * WEEK_HOUR_HEIGHT_PX
-  const tzShort = useMemo(() => formatLocalTimeZoneShort(now), [now])
-  const tzFull = useMemo(() => formatLocalTimeZoneFull(), [])
+  const tzShort = formatLocalTimeZoneShort(now)
+  const tzFull = formatLocalTimeZoneFull()
 
   const finishSettle = useCallback(
     (targetStep: ScheduleDaySwipeStep) => {
@@ -554,7 +556,7 @@ export function ScheduleWeekView({
           <div className={styles.dayStrip}>
             <div
               role="tablist"
-              aria-label="Days of week"
+              aria-label={t("people.schedule.daysOfWeek")}
               className={styles.dayStripTrack}
             >
               {selectedDayIndex >= 0 ? (
@@ -914,7 +916,7 @@ export function ScheduleWeekView({
                                   </span>
                                 ) : null}
                                 {degraded ? (
-                                  <TriangleAlertIcon className="size-3 shrink-0 text-warning" aria-label="Attention needed" />
+                                  <TriangleAlertIcon className="size-3 shrink-0 text-warning" aria-label={t("people.schedule.attentionNeeded")} />
                                 ) : settled ? (
                                   <Check className="size-3 shrink-0 text-approval-pass" aria-hidden />
                                 ) : null}
@@ -937,7 +939,7 @@ export function ScheduleWeekView({
                                     </span>
                                   ) : null}
                                   {degraded ? (
-                                    <TriangleAlertIcon className="size-3 shrink-0 text-warning" aria-label="Attention needed" />
+                                    <TriangleAlertIcon className="size-3 shrink-0 text-warning" aria-label={t("people.schedule.attentionNeeded")} />
                                   ) : settled ? (
                                     <Check className="size-3 shrink-0 text-approval-pass" aria-hidden />
                                   ) : event.recurrence.recurring && !isNarrow ? (

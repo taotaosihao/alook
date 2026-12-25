@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/errors"
 import { prepareMemeUpload } from "@/lib/community/memes/meme-media"
 import { PERSIST_MAX_AGE_MS } from "@/lib/query-client"
 import { communityKeys } from "@/lib/query-keys"
+import { useT, translate } from "@/lib/i18n"
 
 const MEMES_PATH = "/api/community/memes"
 const COLLECTED_KEY = [...communityKeys.memes(), "collected"] as const
@@ -100,8 +101,8 @@ export function isAnimatedMeme(item: { contentType?: string | null; url?: string
 }
 
 function toastMemeMutationError(error: unknown, fallback: string): void {
-  if (error instanceof ApiError && error.status === 409) toast.error(`Meme limit reached (max ${MAX_USER_MEMES}). Remove an older sticker first.`)
-  else if (error instanceof ApiError && error.status === 413) toast.error("Stickers must be 2 MB or smaller.")
+  if (error instanceof ApiError && error.status === 409) toast.error(translate("chat.memes.limit", { count: MAX_USER_MEMES }))
+  else if (error instanceof ApiError && error.status === 413) toast.error(translate("chat.memes.size"))
   else toastApiError(error, error instanceof Error ? error.message : fallback)
 }
 
@@ -111,6 +112,7 @@ function upsertMeme(list: CommunityMemeResource[], meme: CommunityMemeResource):
 }
 
 export function useMemesPanel(enabled: boolean) {
+  const t = useT()
   const queryClient = useQueryClient()
   const memesKey = communityKeys.memes()
   const setMemes = useCallback(
@@ -144,9 +146,9 @@ export function useMemesPanel(enabled: boolean) {
     },
     onSuccess: (data) => {
       if (data.meme) setMemes((list) => upsertMeme(list, data.meme))
-      toast(data.deduped ? "Already in Memes" : "Added to Memes")
+      toast(data.deduped ? t("chat.memes.already") : t("chat.memes.added"))
     },
-    onError: (error) => toastMemeMutationError(error, "Couldn’t upload sticker"),
+    onError: (error) => toastMemeMutationError(error, t("chat.memes.uploadFailed")),
   })
 
   const remove = useMutation({
@@ -160,11 +162,11 @@ export function useMemesPanel(enabled: boolean) {
       }
       return { previous, previousCollected }
     },
-    onSuccess: () => toast("Meme removed"),
+    onSuccess: () => toast(t("chat.memes.removed")),
     onError: (error, _id, ctx) => {
       if (ctx?.previous) queryClient.setQueryData(memesKey, ctx.previous)
       if (ctx?.previousCollected) queryClient.setQueryData(COLLECTED_KEY, ctx.previousCollected)
-      toastApiError(error, "Couldn’t remove meme")
+      toastApiError(error, t("chat.memes.removeFailed"))
     },
   })
 
@@ -179,6 +181,7 @@ export function useMemesPanel(enabled: boolean) {
 }
 
 export function useSaveAttachmentToMemes(attachmentId: string | undefined, attachmentUrl?: string | null) {
+  const t = useT()
   const queryClient = useContext(QueryClientContext)
   const [saving, setSaving] = useState(false)
   const isBuiltin = isBuiltinMemeUrl(attachmentUrl)
@@ -205,11 +208,11 @@ export function useSaveAttachmentToMemes(attachmentId: string | undefined, attac
         } else {
           queryClient.setQueryData<Record<string, string>>(COLLECTED_KEY, (prev) => ({ ...prev, [attachmentId]: `builtin:${data.builtinSlug}` }))
         }
-        toast(data.deduped ? "Already in Memes" : "Saved to Memes")
+        toast(data.deduped ? t("chat.memes.already") : t("chat.media.savedMemes"))
       })
-      .catch((error) => toastMemeMutationError(error, "Couldn’t save to Memes"))
+      .catch((error) => toastMemeMutationError(error, t("chat.memes.saveFailed")))
       .finally(() => setSaving(false))
-  }, [attachmentId, isBuiltin, queryClient, saved, saving])
+  }, [attachmentId, isBuiltin, queryClient, saved, saving, t])
 
   return { canSave, saved, saving, save }
 }

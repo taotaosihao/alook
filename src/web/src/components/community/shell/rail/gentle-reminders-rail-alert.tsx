@@ -12,6 +12,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { useRailGentleReminders } from "@/lib/community/rail/gentle-reminders"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import { useCommunityPreviewNavigation } from "../community-preview-navigation"
 
 export function GentleRemindersRailAlert({
@@ -19,6 +20,7 @@ export function GentleRemindersRailAlert({
 }: {
   onNavigate?: (href: string) => void
 }) {
+  const t = useT()
   const isPreview = useCommunityPreviewNavigation()
   const hydratedClient = useHydratedClient()
   const registry = useOptionalCommunityDbRegistry()
@@ -38,8 +40,8 @@ export function GentleRemindersRailAlert({
 
   const first = reminders[0]!
   const label = reminders.length === 1
-    ? `Low usage left · ${first.title} (${first.remainingPercent}% left)`
-    : `Low usage left · ${reminders.length} AI agents under 5%`
+    ? t("app.usage.lowOne", { name: first.title, percent: first.remainingPercent })
+    : t("app.usage.lowMany", { count: reminders.length })
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
@@ -84,8 +86,8 @@ export function GentleRemindersRailAlert({
         className="flex max-h-[min(34rem,calc(var(--app-overlay-safe-height)-2rem))] w-[calc(100vw-1.5rem)] max-w-96 flex-col overflow-hidden p-0 sm:w-96"
       >
         <div className="flex items-baseline justify-between gap-2 border-b border-border/60 px-4 py-3">
-          <h2 className="truncate text-sm font-medium text-foreground">Low AI agent usage</h2>
-          <span className="shrink-0 text-xs text-muted-foreground">Under 5% left</span>
+          <h2 className="truncate text-sm font-medium text-foreground">{t("app.usage.title")}</h2>
+          <span className="shrink-0 text-xs text-muted-foreground">{t("app.usage.under")}</span>
         </div>
 
         <ScrollArea
@@ -110,7 +112,7 @@ export function GentleRemindersRailAlert({
                   }}
                   className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-opacity duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:my-0 sm:min-h-6 sm:px-1.5"
                 >
-                  Dismiss
+                  {t("app.dismiss")}
                 </button>
               </div>
               <MachineQuotaCard
@@ -134,7 +136,7 @@ export function GentleRemindersRailAlert({
             }}
             className="w-full justify-between"
           >
-            <span>View usage</span>
+            <span>{t("app.usage.view")}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Button>
         </div>

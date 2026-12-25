@@ -18,6 +18,7 @@ import {
   useDmMentionGroupPromptMuted,
   type DmMentionGroupParticipant,
 } from "./dm-mention-group"
+import { useT } from "@/lib/i18n"
 
 type PromptState = {
   id: number
@@ -67,6 +68,7 @@ export function useDmMentionGroup({
   clearReplyTo: () => void
   navigateToDm: (href: string) => void
 }) {
+  const t = useT()
   const botsQuery = useBots({ enabled: false })
   const createGroupDm = useCreateGroupDm()
   const muted = useDmMentionGroupPromptMuted(currentUser.id)
@@ -170,7 +172,7 @@ export function useDmMentionGroup({
         if (isAbortError(err)) {
           setPromptState((cur) => (cur?.id === promptId ? null : cur))
         } else {
-          const message = err instanceof Error && err.message ? err.message : "Couldn’t create group chat. Try again."
+          const message = err instanceof Error && err.message ? err.message : t("chat.dm.createFailed")
           setPromptState((cur) => (cur?.id === promptId ? { ...cur, creating: false, error: message } : cur))
         }
       } finally {
@@ -187,6 +189,7 @@ export function useDmMentionGroup({
     currentUser,
     navigateToDm,
     onEndTyping,
+    t,
   ])
 
   const dialogMembers = useMemo(

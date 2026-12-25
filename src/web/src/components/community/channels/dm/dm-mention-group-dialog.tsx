@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { tid } from "@/lib/community/testids"
 import { Avatar } from "../../community-avatar"
 import { formatProposedGroupNames, type DmMentionGroupParticipant } from "./dm-mention-group"
+import { useT } from "@/lib/i18n"
 
 const MAX_VISIBLE_AVATARS = 5
 
@@ -29,6 +30,7 @@ export function DmMentionGroupDialog({
   onDismiss: () => void
   onMute: () => void
 }) {
+  const t = useT()
   const visibleMembers = members.slice(0, MAX_VISIBLE_AVATARS)
   const overflowCount = Math.max(0, members.length - MAX_VISIBLE_AVATARS)
 
@@ -53,10 +55,10 @@ export function DmMentionGroupDialog({
 
           <DialogHeader className="items-center gap-1.5 text-center">
             <DialogTitle className="font-heading text-lg font-bold leading-snug tracking-tight text-foreground text-balance">
-              Start a group chat?
+              {t("chat.dm.startGroup")}
             </DialogTitle>
             <DialogDescription className="max-w-[30ch] text-sm leading-relaxed text-muted-foreground text-balance">
-              Create a group with {formatProposedGroupNames(members)}, and send your message there?
+              {t("chat.dm.groupProposal", { names: formatProposedGroupNames(members) })}
             </DialogDescription>
           </DialogHeader>
 
@@ -78,7 +80,7 @@ export function DmMentionGroupDialog({
               onClick={onDismiss}
               className="h-11 w-full border-foreground/15 bg-background/95 hover:bg-card dark:border-foreground/20 dark:bg-foreground/10 dark:hover:bg-foreground/15 sm:h-10"
             >
-              No
+              {t("chat.common.no")}
             </Button>
             <Button
               type="button"
@@ -93,9 +95,9 @@ export function DmMentionGroupDialog({
               {pending ? (
                 <>
                   <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                  <span>Creating…</span>
+                  <span>{t("chat.common.creating")}</span>
                 </>
-              ) : "Yes"}
+              ) : t("chat.common.yes")}
             </Button>
           </div>
 
@@ -108,7 +110,7 @@ export function DmMentionGroupDialog({
             onClick={onMute}
             className="relative h-8 rounded-full px-3 text-xs font-medium text-muted-foreground after:absolute after:-inset-y-1.5 after:inset-x-0 hover:text-foreground sm:h-7 sm:after:hidden"
           >
-            Don&apos;t remind me
+            {t("chat.dm.dontRemind")}
           </Button>
         </div>
       </DialogContent>

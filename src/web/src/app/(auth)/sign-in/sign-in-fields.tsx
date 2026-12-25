@@ -5,6 +5,7 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { useT } from "@/lib/i18n"
 
 export function SignInEmailField({
   email,
@@ -15,10 +16,11 @@ export function SignInEmailField({
   error?: string
   onChange: React.ChangeEventHandler<HTMLInputElement>
 }) {
+  const t = useT()
   return (
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor="email" className="sr-only">
-        Email
+        {t("app.auth.email")}
       </FieldLabel>
       <Input
         id="email"
@@ -51,6 +53,7 @@ export function SignInOtpField({
   autoFocus?: boolean
   onChange: (value: string) => void
 }) {
+  const t = useT()
   return (
     <Field data-invalid={!!error}>
       <div
@@ -62,7 +65,7 @@ export function SignInOtpField({
           value={code}
           onChange={onChange}
           disabled={loading}
-          aria-label="Verification code"
+          aria-label={t("app.auth.codeLabel")}
           aria-invalid={!!error}
           aria-describedby={error ? "sign-in-otp-error" : undefined}
           autoFocus={autoFocus}

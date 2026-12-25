@@ -41,6 +41,7 @@ import {
   measureCommunityVirtualizerElement,
   observeCommunityVirtualizerRect,
 } from "@/hooks/community/virtualizer-react-options"
+import { useT } from "@/lib/i18n"
 
 const CHANNEL_SIDEBAR_VIRTUALIZE_THRESHOLD = 60
 
@@ -152,6 +153,7 @@ function ChannelSidebarContent({
   serverId, invitePopoverOpen, onInvitePopoverOpenChange,
   forumThreadsByParent = {}, activeThreadId, onSelectForumThread, onTogglePinThread, onLeaveThread,
 }: ChannelSidebarProps) {
+  const t = useT()
   const { collapsed, catOrder, order, catNames, catPrivate, catPending, toggleCat } = tree
   const scrollRef = useRef<HTMLDivElement>(null)
   useCommunityDndScrolling(scrollRef, "community/channel-tree")
@@ -367,11 +369,11 @@ function ChannelSidebarContent({
         className="min-h-11 w-full justify-start gap-2 px-2 text-xs font-normal text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-8"
       >
         <Plus aria-hidden="true" className="size-3.5 shrink-0" />
-        Add channel
+        {t("chat.channel.addChannel")}
       </Button>
     ) : (
       <p data-slot="empty-category-label" className="px-2 py-1.5 text-xs text-muted-foreground">
-        No channels
+        {t("chat.channel.none")}
       </p>
     )
   )
@@ -383,11 +385,11 @@ function ChannelSidebarContent({
           <EmptyState
             compact
             icon={Hash}
-            label="No channels yet"
+            label={t("chat.channel.noneYet")}
             description={
               isAdmin && onCreateChannel
-                ? "Create a channel to get started."
-                : "Channels will appear here once an admin adds them."
+                ? t("chat.channel.noneAdmin")
+                : t("chat.channel.noneMember")
             }
             actionClassName="sm:hidden"
             action={
@@ -400,7 +402,7 @@ function ChannelSidebarContent({
                   onClick={() => requestCreateChannel(noneCatId)}
                 >
                   <Plus aria-hidden="true" className="size-4" />
-                  Create channel
+                  {t("chat.channel.create")}
                 </Button>
               ) : undefined
             }
@@ -584,10 +586,10 @@ function ChannelSidebarContent({
               <DropdownMenuContent align="start" className="w-52">
                 {onOpenSettings && isAdmin && (
                   <>
-                    <DropdownMenuItem onClick={() => onOpenSettings("overview")} data-testid={tid.serverSettingsOpen}><Settings className="size-4" /> Overview</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onOpenSettings("trust")}><Shield className="size-4" /> Trust</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onOpenSettings("members")}><Users className="size-4" /> Members</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onOpenSettings("invites")}><Link2 className="size-4" /> Invites</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onOpenSettings("overview")} data-testid={tid.serverSettingsOpen}><Settings className="size-4" />{" "}{t("chat.channel.overview")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onOpenSettings("trust")}><Shield className="size-4" />{" "}{t("chat.channel.trust")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onOpenSettings("members")}><Users className="size-4" />{" "}{t("chat.common.members")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onOpenSettings("invites")}><Link2 className="size-4" />{" "}{t("chat.channel.invites")}</DropdownMenuItem>
                   </>
                 )}
                 {(onOpenNotifications || onOpenSettings) && (
@@ -595,16 +597,16 @@ function ChannelSidebarContent({
                     {onOpenSettings && isAdmin && <DropdownMenuSeparator />}
                     {onOpenNotifications ? (
                       <DropdownMenuItem onClick={onOpenNotifications} data-testid={tid.serverNotificationsOpen}>
-                        <Bell className="size-4" /> Notification Settings
+                        <Bell className="size-4" />{" "}{t("chat.channel.notificationSettings")}
                       </DropdownMenuItem>
                     ) : onOpenSettings && !isAdmin ? (
                       <DropdownMenuItem onClick={() => onOpenSettings("notifications")} data-testid={tid.serverSettingsOpen}>
-                        <Settings className="size-4" /> Server Settings
+                        <Settings className="size-4" />{" "}{t("chat.channel.serverSettings")}
                       </DropdownMenuItem>
                     ) : null}
                     {onOpenSettings && (
                       <DropdownMenuItem onClick={() => onOpenSettings("bot-privacy")}>
-                        <Bot className="size-4" /> Bot privacy
+                        <Bot className="size-4" />{" "}{t("chat.channel.botPrivacy")}
                       </DropdownMenuItem>
                     )}
                   </>
@@ -612,8 +614,8 @@ function ChannelSidebarContent({
                 {isAdmin && (
                   <>
                     {(onOpenNotifications || onOpenSettings) && <DropdownMenuSeparator />}
-                    <DropdownMenuItem onClick={() => requestCreateChannel(noneCatId)}><Plus className="size-4" /> Create channel</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setDialog({ kind: "create-category" })}><Plus className="size-4" /> Create category</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => requestCreateChannel(noneCatId)}><Plus className="size-4" />{" "}{t("chat.channel.create")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setDialog({ kind: "create-category" })}><Plus className="size-4" />{" "}{t("chat.channel.createCategory")}</DropdownMenuItem>
                   </>
                 )}
                 {onLeaveServer && (
@@ -624,7 +626,7 @@ function ChannelSidebarContent({
                       data-testid={tid.serverLeave}
                       className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
                     >
-                      <LogOut className="size-4" /> Leave server
+                      <LogOut className="size-4" />{" "}{t("chat.channel.leaveServer")}
                     </DropdownMenuItem>
                   </>
                 )}
@@ -639,7 +641,7 @@ function ChannelSidebarContent({
                 onClick={() => onInvitePopoverOpenChange?.(true)}
                 disabled={!onInvitePopoverOpenChange}
                 className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground sm:size-7 enabled:hover:bg-accent enabled:hover:text-foreground disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                tooltip="Invite to server"
+                tooltip={t("chat.channel.invite")}
               >
                 <UserPlus className="size-4" />
               </IconButton>
@@ -675,8 +677,8 @@ function ChannelSidebarContent({
             </ContextMenuTrigger>
             {isAdmin && (
               <ContextMenuContent className="w-48">
-                <ContextMenuItem onClick={() => requestCreateChannel(noneCatId)}>Create channel</ContextMenuItem>
-                <ContextMenuItem onClick={() => setDialog({ kind: "create-category" })}>Create category</ContextMenuItem>
+                <ContextMenuItem onClick={() => requestCreateChannel(noneCatId)}>{t("chat.channel.create")}</ContextMenuItem>
+                <ContextMenuItem onClick={() => setDialog({ kind: "create-category" })}>{t("chat.channel.createCategory")}</ContextMenuItem>
               </ContextMenuContent>
             )}
           </ContextMenu>
@@ -737,9 +739,9 @@ function ChannelSidebarContent({
         <ConfirmDialog
           open
           onOpenChange={(open) => { if (!open) setDialog(null) }}
-          title={`Delete /${dialog.channelName}?`}
-          description="This channel and its message history will be removed for everyone. This can't be undone."
-          confirmLabel="Delete channel"
+          title={t("chat.channel.deleteConfirm", { name: dialog.channelName })}
+          description={t("chat.channel.deleteDesc")}
+          confirmLabel={t("chat.channel.delete")}
           onConfirm={() => {
             const targetId = dialog.channelId
             setDialog(null)
@@ -751,9 +753,9 @@ function ChannelSidebarContent({
         <ConfirmDialog
           open
           onOpenChange={(open) => { if (!open) setDialog(null) }}
-          title={`Delete ${dialog.categoryName}?`}
-          description="Channels inside this category will also be removed. This can't be undone."
-          confirmLabel="Delete category"
+          title={t("chat.channel.deleteNameConfirm", { name: dialog.categoryName })}
+          description={t("chat.channel.deleteCategoryDesc")}
+          confirmLabel={t("chat.channel.deleteCategory")}
           onConfirm={() => {
             const targetId = dialog.categoryId
             setDialog(null)
@@ -765,9 +767,9 @@ function ChannelSidebarContent({
         <ConfirmDialog
           open
           onOpenChange={(open) => { if (!open) setDialog(null) }}
-          title={`Leave ${serverName}?`}
-          description="You won't see this server's channels anymore, and you'll need a new invite to come back."
-          confirmLabel="Leave server"
+          title={t("chat.channel.leaveNameConfirm", { name: serverName })}
+          description={t("chat.channel.leaveServerDesc")}
+          confirmLabel={t("chat.channel.leaveServer")}
           confirmVariant="destructive"
           onConfirm={() => {
             setDialog(null)
@@ -792,6 +794,7 @@ export function ChannelSidebarSkeleton({
   showInviteAction?: boolean
   targetServerId?: string
 }) {
+  const t = useT()
   const skeletonGroupRef = useSkeletonGroupRef<HTMLElement>()
   return (
     <aside
@@ -799,7 +802,7 @@ export function ChannelSidebarSkeleton({
       data-skeleton-group=""
       data-testid={targetServerId ? tid.channelSidebarPending(targetServerId) : undefined}
       data-pending-server-id={targetServerId}
-      aria-label={targetServerId ? "Loading server channels" : undefined}
+      aria-label={targetServerId ? t("chat.channel.loadingServer") : undefined}
       aria-busy={targetServerId ? true : undefined}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >

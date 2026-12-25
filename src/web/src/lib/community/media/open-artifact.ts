@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api/client"
 import type { DocHeading, DocNode } from "@alook/shared/doc-markdown-ast"
 import { ApiError, CommunityResourceError } from "@/lib/errors"
 import { normalizeAllowedOrigin } from "./open-artifact-policy"
+import { translate } from "@/lib/i18n"
 
 const PRODUCTION_PAGE_HOST_ORIGIN = "https://page.alook.ai"
 
@@ -219,31 +220,31 @@ export function classifyPageViewerError(error: unknown): {
   if (status === 401) {
     return {
       kind: "unauthenticated",
-      title: "Sign in required",
-      description: "Sign in to your Alook account to open this page.",
+      title: translate("chat.artifact.signIn"),
+      description: translate("chat.artifact.signInDesc"),
       retryable: false,
     }
   }
   if (status === 403 || status === 404 || status === 410) {
     return {
       kind: "revoked",
-      title: "Access unavailable",
-      description: "This page was deleted or you no longer have access to its conversation.",
+      title: translate("chat.artifact.noAccess"),
+      description: translate("chat.artifact.noAccessDesc"),
       retryable: false,
     }
   }
   if (status === 503) {
     return {
       kind: "unavailable",
-      title: "Page host unavailable",
-      description: "The page host is temporarily unavailable. Try again shortly.",
+      title: translate("chat.artifact.hostDown"),
+      description: translate("chat.artifact.hostDownDesc"),
       retryable: true,
     }
   }
   return {
     kind: "error",
-    title: "Could not open page",
-    description: error instanceof Error && error.message ? error.message : "Something went wrong while opening this page.",
+    title: translate("chat.artifact.openFailed"),
+    description: error instanceof Error && error.message ? error.message : translate("chat.artifact.openFailedDesc"),
     retryable: true,
   }
 }
@@ -322,7 +323,7 @@ export async function saveDocContent(
       }
       const message = typeof raw?.error === "string"
         ? raw.error
-        : (typeof wrappedError?.message === "string" ? wrappedError.message : "Doc was modified by another writer")
+        : (typeof wrappedError?.message === "string" ? wrappedError.message : translate("chat.artifact.docModified"))
       throw new AlookDocConflictError(message, currentSnapshot)
     }
   }
@@ -332,7 +333,7 @@ export async function saveDocContent(
       : null
     const message = typeof raw?.error === "string"
       ? raw.error
-      : (typeof wrappedError?.message === "string" ? wrappedError.message : `Failed to save doc (${response.status})`)
+      : (typeof wrappedError?.message === "string" ? wrappedError.message : translate("chat.artifact.docSaveStatus", { status: response.status }))
     throw new ApiError(message, response.status)
   }
   return AlookDocPayloadSchema.parse(raw)
@@ -356,7 +357,7 @@ export async function uploadPageAsset(
   })
   const raw = await response.json().catch(() => null) as Record<string, unknown> | null
   if (!response.ok) {
-    const msg = typeof raw?.error === "string" ? raw.error : `Failed to upload image (${response.status})`
+    const msg = typeof raw?.error === "string" ? raw.error : translate("chat.artifact.imageStatus", { status: response.status })
     throw new ApiError(msg, response.status)
   }
   return UploadPageAssetResponseSchema.parse(raw)
@@ -367,10 +368,10 @@ export function describePageType(type?: string): {
   label: string
 } {
   if (type === "docs") {
-    return { kind: "docs", label: "Doc" }
+    return { kind: "docs", label: translate("chat.common.doc") }
   }
   if (type === "slides") {
-    return { kind: "slides", label: "Slides" }
+    return { kind: "slides", label: translate("chat.common.slides") }
   }
-  return { kind: "page", label: "Page" }
+  return { kind: "page", label: translate("chat.common.page") }
 }

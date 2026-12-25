@@ -24,6 +24,7 @@ import { getCommunityDbRegistry } from "@/lib/community-db/collections"
 import { useRouteChannelProjection } from "@/lib/community-db/projections"
 import { useChannelMetadata } from "./use-channel-metadata"
 import type { ChildChannelMeta } from "./use-forum-sidebar-threads"
+import { translate } from "@/lib/i18n"
 
 
 type ActiveServerResource = ReturnType<typeof useServer>["server"]
@@ -144,7 +145,7 @@ export function useChannelRouteModel(
       runtime.ui.actions.setCurrentChannelId(null)
       router.replace(consumeCommunityColdEntryFailure(accountId, `/c/channels/${serverParam}/${channelId}`)
         ? COMMUNITY_COLD_ENTRY_FALLBACK : `/c/channels/${serverParam}`)
-    } else if (metadataError && metaQuery.error) toastApiError(metaQuery.error, "Failed to load channel")
+    } else if (metadataError && metaQuery.error) toastApiError(metaQuery.error, translate("chat.channel.loadFailedToast"))
   }, [active, accountId, channelId, exitScope, metaQuery.canRead, metaQuery.denied, metaQuery.error, archiveExit, metadataError, pathname, queryClient, router, runtime, serverId, serverParam])
 
   return {

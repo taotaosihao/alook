@@ -1,3 +1,5 @@
+import { translate, type TranslateFn } from "@/lib/i18n"
+
 export type SettingsSection =
   | "overview"
   | "trust"
@@ -14,10 +16,10 @@ export function serverNotificationActorDescription({
 }: {
   serverName?: string
   botName?: string | null
-}) {
-  const scope = serverName ? serverName : "this server"
+}, t: TranslateFn = translate) {
+  const scope = serverName ? serverName : t("app.thisServer")
   if (botName) {
-    return `Only affects when ${botName} wakes up in ${scope}. Does not change your personal alerts.`
+    return t("app.settings.notif.botScope", { bot: botName, server: scope })
   }
-  return `Only affects your personal alerts in ${scope}. Does not change your bots or other members.`
+  return t("app.settings.notif.userScope", { server: scope })
 }

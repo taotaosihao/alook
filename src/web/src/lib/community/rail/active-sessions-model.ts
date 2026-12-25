@@ -10,6 +10,7 @@ import {
 import { resolveKnownRuntimeLogoProvider } from "@/lib/community/bots/model-logo-provider"
 import { runtimeLabel } from "@/lib/community/bots/runtime-label"
 import type { CommunityProfile } from "@/lib/community/models/people"
+import { translate } from "@/lib/i18n"
 
 export type ActiveSessionsHeatTier = "warm" | "charged" | "astral" | "liftoff"
 export type ActiveSessionsComboBand = "calm" | "charged" | "ignition" | "solar" | "surge" | "supercharge" | "liftoff"
@@ -141,7 +142,7 @@ export function buildActiveSessionsSnapshot(input: {
     total += countWorkingTasks(tasks) + Number(isWorking)
     botGroups.push({
       botId: bot.id,
-      name: profile?.name?.trim() || "Bot",
+      name: profile?.name?.trim() || translate("app.bot"),
       avatar: profile?.avatar ?? null,
       isWorking,
       ...resolveOwnedBotSessionModelMeta(bot, profile?.botRuntime),
@@ -174,7 +175,7 @@ export function buildActiveSessionsSnapshot(input: {
     }
     group.threads.push({
       channelId: thread.channelId,
-      title: thread.title.trim() || "New thread",
+      title: thread.title.trim() || translate("app.newThread"),
       ...resolveModelMeta(thread.model, thread.runtime),
       sortKey: thread.lastMessageAt ?? thread.updatedAt,
     })

@@ -11,6 +11,7 @@ import {
 import { useCommunityStore, useUiHandlers } from "@/stores/community"
 import { useMessagePaneNavigation } from "../message-pane-navigation"
 import { InlineQuotePill } from "./inline-marks"
+import { useT } from "@/lib/i18n"
 
 const DM_SOURCE_SEQ_REF_RE = /^#([1-9]\d*)$/
 
@@ -23,6 +24,7 @@ function ChannelRefInlineQuotePill({
   canonicalText?: string
   children?: React.ReactNode
 }) {
+  const t = useT()
   const currentChannelId = useCommunityStore((s) => s.currentChannelId)
   const ui = useUiHandlers()
   const paneNav = useMessagePaneNavigation()
@@ -46,7 +48,7 @@ function ChannelRefInlineQuotePill({
     <InlineQuotePill
       sourceRef={sourceRef}
       canonicalText={canonicalText}
-      jumpLabel={canJump ? `Jump to ${target.channel.name} #${messageSeq}` : undefined}
+      jumpLabel={canJump ? t("chat.ref.jumpChannel", { name: target.channel.name, seq: messageSeq }) : undefined}
       onClick={onClick}
     >
       {children}
@@ -58,6 +60,7 @@ export function InlineQuoteRefPill({
   children,
   ...rest
 }: Record<string, unknown> & { children?: React.ReactNode }) {
+  const t = useT()
   const shareMode = useIsShareImage()
   const paneNav = useMessagePaneNavigation()
   const hasCommunityDb = useOptionalCommunityDbRegistry() !== null
@@ -93,7 +96,7 @@ export function InlineQuoteRefPill({
     <InlineQuotePill
       sourceRef={sourceRef}
       canonicalText={canonicalText}
-      jumpLabel={dmJump && validDmSeq !== null ? `Jump to message #${validDmSeq}` : undefined}
+      jumpLabel={dmJump && validDmSeq !== null ? t("chat.ref.jumpSeq", { seq: validDmSeq }) : undefined}
       onClick={dmJump}
       disableTooltip={shareMode}
     >

@@ -6,6 +6,7 @@ import { ContextMenuItem } from "@/components/ui/context-menu"
 import { CommunityRouteContext } from "@/contexts/community/route-frame"
 import { readCommunityApplicationLocationSnapshot, subscribeCommunityApplicationLocation } from "@/lib/community/navigation/application-location"
 import { channelHref, dmHref } from "@/lib/community/navigation/community-route"
+import { useT } from "@/lib/i18n"
 
 export const desktopSlotId = (accountId: string, tabId: string): string => JSON.stringify([accountId, tabId])
 
@@ -63,12 +64,13 @@ function revealActiveTab(list: HTMLDivElement) {
 }
 
 export function OpenInNewTabMenuItem({ href }: { href?: string }) {
+  const t = useT()
   const openInTab = useOptionalDesktopTabActions()?.openInTab
   if (!openInTab || !href) return null
   return (
     <ContextMenuItem onClick={() => openInTab(href, { activate: true })}>
       <ArrowUpRight className="size-4" />
-      <span>Open in new tab</span>
+      <span>{t("chat.misc.openInNewTab")}</span>
     </ContextMenuItem>
   )
 }

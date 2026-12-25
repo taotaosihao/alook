@@ -14,6 +14,7 @@ import {
 } from "react"
 import { renderFaceSvg } from "@/lib/avatar/face"
 import { cn } from "@/lib/utils"
+import { useBaseT } from "@/lib/i18n/base"
 import { useShareImageSource } from "./share-image-context"
 import {
   useRemoteImageAttempt,
@@ -161,8 +162,8 @@ function ContentImageAttempt({
   loading = "lazy",
   decoding = "async",
   loadingLabel,
-  errorLabel = "Image failed to load",
-  retryLabel = "Retry",
+  errorLabel: errorLabelProp,
+  retryLabel: retryLabelProp,
   onActivate,
   activateLabel,
   onReady,
@@ -171,6 +172,9 @@ function ContentImageAttempt({
   "data-testid": testId,
   ...imageProps
 }: ContentImageProps) {
+  const t = useBaseT()
+  const errorLabel = errorLabelProp ?? t("app.image.error")
+  const retryLabel = retryLabelProp ?? t("app.retry")
   const sourceProps = useShareImageSource(src, "content")
   const [status, attempt, readyImage, imageRef, onLoad, onError, retry, transition] = useRemoteImageAttempt({
     source: sourceProps.src,
@@ -259,7 +263,7 @@ function ContentImageAttempt({
       {onActivate && status !== "error" && (
         <button
           type="button"
-          aria-label={activateLabel ?? `Open ${alt}`}
+          aria-label={activateLabel ?? t("app.sessions.open", { name: alt })}
           onClick={onActivate}
           className="absolute inset-0 z-1 block size-full cursor-pointer alook-rounded-inherit bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />

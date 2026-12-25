@@ -37,6 +37,7 @@ import {
 } from "@/lib/community/desktop-onboarding"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT, type MessageKey } from "@/lib/i18n"
 import {
   rollbackWorkChannelOptimisticSend,
   settleWorkOptimisticLiveTurn,
@@ -44,11 +45,11 @@ import {
 import { rememberWorkRuntimeDefaults } from "../work/work-draft-store"
 import { useCommunityPreviewNavigation } from "./community-preview-navigation"
 
-const CONNECT_STAGE_COPY: Record<DesktopOnboardingConnectStage, string | null> = {
+const CONNECT_STAGE_COPY: Record<DesktopOnboardingConnectStage, MessageKey | null> = {
   initial: null,
-  calm: "First-time setup can take a little while…",
-  patient: "Still getting things ready on this computer…",
-  "skip-ready": "Taking longer than usual. You can keep waiting or skip for now.",
+  calm: "app.setup.calm",
+  patient: "app.setup.patient",
+  "skip-ready": "app.setup.slow",
 }
 
 function DesktopOnboardingEmblem() {
@@ -83,6 +84,7 @@ export function DesktopOnboardingDialog({
   onSkip?: () => void
   onOpenChangeComplete?: (open: boolean) => void
 }) {
+  const t = useT()
   const id = useId()
   const isConnecting = state.kind === "connecting"
   const connectStage: DesktopOnboardingConnectStage = isConnecting
@@ -92,7 +94,8 @@ export function DesktopOnboardingDialog({
     ? Math.min(1, Math.max(0, state.progress ?? 0.22))
     : 0
   const connectProgressPercent = Math.round(connectProgress * 100)
-  const connectReassurance = CONNECT_STAGE_COPY[connectStage]
+  const reassuranceKey = CONNECT_STAGE_COPY[connectStage]
+  const connectReassurance = reassuranceKey && t(reassuranceKey)
   const isSkipReady = isConnecting && connectStage === "skip-ready"
   const dismissible = state.kind === "no-agents" || state.kind === "error" || isSkipReady
   const isPicking = state.kind === "pick-agent"
@@ -136,17 +139,17 @@ export function DesktopOnboardingDialog({
               )}
             >
               <div className="flex h-24 w-32 items-center justify-center">
-                <AlookLoading size={128} label="Setting up" />
+                <AlookLoading size={128} label={t("app.setup.settingUp")} />
               </div>
               <DialogTitle>
                 <span className="block font-brand text-3xl leading-tight font-bold tracking-tight text-primary">
-                  Setting up…
+                  {t("app.setup.settingUpDots")}
                 </span>
               </DialogTitle>
-              <DialogDescription className="sr-only">Setting up Alook</DialogDescription>
+              <DialogDescription className="sr-only">{t("app.setup.settingUpAlook")}</DialogDescription>
               <div
                 role="progressbar"
-                aria-label="Setup progress"
+                aria-label={t("app.setup.progress")}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={connectProgressPercent}
@@ -194,7 +197,7 @@ export function DesktopOnboardingDialog({
                   data-testid={isSkipReady ? tid.desktopOnboardingSkip : undefined}
                   onClick={isSkipReady ? onSkip : undefined}
                 >
-                  Skip for now
+                  {t("app.setup.skip")}
                 </Button>
               </span>
             </div>
@@ -203,10 +206,10 @@ export function DesktopOnboardingDialog({
           <>
             <DialogHeader className="gap-1.5 text-left">
               <DialogTitle className="text-xl leading-tight font-semibold tracking-tight">
-                Pick an agent
+                {t("app.setup.pickAgent")}
               </DialogTitle>
               <DialogDescription className="leading-relaxed">
-                Choose one to get started.
+                {t("app.setup.pickAgentDesc")}
               </DialogDescription>
             </DialogHeader>
 
@@ -220,7 +223,7 @@ export function DesktopOnboardingDialog({
                     if (agent) onPickAgent?.(agent)
                   }}
                   disabled={isStarting}
-                  aria-label="Pick an agent"
+                  aria-label={t("app.setup.pickAgent")}
                 >
                   <div
                     className={cn(
@@ -288,9 +291,9 @@ export function DesktopOnboardingDialog({
             <div className="flex flex-col items-center gap-4">
               <DesktopOnboardingEmblem />
               <DialogHeader className="items-center gap-1.5 text-center">
-                <DialogTitle>No coding agent found</DialogTitle>
+                <DialogTitle>{t("app.setup.noAgent")}</DialogTitle>
                 <DialogDescription className="max-w-[32ch] text-balance leading-relaxed">
-                  Install Claude Code, Codex, or Gemini CLI, then refresh.
+                  {t("app.setup.noAgentDesc")}
                 </DialogDescription>
               </DialogHeader>
             </div>
@@ -311,7 +314,7 @@ export function DesktopOnboardingDialog({
                     state.refreshing && "animate-spin motion-reduce:animate-none",
                   )}
                 />
-                {state.refreshing ? "Refreshing…" : "Refresh"}
+                {state.refreshing ? t("app.refreshing") : t("app.refresh")}
               </Button>
               <Button
                 type="button"
@@ -321,7 +324,7 @@ export function DesktopOnboardingDialog({
                 data-testid={tid.desktopOnboardingSkip}
                 onClick={onSkip}
               >
-                Skip for now
+                {t("app.setup.skip")}
               </Button>
             </div>
           </>
@@ -330,7 +333,7 @@ export function DesktopOnboardingDialog({
             <div className="flex flex-col items-center gap-4">
               <DesktopOnboardingEmblem />
               <DialogHeader className="items-center gap-1.5 text-center">
-                <DialogTitle>Couldn&apos;t finish setup</DialogTitle>
+                <DialogTitle>{t("app.setup.failed")}</DialogTitle>
                 <DialogDescription className="max-w-[34ch] text-balance leading-relaxed">
                   {state.message}
                 </DialogDescription>
@@ -353,7 +356,7 @@ export function DesktopOnboardingDialog({
                     state.retrying && "animate-spin motion-reduce:animate-none",
                   )}
                 />
-                {state.retrying ? "Setting up…" : "Try again"}
+                {state.retrying ? t("app.setup.settingUpDots") : t("app.tryAgain")}
               </Button>
               <Button
                 type="button"
@@ -363,7 +366,7 @@ export function DesktopOnboardingDialog({
                 data-testid={tid.desktopOnboardingSkip}
                 onClick={onSkip}
               >
-                Skip for now
+                {t("app.setup.skip")}
               </Button>
             </div>
           </>

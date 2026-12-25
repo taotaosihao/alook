@@ -13,6 +13,7 @@ import type {
   DesktopWindowActions,
 } from "@/lib/desktop-chrome/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import styles from "./desktop-tab-bar.module.css"
 import { DesktopHomeTab, DesktopTabItem, type DesktopTabViewItem } from "./desktop-tab-item"
 
@@ -58,6 +59,7 @@ export function DesktopTabBar({
   platform = getNativeDesktopPlatform(),
   className,
 }: DesktopTabBarProps) {
+  const t = useT()
   const activeTabId = tabs.find(tab => tab.active)?.id ?? null
   const strip = useTabStrip(activeTabId)
   if (chrome.chromeMode === "none") return null
@@ -93,7 +95,7 @@ export function DesktopTabBar({
         />
       )}
 
-      <nav aria-label="Open tabs" className="flex h-full min-w-0 items-center gap-1">
+      <nav aria-label={t("app.tabs.open")} className="flex h-full min-w-0 items-center gap-1">
         {onSelectHome && (
           <DesktopHomeTab
             active={!tabs.some((tab) => tab.active)}
@@ -131,7 +133,7 @@ export function DesktopTabBar({
           ref={newTabRef}
           type="button"
           variant="ghost"
-          tooltip="New tab"
+          tooltip={t("app.tabs.new")}
           tooltipSide="bottom"
           disabled={!canOpenNewTab}
           data-testid="desktop-tab-new"
@@ -155,7 +157,7 @@ export function DesktopTabBar({
             type="button"
             variant="ghost"
             size="icon-sm"
-            tooltip={sidePaneToggle.open ? "Collapse side panel" : `Expand side panel (${sidePaneToggle.count})`}
+            tooltip={sidePaneToggle.open ? t("app.pane.collapseSide") : t("app.pane.expandSide", { count: sidePaneToggle.count })}
             tooltipSide="bottom"
             aria-pressed={sidePaneToggle.open}
             data-slot="desktop-pane-toggle"

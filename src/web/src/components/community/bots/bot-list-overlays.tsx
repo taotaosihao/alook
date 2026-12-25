@@ -21,6 +21,7 @@ import { BotActivityModal } from "./bot-activity-dialog"
 import { BugReportDialog } from "./bug-report-dialog"
 import type { BotListController, BotListOverlaySlots } from "./bot-list-types"
 import { BillingSheet } from "@/components/community/billing/billing-sheet"
+import { translate } from "@/lib/i18n"
 
 export function renderBotListOverlaySlots(
   controller: BotListController,
@@ -72,9 +73,9 @@ export function renderBotListOverlaySlots(
         alert
         open={!!controller.confirmDelete}
         onOpenChange={(open) => !open && controller.setConfirmDelete(null)}
-        title={`Delete ${controller.confirmDelete?.name}?`}
-        description="This bot will be removed from every server and stop working right away. Its local memory and workspace files on the connected machine will be permanently deleted. Past messages remain in history with the bot's current name and avatar."
-        confirmLabel="Delete"
+        title={translate("machines.deleteTitle", { name: controller.confirmDelete?.name ?? "" })}
+        description={translate("people.bots.thisBotWillBeRemovedFrom")}
+        confirmLabel={translate("machines.delete")}
         onConfirm={controller.deleteConfirmedBot}
       />
     ),
@@ -83,9 +84,9 @@ export function renderBotListOverlaySlots(
         alert
         open={!!controller.confirmReset}
         onOpenChange={(open) => !open && controller.setConfirmReset(null)}
-        title="Restart this bot?"
-        description="The bot will stop what it's doing and start fresh. Your saved memory and pending tasks will not be lost."
-        confirmLabel="Restart"
+        title={translate("people.bots.restartThisBot")}
+        description={translate("people.bots.theBotWillStopWhatIts")}
+        confirmLabel={translate("machines.restart")}
         confirmTestId="bot-reset-confirm"
         onConfirm={controller.resetConfirmedBot}
       />
@@ -95,9 +96,9 @@ export function renderBotListOverlaySlots(
         alert
         open={!!controller.confirmResetMachine}
         onOpenChange={(open) => !open && controller.setConfirmResetMachine(null)}
-        title={`Restart all bots on ${controller.confirmResetMachine ? controller.machineName(controller.confirmResetMachine) : "this machine"}?`}
-        description="Every bot on this machine will start a fresh session. Any that aren't currently running will wake up too."
-        confirmLabel="Restart all"
+        title={translate("people.bots.restartAllBotsOnMachine", { machine: controller.confirmResetMachine ? controller.machineName(controller.confirmResetMachine) : translate("people.bots.thisMachine") })}
+        description={translate("people.bots.everyBotOnThisMachineWill")}
+        confirmLabel={translate("people.bots.restartAll")}
         confirmTestId="machine-reset-all-confirm"
         onConfirm={controller.resetConfirmedMachine}
       />

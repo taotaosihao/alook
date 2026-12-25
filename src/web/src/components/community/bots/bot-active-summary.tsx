@@ -5,14 +5,19 @@ import { Button } from "@/components/ui/button"
 import { tid } from "@/lib/community/testids"
 import type { BotCapacitySummary } from "@/hooks/community/use-bots"
 import type { PlanCapacityKind, PlanCapacityRef } from "@/lib/billing/plan-upgrade"
+import { useT } from "@/lib/i18n"
 
 export function CapacityUsageTriggerContent({ kind, summary, inUse, isFounder, loadingLabel }: { kind: PlanCapacityKind; summary: PlanCapacityRef | null; inUse: number; isFounder?: boolean; loadingLabel: string }) {
+  const t = useT()
   const owned = summary?.ownedCount ?? 0
   const limit = summary?.limit ?? 0
   const percent = limit > 0 ? Math.min(100, Math.max(0, (owned / limit) * 100)) : 0
   const planName = (isFounder ?? summary?.isFounder) ? "Founder" : summary?.plan?.displayName
   const atCapacity = Boolean(summary && limit > 0 && (owned >= limit || inUse >= limit))
-  const singular = kind === "bot" ? "bot" : "machine"
+  const isOne = limit === 1 && owned === 1
+  const countKey = kind === "bot"
+    ? (isOne ? "people.bots.botCountOne" : "people.bots.botCountMany")
+    : (isOne ? "people.bots.machineCountOne" : "people.bots.machineCountMany")
   return (
     <>
       <svg aria-hidden="true" className="size-4 shrink-0 -rotate-90" viewBox="0 0 20 20" fill="none">
@@ -22,7 +27,7 @@ export function CapacityUsageTriggerContent({ kind, summary, inUse, isFounder, l
       {summary ? (
         <span className="flex items-center gap-1.5">
           <span className={atCapacity ? "font-medium text-foreground tabular-nums" : "tabular-nums"}>
-            {owned}/{limit} {limit === 1 && owned === 1 ? singular : `${singular}s`}
+            {t(countKey, { owned, limit })}
           </span>
           <span className="text-muted-foreground">· {planName}</span>
         </span>
@@ -48,6 +53,7 @@ export function CapacityUsagePopoverBody({ heading, planName, inUse, limit, inUs
 }
 
 export function BotActiveSummary({ summary, isFounder = false, onViewPlan }: { summary: BotCapacitySummary | null; isFounder?: boolean; onViewPlan?: () => void }) {
+  const t = useT()
   const active = summary?.activeCount ?? 0
   const total = summary?.ownedCount ?? 0
   const limit = summary?.limit ?? 0
@@ -62,22 +68,22 @@ export function BotActiveSummary({ summary, isFounder = false, onViewPlan }: { s
             type="button"
             data-testid={tid.myBotsPlanSummary}
             disabled={!summary}
-            aria-label={summary ? `Active Bots: ${active} of ${summary.limit} allowed, ${total} owned, ${planName} plan` : "Active Bots loading"}
+            aria-label={summary ? t("people.bots.activeBotsActiveOfLimitAllowed", { active, limit: summary.limit, total, plan: planName ?? "" }) : t("people.bots.activeBotsLoading")}
             className="flex min-h-11 w-fit items-center gap-2 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-6"
           >
-            <CapacityUsageTriggerContent kind="bot" summary={summary} inUse={active} isFounder={isFounder} loadingLabel="Active Bots" />
+            <CapacityUsageTriggerContent kind="bot" summary={summary} inUse={active} isFounder={isFounder} loadingLabel={t("people.bots.activeBots")} />
           </button>
         }
       />
       <PopoverContent className="w-64 overflow-hidden p-0" side="bottom" align="start">
         <CapacityUsagePopoverBody
-          heading="Active bots"
+          heading={t("people.bots.activeBots2")}
           planName={planName}
           inUse={active}
           limit={limit}
-          inUseAriaLabel={`${active} of ${limit} active bot slots used`}
-          ownedLabel={`${total} bots owned`}
-          footer={onViewPlan && <PopoverClose onClick={onViewPlan} render={<Button variant="ghost" size="sm" className="-mx-2 min-h-11 justify-between sm:min-h-8" />}>View plan<ArrowRight className="size-3.5" /></PopoverClose>}
+          inUseAriaLabel={t("people.bots.activeOfLimitActiveBotSlots", { active, limit })}
+          ownedLabel={t("people.bots.totalBotsOwned", { total })}
+          footer={onViewPlan && <PopoverClose onClick={onViewPlan} render={<Button variant="ghost" size="sm" className="-mx-2 min-h-11 justify-between sm:min-h-8" />}>{t("people.common.viewPlan")}<ArrowRight className="size-3.5" /></PopoverClose>}
         />
       </PopoverContent>
     </Popover>

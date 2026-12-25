@@ -5,6 +5,7 @@ import { useApplicationViewSource } from "@/hooks/use-application-view-source"
 import { QueryObserver, queryOptions, useQuery, CancelledError, type QueryKey } from "@tanstack/react-query"
 import { applicationKey, captureApplicationOwner, assertApplicationOwner, invalidateApplicationAuthentication, type ApplicationOwner } from "./application-owner"
 import { downloadUrl, fileSaveMessage, type FileSaveResult } from "./file-save"
+import { translate } from "@/lib/i18n/translate"
 import { isAbortError, UnauthorizedError } from "./errors"
 
 type FileDownloadTarget = { name: string; url: string }
@@ -17,7 +18,7 @@ export function readFileDownloadState(owner: ApplicationOwner, key: QueryKey): F
   return query?.fetchStatus === "fetching" ? { status: "downloading" } : query?.data ?? idle
 }
 export function fileDownloadStatusText(state: FileDownloadState): string | null {
-  if (state.status === "downloading") return "Downloading…"
+  if (state.status === "downloading") return translate("app.file.downloading")
   return state.status === "idle" ? null : fileSaveMessage(state)
 }
 function downloadOptions(owner: ApplicationOwner, target: FileDownloadTarget) {

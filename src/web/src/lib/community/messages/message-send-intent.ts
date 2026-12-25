@@ -6,9 +6,10 @@ import type { CommunityRuntime } from "@/stores/community/runtime"
 import type { MessageStreamScope } from "./message-stream"
 import type { SendAttachment } from "../models/message"
 import { toOptimisticReplyPreview } from "./reply-preview"
+import { translate } from "@/lib/i18n"
 
 export function messageSendError(error: unknown): Error {
-  return error instanceof Error ? error : new Error("Failed to send message")
+  return error instanceof Error ? error : new Error(translate("chat.msg.sendFailed"))
 }
 
 export function acceptMessageIntent(runtime: CommunityRuntime, scope: MessageStreamScope,
@@ -120,7 +121,7 @@ export async function prepareMessageIntent<Target extends UploadFileArgs["target
             height: upload.height,
             ...(upload.displayMode != null ? { displayMode: upload.displayMode } : {}),
           }).catch((error) => {
-            toastApiError(error, "Failed to attach file", assertUi)
+            toastApiError(error, translate("chat.composer.attachFailed"), assertUi)
             return null
           })
         }
@@ -144,7 +145,7 @@ export async function prepareMessageIntent<Target extends UploadFileArgs["target
             ...(upload.displayMode != null ? { displayMode: upload.displayMode } : {}),
           })
         })().catch((error) => {
-          toastApiError(error, "Failed to attach file", assertUi)
+          toastApiError(error, translate("chat.composer.attachFailed"), assertUi)
           return null
         })
       }),
@@ -152,7 +153,7 @@ export async function prepareMessageIntent<Target extends UploadFileArgs["target
     if (results.some((result) => result === null)) {
       try { assertOwner() } catch (error) { return { ok: false as const, error: messageSendError(error) } }
       streamStore.dispatch(scope, { type: "uploadFailed", nonce })
-      return { ok: false as const, error: new Error("Failed to attach file") }
+      return { ok: false as const, error: new Error(translate("chat.composer.attachFailed")) }
     }
     uploadedAttachments = zipUploadResultsWithDimensions(
       results as UploadFileResult[],

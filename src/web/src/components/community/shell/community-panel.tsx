@@ -21,6 +21,7 @@ import type { Member } from "@/lib/community/models/people"
 import type { CommunityProfile } from "@/lib/community/models/people"
 import { useCanonicalIdentitiesByUserId } from "@/lib/community-db/projections"
 import { readCommunityProfile } from "@/lib/community/social/profile-read"
+import { useT, type TranslateFn } from "@/lib/i18n"
 import { ThreadsPanelList } from "./threads-panel-list"
 
 export type CommunityPanelProps = {
@@ -81,6 +82,7 @@ function CommunityPanelSheet({
   displayed: Exclude<RightPanel, null>
   onClearRetained: () => void
 }) {
+  const t = useT()
   const { open, onOpenChange, pinned, threads } = props
   const authorIds = useMemo(() => {
     if (displayed === "members") return []
@@ -93,7 +95,7 @@ function CommunityPanelSheet({
     return [...ids]
   }, [displayed, pinned, threads])
   const profilesByUserId = useCanonicalIdentitiesByUserId(authorIds, displayed !== "members" && authorIds.length > 0)
-  const { icon: Icon, label } = panelHeading(displayed)
+  const { icon: Icon, labelKey } = panelHeading(displayed)
 
   return (
     <CommunitySheet
@@ -103,7 +105,7 @@ function CommunityPanelSheet({
       title={(
         <span className="flex min-w-0 items-center gap-2">
           <Icon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{label}</span>
+          <span className="truncate">{t(labelKey)}</span>
         </span>
       )}
       desktopWidth={displayed === "members" ? 380 : undefined}
@@ -111,7 +113,7 @@ function CommunityPanelSheet({
       bodyViewportClassName={displayed === "members" ? "overflow-hidden" : undefined}
       bodyScrollable={displayed !== "members"}
     >
-      {renderCommunityPanelBody({ ...props, kind: displayed }, displayed === "members" ? EMPTY_PROFILES : profilesByUserId)}
+      {renderCommunityPanelBody({ ...props, kind: displayed }, t, displayed === "members" ? EMPTY_PROFILES : profilesByUserId)}
     </CommunitySheet>
   )
 }
@@ -151,7 +153,7 @@ function renderCommunityPanelBody({
   currentUserId,
   hiddenBotIds,
   onJumpToMessage,
-}: CommunityPanelProps, profilesByUserId: ReadonlyMap<string, CommunityProfile>) {
+}: CommunityPanelProps, t: TranslateFn, profilesByUserId: ReadonlyMap<string, CommunityProfile>) {
   if (kind === "members") {
     return (
       <MemberList
@@ -183,11 +185,13 @@ function renderCommunityPanelBody({
   const known = kind === "pinned" ? pinnedKnown : threadsKnown
   const failed = kind === "pinned" ? pinnedError : threadsError
   const retry = kind === "pinned" ? onRetryPinned : onRetryThreads
-  const resource = kind === "pinned" ? "pinned messages" : "threads"
+  const failureText = kind === "pinned"
+    ? known ? t("app.panel.pinnedRefreshError") : t("app.panel.pinnedLoadError")
+    : known ? t("app.panel.threadsRefreshError") : t("app.panel.threadsLoadError")
   const failure = failed ? (
     <div role="alert" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-      <span>Could not {known ? "refresh" : "load"} {resource}.</span>
-      <Button type="button" variant="ghost" size="sm" aria-label={`Retry ${resource}`} disabled={!retry} onClick={() => { void retry?.() }}>Retry</Button>
+      <span>{failureText}</span>
+      <Button type="button" variant="ghost" size="sm" aria-label={kind === "pinned" ? t("app.panel.pinnedRetry") : t("app.panel.threadsRetry")} disabled={!retry} onClick={() => { void retry?.() }}>{t("app.retry")}</Button>
     </div>
   ) : null
 
@@ -195,7 +199,7 @@ function renderCommunityPanelBody({
     if (pinnedLoading && pinned.length === 0) return <PinnedListSkeleton />
     return <>
     {failure}
-    {pinnedKnown && pinned.length === 0 ? <EmptyState icon={Pin} label="No pinned messages yet" /> : null}
+    {pinnedKnown && pinned.length === 0 ? <EmptyState icon={Pin} label={t("app.panel.noPinned")} /> : null}
     {pinned.map((message) => {
       const author = readCommunityProfile(
         message.authorId ? profilesByUserId.get(message.authorId) : undefined,
@@ -244,11 +248,11 @@ function renderCommunityPanelBody({
 function panelHeading(kind: Exclude<RightPanel, null>) {
   switch (kind) {
     case "members":
-      return { icon: Users, label: "Members" }
+      return { icon: Users, labelKey: "app.panel.members" as const }
     case "pinned":
-      return { icon: Pin, label: "Pinned Messages" }
+      return { icon: Pin, labelKey: "app.panel.pinned" as const }
     case "threads":
-      return { icon: MessagesSquare, label: "Threads" }
+      return { icon: MessagesSquare, labelKey: "app.panel.threads" as const }
   }
 }
 

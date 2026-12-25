@@ -1,6 +1,7 @@
 import { formatCanonicalRef, formatRef, parseNameAndTag } from "@alook/shared"
 import { parseChannelRefDestination } from "@/lib/community/messages/channel-ref"
 import { MESSAGE_ID_ATTR, MESSAGE_ID_SELECTOR } from "@/lib/community/navigation/conversation-dom-contract"
+import { translate } from "@/lib/i18n"
 
 export const MAX_SELECTION_QUOTE_CHARS = 1_000
 const MAX_BLOCK_QUOTE_LINES = 12
@@ -15,12 +16,7 @@ const CANONICAL_TEXT_SELECTOR = `[${CANONICAL_TEXT_ATTR}]`
 const SKIP_SERIALIZE_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG"])
 const PARAGRAPH_BLOCK_TAGS = new Set([
   "P",
-  "H1",
-  "H2",
-  "H3",
-  "H4",
-  "H5",
-  "H6",
+  "H1", "H2", "H3", "H4", "H5", "H6",
   "BLOCKQUOTE",
   "PRE",
   "UL",
@@ -341,7 +337,7 @@ export function buildCodeBlockQuote(
     .find((line) => line.length > 0)
   const preview = cleanLang && firstNonEmpty
     ? `${cleanLang} · ${firstNonEmpty}`
-    : firstNonEmpty ?? (cleanLang || "Code block")
+    : firstNonEmpty ?? (cleanLang || translate("chat.block.codeBlock"))
   return {
     kind: "code",
     preview,
@@ -354,7 +350,7 @@ export function buildMermaidBlockQuote(source: string): BlockQuotePayload | null
   if (!quotedText) return null
   return {
     kind: "mermaid",
-    preview: "Mermaid diagram",
+    preview: translate("chat.block.mermaid"),
     quotedText,
   }
 }
@@ -412,7 +408,7 @@ export function buildTableBlockQuote(data: {
   const firstHeader = normalizedHeaders.find((cell) => cell.length > 0)
   return {
     kind: "table",
-    preview: firstHeader ? `Table · ${firstHeader}` : "Table",
+    preview: firstHeader ? translate("chat.block.tablePreview", { name: firstHeader }) : translate("chat.block.table"),
     quotedText,
   }
 }

@@ -34,6 +34,7 @@ import {
   ThreadRow,
   WorkingSectionHeaderRow,
 } from "./work-threads-sidebar-rows"
+import { useT } from "@/lib/i18n"
 
 export type WorkThreadsSidebarVirtualListProps = {
   scrollViewportRef: RefObject<HTMLDivElement | null>
@@ -76,6 +77,7 @@ export type WorkThreadsSidebarVirtualListProps = {
 }
 
 export function WorkThreadsSidebarVirtualList(props: WorkThreadsSidebarVirtualListProps) {
+  const t = useT()
   const { isProjectCollapsed, onToggleCollapse } = props
   const isMobile = useIsMobile()
   const { isDraggingActiveThread, isDraggingUnpinnedActiveThread, activeDragFlatKey } =
@@ -288,7 +290,7 @@ export function WorkThreadsSidebarVirtualList(props: WorkThreadsSidebarVirtualLi
               className="flex min-h-7.5 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-h-8 sm:py-1"
             >
               <FolderPlus className="size-3.5 shrink-0 opacity-75" />
-              <span>Add a folder…</span>
+              <span>{t("chat.work.addFolderDots")}</span>
             </button>
           </div>
         )
@@ -350,7 +352,7 @@ export function WorkThreadsSidebarVirtualList(props: WorkThreadsSidebarVirtualLi
               item.mode === "more" ? "text-muted-foreground/80" : "text-muted-foreground/75",
             )}
           >
-            {item.mode === "more" ? `Show ${item.hiddenCount} more` : "Show less"}
+            {item.mode === "more" ? t("chat.work.showCount", { count: item.hiddenCount }) : t("chat.work.showLess")}
           </button>,
         )
       case "scratch-header":
@@ -372,7 +374,7 @@ export function WorkThreadsSidebarVirtualList(props: WorkThreadsSidebarVirtualLi
               className="flex min-h-7.5 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8 sm:py-1"
             >
               <Plus className="size-3.5 shrink-0 opacity-75" />
-              <span>{props.hasDefaultMachine ? "Start a quick idea…" : "Connect a machine first…"}</span>
+              <span>{props.hasDefaultMachine ? t("chat.work.quickIdea") : t("chat.work.connectFirstDots")}</span>
             </button>
           </div>
         )
@@ -408,7 +410,7 @@ export function WorkThreadsSidebarVirtualList(props: WorkThreadsSidebarVirtualLi
                 item.mode === "more" ? "text-muted-foreground/80" : "text-muted-foreground/75",
               )}
             >
-              {item.mode === "more" ? `Show ${item.hiddenCount} more` : "Show less"}
+              {item.mode === "more" ? t("chat.work.showCount", { count: item.hiddenCount }) : t("chat.work.showLess")}
             </button>
           </div>
         )

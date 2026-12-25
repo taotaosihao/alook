@@ -4,6 +4,7 @@ import { communityServerId } from "../navigation/community-route"
 import type { QueryClient } from "@tanstack/react-query"
 import type { OwnerServerDeleteRouteToken, OwnerServerDeleteRecord, OwnerServerDeleteState } from "@/stores/community/server-eject-store"
 import { getCommunityDbRegistry } from "@/lib/community-db/collections"
+import { translate } from "@/lib/i18n"
 import {
   COMMUNITY_COLD_ENTRY_FALLBACK,
   consumeCommunityColdEntryFailure,
@@ -195,7 +196,7 @@ export function runAuthoritativeServerEject(args: {
   if (args.ownerDeleteRouteProtected) return false
   args.clearLastChannel(args.serverId)
   const voluntary = args.consumeVoluntaryLeave(args.serverId)
-  if (!voluntary) args.toast("You're no longer in this server")
+  if (!voluntary) args.toast(translate("app.server.ejected"))
   const coldEntryFailure = args.accountId && args.routeHref
     ? consumeCommunityColdEntryFailure(args.accountId, args.routeHref)
     : false

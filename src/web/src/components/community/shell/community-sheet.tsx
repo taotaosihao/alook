@@ -20,6 +20,7 @@ import {
 } from "@/components/community/shell/desktop-tabs/desktop-pane-sheet"
 import { useUnsavedCloseGuard } from "@/hooks/use-unsaved-close-guard"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 const COMMUNITY_SHEET_WIDTH = 480
 const COMMUNITY_SHEET_MIN_WIDTH = 320
@@ -65,10 +66,12 @@ export function CommunitySheet({
   bodyRef,
   desktopWidth = COMMUNITY_SHEET_WIDTH,
   resizable = false,
-  closeLabel = "Close",
+  closeLabel: closeLabelProp,
   contentTestId,
   bodyTestId,
 }: CommunitySheetProps) {
+  const t = useT()
+  const closeLabel = closeLabelProp ?? t("app.close")
   useDesktopPaneGuard(embedded && dirty && open)
   const onOpen = React.useCallback(() => onOpenChange(true), [onOpenChange])
   const onClose = React.useCallback(() => onOpenChange(false), [onOpenChange])

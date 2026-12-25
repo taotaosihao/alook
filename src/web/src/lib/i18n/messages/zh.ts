@@ -1,6 +1,14 @@
+import { chatZh } from "./areas/chat.zh"
+import { peopleZh } from "./areas/people.zh"
+import { appZh } from "./areas/app.zh"
+import { baseZh } from "./areas/base.zh"
 import type { MessageKey } from "./en"
 
 export const zhMessages: Record<MessageKey, string> = {
+  ...chatZh,
+  ...peopleZh,
+  ...appZh,
+  ...baseZh,
   "settings.userSettings": "用户设置",
   "settings.close": "关闭设置",
   "settings.logOut": "退出登录",
@@ -71,17 +79,6 @@ export const zhMessages: Record<MessageKey, string> = {
   "sidebar.unpinFromTop": "取消置顶",
   "sidebar.expandTasks": "展开并行任务",
   "sidebar.collapseTasks": "收起并行任务",
-  "error.from": "发件人：",
-  "error.to": "收件人：",
-  "error.subject": "主题：",
-  "error.you": "你",
-  "error.subjectUnexpected": "出现了一些问题",
-  "error.bodyUnexpected": "发生了意外错误，团队已收到通知。你可以重试或返回首页。",
-  "error.reload": "重新加载",
-  "error.tryAgain": "重试",
-  "error.goHome": "返回首页",
-  "error.subjectNotFound": "无法送达 — 页面不存在",
-  "error.bodyNotFound": "你访问的页面不存在或已被移动，请检查链接后重试。",
   "public.footer.useCases": "使用场景",
   "public.footer.blog": "博客",
   "public.footer.privacy": "隐私",

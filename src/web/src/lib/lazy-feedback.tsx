@@ -5,6 +5,30 @@ import { Button } from "@/components/ui/button"
 import { useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker"
 import { discoverDocumentUpdate, isChunkLoadError, reloadForLatestDocument } from "./business-schema-lifecycle"
 import type { ViewRecovery } from "./view-recovery"
+import { useT, type MessageKey, type TranslateFn } from "@/lib/i18n"
+
+const LABEL_KEYS = {
+  "this view": "app.load.view",
+  settings: "app.load.settings",
+  "image preview": "app.load.imagePreview",
+  "forwarded messages": "app.load.forwarded",
+  "active sessions": "app.load.sessions",
+  "the app": "app.load.app",
+  "work thread": "app.load.workThread",
+  Inbox: "app.load.inbox",
+  emoji: "app.load.emoji",
+  "code preview": "app.load.codePreview",
+  "work turn": "app.load.workTurn",
+  "trigger request": "app.load.trigger",
+  attachment: "app.load.attachment",
+  video: "app.load.video",
+  memes: "app.load.memes",
+} as const satisfies Record<string, MessageKey>
+export type LazyLabel = keyof typeof LABEL_KEYS | (string & {})
+
+function lazyLabelText(label: LazyLabel, t: TranslateFn): string {
+  return Object.hasOwn(LABEL_KEYS, label) ? t(LABEL_KEYS[label as keyof typeof LABEL_KEYS]) : label
+}
 
 export type LoadControl = {
   active?: boolean
@@ -25,19 +49,20 @@ type FeedbackProps = {
   retry: () => void
   view?: typeof ViewRecovery
   compact?: boolean
-  label?: string
+  label?: LazyLabel
 }
 
 export function LazyFeedback({ control, phase, retry, view: Recovery, compact, label = "this view" }: FeedbackProps) {
+  const t = useT()
   const { dismiss, wrapStatus } = control
   const hasDocumentUpdate = useHasDocumentUpdate()
   if (Recovery) return <Recovery compact={compact} chunk={phase === "failed"} retry={retry} />
   const updateAvailable = phase === "failed" && hasDocumentUpdate
   const message = phase === "render"
-    ? "Couldn’t display this content."
+    ? t("app.load.contentError")
     : updateAvailable
-      ? "A newer version is available."
-      : `Couldn't load ${label}.`
+      ? t("app.load.newVersionSentence")
+      : t("app.load.error", { label: lazyLabelText(label, t) })
   const handleReload = () => {
     if (updateAvailable || !control.reload) void reloadForLatestDocument()
     else control.reload()
@@ -47,8 +72,8 @@ export function LazyFeedback({ control, phase, retry, view: Recovery, compact, l
       <div role="alert" className="pointer-events-auto flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <p>{message}</p>
         <div className="flex flex-wrap justify-center gap-2">
-          {!updateAvailable && <Button type="button" variant="outline" onClick={retry}>Try again</Button>}
-          <Button type="button" variant={updateAvailable ? "default" : "outline"} onClick={handleReload}>Reload</Button>
+          {!updateAvailable && <Button type="button" variant="outline" onClick={retry}>{t("app.tryAgain")}</Button>}
+          <Button type="button" variant={updateAvailable ? "default" : "outline"} onClick={handleReload}>{t("app.reload")}</Button>
         </div>
       </div>
     )
@@ -59,9 +84,9 @@ export function LazyFeedback({ control, phase, retry, view: Recovery, compact, l
       <span role="alert" data-slot="community-chunk-load-error">{message}</span>
       <div className="flex flex-wrap justify-center gap-2">
         {updateAvailable
-          ? <Button type="button" size="sm" onClick={handleReload}>Reload</Button>
-          : <Button type="button" size="sm" variant="outline" onClick={retry}>Try again</Button>}
-        {dismiss && <Button type="button" size="sm" variant="ghost" onClick={dismiss}>Dismiss</Button>}
+          ? <Button type="button" size="sm" onClick={handleReload}>{t("app.reload")}</Button>
+          : <Button type="button" size="sm" variant="outline" onClick={retry}>{t("app.tryAgain")}</Button>}
+        {dismiss && <Button type="button" size="sm" variant="ghost" onClick={dismiss}>{t("app.dismiss")}</Button>}
       </div>
     </div>
   )

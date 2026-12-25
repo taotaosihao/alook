@@ -33,6 +33,7 @@ import { useDeploymentConfig } from "@/hooks/use-deployment-config"
 import { AutomationSettings } from "./automation-settings"
 import { AccountDeletionFlow } from "./account-deletion-flow"
 import { Input } from "@/components/ui/input"
+import { displayStatusText } from "@/lib/community/social/status-text"
 import { AppearanceSettings } from "./appearance-settings"
 
 type UserSettingsTab = "profile" | "appearance" | "advanced" | "privacy" | "terms" | "billing" | "automation"
@@ -300,7 +301,7 @@ export function UserSettings({ titleId, initialTab = "profile", billingReturn = 
                 <StatusEditor emoji={status.emoji} text={status.text} onChange={(emoji, text) => setStatus({ emoji, text })}>
                   <Button variant="ghost" size="sm" className="inline-flex min-h-8 items-center gap-2 rounded-full border border-border/50 px-3 text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                     {hasStatus(status.emoji, status.text) ? (
-                      <span>{status.emoji} {status.text}</span>
+                      <span>{status.emoji} {displayStatusText(status.emoji, status.text)}</span>
                     ) : (
                       <span className="text-muted-foreground">{t("settings.profile.setStatus")}</span>
                     )}

@@ -18,6 +18,7 @@ import {
   type EstimatedCostSummary,
   type UsageMetricMode,
 } from "./bot-token-usage-model"
+import { translate, useT } from "@/lib/i18n"
 
 function formatSummaryTotal(total: number): string {
   const compact = formatCompactTokens(total)
@@ -29,7 +30,7 @@ function buildTokenMixSegments(input: number, output: number, cache: number, raw
   return [
     {
       key: "output",
-      label: "Output",
+      label: translate("people.bots.output"),
       value: output,
       display: rawDay ? formatMetricValue(rawDay.metrics.output, "compact") : formatCompactTokens(output),
       isNull: rawDay ? rawDay.metrics.output === null : false,
@@ -37,7 +38,7 @@ function buildTokenMixSegments(input: number, output: number, cache: number, raw
     },
     {
       key: "input",
-      label: "New input",
+      label: translate("people.bots.newInput"),
       value: input,
       display: rawDay ? formatMetricValue(rawDay.metrics.input, "compact") : formatCompactTokens(input),
       isNull: rawDay ? rawDay.metrics.input === null : false,
@@ -45,7 +46,7 @@ function buildTokenMixSegments(input: number, output: number, cache: number, raw
     },
     {
       key: "cache",
-      label: "Cached",
+      label: translate("people.bots.cached"),
       value: cache,
       display: rawDay ? formatMetricValue(rawDay.metrics.cache, "compact") : formatCompactTokens(cache),
       isNull: rawDay ? rawDay.metrics.cache === null : false,
@@ -105,11 +106,12 @@ export function TokenMixShareBar({
   rawDay?: BotUsageDay
   unavailable?: boolean
 }) {
+  const t = useT()
   if (unavailable && !rawDay) {
     return (
       <div className="flex min-h-8 flex-col justify-center gap-2">
         <div aria-hidden className="h-1.5 w-full rounded-full bg-muted/60" />
-        <span className="text-xs text-muted-foreground">No usage recorded on this day.</span>
+        <span className="text-xs text-muted-foreground">{t("people.bots.noUsageRecordedOnThisDay")}</span>
       </div>
     )
   }
@@ -161,6 +163,7 @@ export function EstimatedCostPill({
   cost?: EstimatedCostSummary
   selectedDay: AggregatedUsageDay | null
 }) {
+  const t = useT()
   const label = selectedDay
     ? formatEstimatedDayCost(selectedDay)
     : (cost ? formatEstimatedCostSummary(cost) : null)
@@ -173,12 +176,12 @@ export function EstimatedCostPill({
   const hasApproxCache = !selectedDay && cost?.hasApproximateCache === true
 
   const tooltipNote = [
-    "Estimated API-equivalent value from public list prices (not your subscription bill).",
-    isPartial ? "Excludes unpriced models or earlier unattributed usage." : null,
-    hasApproxCache ? "Entries without a cache read/write split use the cache-read rate." : null,
+    t("people.bots.costNote"),
+    isPartial ? t("people.bots.costNotePartial") : null,
+    hasApproxCache ? t("people.bots.costNoteApprox") : null,
   ].filter(Boolean).join(" ")
 
-  return <MetricTooltipPill label="Est. API" value={label} tooltip={tooltipNote} />
+  return <MetricTooltipPill label={t("people.bots.estApi")} value={label} tooltip={tooltipNote} />
 }
 
 export function DayTooltipBody({
@@ -192,6 +195,7 @@ export function DayTooltipBody({
   metricMode?: UsageMetricMode
   showActiveTime?: boolean
 }) {
+  const t = useT()
   const dayCachePct = computeCacheSharePct(day.total, day.cache)
   const dayCostLabel = formatEstimatedDayCost(day)
   const hasActive = showActiveTime && !day.activeUnavailable && day.activeMs > 0
@@ -199,12 +203,12 @@ export function DayTooltipBody({
     <div className="flex items-baseline justify-between gap-4">
       <span className="font-medium">
         {formatUsageDayLabel(day.day)}
-        {day.period === "in_progress" && <span className="ml-1 opacity-75">Today</span>}
+        {day.period === "in_progress" && <span className="ml-1 opacity-75">{t("people.common.today")}</span>}
       </span>
       <span className="font-mono font-medium tabular-nums">
         {metricMode === "active_time"
-          ? (day.activeUnavailable ? "No data" : formatActiveDuration(day.activeMs))
-          : (day.unavailable ? "No data" : formatSummaryTotal(day.total))}
+          ? (day.activeUnavailable ? t("people.bots.noData") : formatActiveDuration(day.activeMs))
+          : (day.unavailable ? t("people.bots.noData") : formatSummaryTotal(day.total))}
       </span>
     </div>
   )
@@ -214,14 +218,14 @@ export function DayTooltipBody({
       <div className="flex flex-col gap-1">
         {header}
         {day.activeUnavailable ? (
-          <span className="opacity-75">No agent time recorded</span>
+          <span className="opacity-75">{t("people.bots.noAgentTimeRecorded")}</span>
         ) : !day.unavailable ? (
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 opacity-85">
-            <TooltipMetricItem label="Tokens" value={formatCompactTokens(day.total)} />
-            {dayCostLabel && <TooltipMetricItem label="Est. API" value={dayCostLabel} />}
+            <TooltipMetricItem label={t("people.bots.tokens")} value={formatCompactTokens(day.total)} />
+            {dayCostLabel && <TooltipMetricItem label={t("people.bots.estApi")} value={dayCostLabel} />}
           </div>
         ) : (
-          <span className="opacity-75">Agent time only</span>
+          <span className="opacity-75">{t("people.bots.agentTimeOnly")}</span>
         )}
       </div>
     )
@@ -233,7 +237,7 @@ export function DayTooltipBody({
     <div className="flex flex-col gap-1">
       {header}
       {day.unavailable && !rawDay && !hasActive ? (
-        <span className="opacity-75">No usage recorded</span>
+        <span className="opacity-75">{t("people.bots.noUsageRecorded")}</span>
       ) : (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 opacity-85">
           {(!day.unavailable || rawDay) && segments.map((segment) => (
@@ -243,8 +247,8 @@ export function DayTooltipBody({
               {segment.key === "cache" && dayCachePct !== null && ` (${dayCachePct}%)`}
             </span>
           ))}
-          {hasActive && <TooltipMetricItem label="Agent time" value={formatActiveDuration(day.activeMs)} />}
-          {dayCostLabel && <TooltipMetricItem label="Est. API" value={dayCostLabel} />}
+          {hasActive && <TooltipMetricItem label={t("people.bots.agentTime")} value={formatActiveDuration(day.activeMs)} />}
+          {dayCostLabel && <TooltipMetricItem label={t("people.bots.estApi")} value={dayCostLabel} />}
         </div>
       )}
     </div>
@@ -262,9 +266,10 @@ export function ActiveTimeFooterBar({
   hasActiveTimeData?: boolean
   days: AggregatedUsageDay[]
 }) {
+  const t = useT()
   const emptyMessage = selected
-    ? (selected.activeUnavailable ? "No agent time recorded on this day." : null)
-    : (!hasActiveTimeData ? "Active time starts counting as your bots work." : null)
+    ? (selected.activeUnavailable ? t("people.bots.noAgentTimeRecordedOnThis") : null)
+    : (!hasActiveTimeData ? t("people.bots.activeTimeStartsCountingAsYour") : null)
 
   if (emptyMessage) {
     return (
@@ -274,14 +279,14 @@ export function ActiveTimeFooterBar({
     )
   }
 
-  const primaryLabel = selected ? "Agent time" : "Active days"
+  const primaryLabel = selected ? t("people.bots.agentTime") : t("people.bots.activeDays")
   const primaryValue = selected
     ? formatActiveDuration(selected.activeMs)
     : `${countActiveTimeDataDays(days)} / ${days.length}`
   const secondary = selected
-    ? (!selected.unavailable ? { label: "Tokens", value: formatCompactTokens(selected.total) } : null)
+    ? (!selected.unavailable ? { label: t("people.bots.tokens"), value: formatCompactTokens(selected.total) } : null)
     : (busiestActiveDay && busiestActiveDay.activeMs > 0
-        ? { label: "Peak day", value: `${formatUsageDayLabel(busiestActiveDay.day)} (${formatActiveDuration(busiestActiveDay.activeMs)})` }
+        ? { label: t("people.bots.peakDay"), value: `${formatUsageDayLabel(busiestActiveDay.day)} (${formatActiveDuration(busiestActiveDay.activeMs)})` }
         : null)
 
   return (

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ProfileAvatar } from "@/components/avatar"
 import { useCanonicalCommunityProfile } from "@/lib/community-db/projections"
 import { readCommunityProfile } from "@/lib/community/social/profile-read"
+import { useT } from "@/lib/i18n"
 
 /**
  * Inline friend-approval card, rendered in a bot owner's DM with their bot when
@@ -15,6 +16,7 @@ import { readCommunityProfile } from "@/lib/community/social/profile-read"
  * (`pending, waitingOn='you'`) shows Approve/Deny; everything else is a chip.
  */
 export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprovalPayload; readOnly?: boolean }) {
+  const t = useT()
   const decide = useOwnerDecision()
   const { status, waitingOn, otherProfile, botProfile, waitingOnProfile } = approval
   const other = readCommunityProfile(
@@ -35,7 +37,7 @@ export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprov
     try {
       await decide.mutateAsync({ friendshipId: approval.friendshipId, decision })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Couldn't record your decision — try again"
+      const msg = err instanceof Error ? err.message : t("people.social.couldntRecordYourDecisionTryAgain")
       toast(msg)
     }
   }
@@ -56,7 +58,7 @@ export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprov
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{otherHandle}</div>
         <div className="text-xs text-muted-foreground">
-          {other.name} wants to chat with {bot.name}. If you approve, they can message {bot.name} directly.
+          {t("people.social.wantsToChat", { name: other.name, bot: bot.name })}
         </div>
       </div>
     </div>
@@ -71,17 +73,17 @@ export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprov
     </div>
   )
 
-  if (status === "approved") return chip("Approved")
-  if (status === "denied") return chip("Denied")
-  if (status === "superseded") return chip("Replaced by a newer request", true)
-  if (status === "cancelled") return chip(`${other.name} withdrew the request`, true)
+  if (status === "approved") return chip(t("people.common.approved"))
+  if (status === "denied") return chip(t("people.social.denied"))
+  if (status === "superseded") return chip(t("people.social.replacedByANewerRequest"), true)
+  if (status === "cancelled") return chip(t("people.social.nameWithdrewTheRequest", { name: other.name }), true)
 
   if (waitingOn === "addressee" || waitingOn === "other-owner") {
     const name = waitingOnProfile ? waiting.name : "them"
-    return chip(`You approved — waiting for ${name} to accept`)
+    return chip(t("people.social.youApprovedWaitingForNameTo", { name }))
   }
 
-  if (readOnly) return chip("Awaiting your decision")
+  if (readOnly) return chip(t("people.social.awaitingYourDecision"))
 
   return (
     <div className={cardBase} data-testid="bot-approval-card" data-approval-status={status}>
@@ -93,7 +95,7 @@ export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprov
           onClick={() => onDecide("approve")}
           disabled={decide.isPending}
         >
-          Approve
+          {t("people.social.approve")}
         </Button>
         <Button
           size="lg"
@@ -102,7 +104,7 @@ export function BotApprovalCard({ approval, readOnly }: { approval: FriendApprov
           onClick={() => onDecide("deny")}
           disabled={decide.isPending}
         >
-          Deny
+          {t("people.social.deny")}
         </Button>
       </div>
     </div>

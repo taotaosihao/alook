@@ -13,6 +13,7 @@ import {
   MessageBlockSheetShell,
   useCodeHighlightQuery,
 } from "./message-block-sheet-shell"
+import { useT, translate } from "@/lib/i18n"
 
 const DEFAULT_CODE_SHEET_WIDTH = 720
 const MIN_CODE_SHEET_WIDTH = 360
@@ -28,7 +29,7 @@ function normalizeDisplayedCode(code: string): string {
 }
 
 function formatCodeSheetDescription(lineCount: number): string {
-  return lineCount === 1 ? "1 line" : `${lineCount} lines`
+  return lineCount === 1 ? translate("chat.block.line") : translate("chat.block.lines", { count: lineCount })
 }
 
 export function CodeBlockSheetBody({
@@ -95,8 +96,9 @@ export function CodeBlockSheet({
   lineNumbers?: boolean
   startLine?: number
 }) {
+  const t = useT()
   const shikiLanguage = resolveCodeFenceLanguage(language)
-  const title = formatCodeLanguageLabel(shikiLanguage, language, "Code")
+  const title = formatCodeLanguageLabel(shikiLanguage, language, t("chat.common.code"))
   const displayCode = normalizeDisplayedCode(code)
   const description = formatCodeSheetDescription(displayCode.split("\n").length)
 
@@ -109,13 +111,13 @@ export function CodeBlockSheet({
       fullscreenKind="code"
       title={title}
       description={description}
-      toolbarLabel="Code preview actions"
+      toolbarLabel={t("chat.block.codePreviewActions")}
       wrapTestId={tid.codePreviewWrap}
-      wrapEnabledLabel="Disable line wrap"
-      wrapDisabledLabel="Wrap lines"
+      wrapEnabledLabel={t("chat.block.wrapOff")}
+      wrapDisabledLabel={t("chat.block.wrapOn")}
       copyTestId={tid.codePreviewCopy}
-      copyIdleLabel="Copy code"
-      closeLabel="Close code preview"
+      copyIdleLabel={t("chat.common.copyCode")}
+      closeLabel={t("chat.block.codeClose")}
       sourceKey={`code-sheet:${language ?? "plain"}:${code}`}
       defaultWrap
       onCopy={() => copyTextToClipboard(code)}

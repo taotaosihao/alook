@@ -12,6 +12,7 @@ import type { useCommunityViewSource } from "@/hooks/community/use-community-vie
 import { findCachedActiveDmId } from "@/lib/community/channels/dm-cache"
 import { useUiHandlers } from "@/stores/community"
 import { toastApiError } from "@/lib/api/client"
+import { translate } from "@/lib/i18n"
 
 export function useStartBotChat(source: ReturnType<typeof useCommunityViewSource>) {
   const currentUser = useCurrentUser()
@@ -43,7 +44,7 @@ export function useStartBotChat(source: ReturnType<typeof useCommunityViewSource
         author: { id: currentUser.id, name: currentUser.name, avatar: currentUser.avatar },
         assertActive: assert,
       })
-      if (!receipt.accepted) throw new Error("Failed to send message")
+      if (!receipt.accepted) throw new Error(translate("people.bots.sendFailed"))
       onAccepted?.()
       router.push(`/c/me/${dmId}`)
       await receipt.committed

@@ -6,6 +6,7 @@ import { useHoverCapable } from "@/hooks/use-hover-capable"
 import { toast } from "sonner"
 import type { ComponentProps, ReactNode } from "react"
 import { fileDownloadStatusText, useFileDownload } from "@/lib/file-download"
+import { useT } from "@/lib/i18n"
 
 export function FileDownloadButton({
   url,
@@ -19,6 +20,7 @@ export function FileDownloadButton({
   filename: string
   tooltip?: ReactNode
 }) {
+  const t = useT()
   const download = useFileDownload({ url, name: filename })
   const hoverCapable = useHoverCapable()
   const message = fileDownloadStatusText(download.state)
@@ -29,7 +31,7 @@ export function FileDownloadButton({
     <Button variant="ghost" size="sm"
       {...props}
       type="button"
-      aria-label={busy ? `Cancel download ${filename}` : props["aria-label"] ?? (hasVisibleTextLabel ? undefined : (typeof tooltip === "string" ? tooltip : `Download ${filename}`))}
+      aria-label={busy ? t("app.file.cancelDownload", { name: filename }) : props["aria-label"] ?? (hasVisibleTextLabel ? undefined : (typeof tooltip === "string" ? tooltip : t("app.file.downloadName", { name: filename })))}
       title={tooltip ? undefined : (message ?? props.title)}
       onClick={event => {
         onClick?.(event)

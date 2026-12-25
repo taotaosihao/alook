@@ -26,7 +26,7 @@ import {
   type MachineWithOptionalCapabilities,
   type RuntimeUpdateTarget,
 } from "@/lib/community/bots/runtime-updates"
-import { useT } from "@/lib/i18n"
+import { useT, currentDateLocale } from "@/lib/i18n"
 import { MachineRuntimes } from "./machine-runtimes"
 import { MachineAutostart } from "./machine-autostart"
 import { MachinePhonePreview } from "./machine-phone-preview"
@@ -164,7 +164,7 @@ export function MachineCard({
                   {lastSeenLabel}
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={4}>
-                  {machine.lastSeenAt ? new Date(machine.lastSeenAt).toLocaleString() : "—"}
+                  {machine.lastSeenAt ? new Date(machine.lastSeenAt).toLocaleString(currentDateLocale()) : "—"}
                 </TooltipContent>
               </Tooltip>
             </span>

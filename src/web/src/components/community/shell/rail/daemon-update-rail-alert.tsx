@@ -11,6 +11,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { reloadForLatestDocument } from "@/lib/business-schema-lifecycle"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import type { UserBarUpdateState } from "../user-bar/user-bar-extension-state"
 
 function updateDisplay(update: UserBarUpdateState) {
@@ -19,8 +20,6 @@ function updateDisplay(update: UserBarUpdateState) {
   return { retry, updating, Icon: retry ? CircleAlert : updating ? LoaderCircle : Download }
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
 export function DaemonUpdatePanel({
   update, eligibleMachines, onRequestUpdate,
 }: {
@@ -28,6 +27,7 @@ export function DaemonUpdatePanel({
   eligibleMachines: readonly MachineSummary[]
   onRequestUpdate: () => void
 }) {
+  const t = useT()
   let updatingCount = 0
   let availableCount = 0
   let hasOnlineAvailable = false
@@ -54,19 +54,25 @@ export function DaemonUpdatePanel({
       .find((value): value is string => Boolean(value))
     : undefined
   const offlineSuffix = allFailedOffline
-    ? retryCount === 1 ? "Machine is offline." : "Machines are offline."
+    ? retryCount === 1 ? t("app.update.offlineOne") : t("app.update.offlineMany")
     : undefined
-  const baseRetryCopy = retryReason ?? `${plural(retryCount, "update", "updates")} didn’t start.`
-  const retryCopy = offlineSuffix ? `${baseRetryCopy} ${offlineSuffix}` : baseRetryCopy
+  const baseRetryCopy = retryReason ?? t(retryCount === 1 ? "app.update.notStartedOne" : "app.update.notStartedMany", { count: retryCount })
+  const retryCopy = offlineSuffix ? t("app.sentencePair", { first: baseRetryCopy, second: offlineSuffix }) : baseRetryCopy
   const description = retry
     ? updatingCount > 0
-      ? `${plural(updatingCount, "machine is", "machines are")} updating. ${retryCopy}`
+      ? t("app.sentencePair", {
+        first: t(updatingCount === 1 ? "app.update.updatingOne" : "app.update.updatingMany", { count: updatingCount }),
+        second: retryCopy,
+      })
       : retryCopy
     : updating
       ? availableCount > 0
-        ? `${plural(updatingCount, "machine is", "machines are")} updating. ${plural(availableCount, "machine is", "machines are")} ready to update.`
-        : `${plural(updatingCount || initialCount, "machine is", "machines are")} updating. This notice will disappear once finished.`
-      : `Update Alook on your ${initialCount === 1 ? "machine" : "machines"} to get the latest improvements.`
+        ? t("app.sentencePair", {
+          first: t(updatingCount === 1 ? "app.update.updatingOne" : "app.update.updatingMany", { count: updatingCount }),
+          second: t(availableCount === 1 ? "app.update.readyOne" : "app.update.readyMany", { count: availableCount }),
+        })
+        : t((updatingCount || initialCount) === 1 ? "app.update.progressOne" : "app.update.progressMany", { count: updatingCount || initialCount })
+      : t(initialCount === 1 ? "app.update.availableOne" : "app.update.availableMany")
 
   return (
     <div data-testid={tid.daemonUpdateNotice} className="flex flex-col gap-4 p-4">
@@ -76,7 +82,7 @@ export function DaemonUpdatePanel({
         </div>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold leading-snug text-foreground">
-            {retry ? "Machine update needs attention" : updating ? "Updating machines" : "Machine update available"}
+            {retry ? t("app.update.attention") : updating ? t("app.update.updating") : t("app.update.machineAvailable")}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
           {eligibleMachines.length > 0 && (
@@ -95,7 +101,7 @@ export function DaemonUpdatePanel({
           disabled={allFailedOffline && !hasOnlineAvailable}
           onClick={onRequestUpdate}
         >
-          {retry && !(allFailedOffline && hasOnlineAvailable) ? "Retry" : "Update"}
+          {retry && !(allFailedOffline && hasOnlineAvailable) ? t("app.retry") : t("app.update.update")}
         </Button>
       )}
     </div>
@@ -103,6 +109,7 @@ export function DaemonUpdatePanel({
 }
 
 function AppUpdatePanel() {
+  const t = useT()
   const [reloading, setReloading] = useState(false)
   const handleClick = () => {
     if (reloading) return
@@ -123,14 +130,14 @@ function AppUpdatePanel() {
           <Download className="size-4" aria-hidden />
         </div>
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold leading-snug text-foreground">App update available</h2>
+          <h2 className="text-sm font-semibold leading-snug text-foreground">{t("app.update.appAvailable")}</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Reload Alook to apply the latest improvements.
+            {t("app.update.appDesc")}
           </p>
         </div>
       </div>
       <Button type="button" size="sm" className="self-end px-3" disabled={reloading} onClick={handleClick}>
-        {reloading ? "Reloading…" : "Reload"}
+        {reloading ? t("app.reloading") : t("app.reload")}
       </Button>
     </div>
   )
@@ -146,6 +153,7 @@ export function DaemonUpdateRailAlert({
   onRequestUpdate: () => void
   hasDocumentUpdate?: boolean
 }) {
+  const t = useT()
   const isMobile = useIsMobile()
   if (!update && !hasDocumentUpdate) return null
 
@@ -154,13 +162,13 @@ export function DaemonUpdateRailAlert({
     : { retry: false, updating: false, Icon: Download }
   const label = update && hasDocumentUpdate
     ? retry
-      ? "Retry machine update · App update available"
+      ? t("app.update.retryBoth")
       : updating
-        ? "Machine update in progress · App update available"
-        : "App & machine update available"
+        ? t("app.update.progressBoth")
+        : t("app.update.both")
     : update
-      ? retry ? "Retry machine update" : updating ? "Machine update in progress" : "Open machine update"
-      : "App update available"
+      ? retry ? t("app.update.retry") : updating ? t("app.update.inProgress") : t("app.update.open")
+      : t("app.update.appAvailable")
 
   return (
     <Popover open={open} onOpenChange={onOpenChange} modal={false} dismissOutside={isMobile}>

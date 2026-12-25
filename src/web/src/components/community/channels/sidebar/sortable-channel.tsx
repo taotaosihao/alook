@@ -21,6 +21,7 @@ import { prefetchStaleForumFeed } from "@/hooks/community/use-forum-feed"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { ChannelUnreadIndicator } from "./channel-unread-indicator"
 import { useDndContextMenu } from "../../use-dnd-context-menu"
+import { useT } from "@/lib/i18n"
 
 export function hasChannelMenu(h: { onEdit?: unknown; onManageMembers?: unknown; onDelete?: unknown; onRequestDelete?: unknown; canOpenInTab?: unknown }) {
   return !!(h.onEdit || h.onManageMembers || h.onDelete || h.onRequestDelete || h.canOpenInTab)
@@ -65,6 +66,7 @@ export const SortableChannel = memo(function SortableChannel({
   onManageMembers?: (channel: NavigationChannel) => void
   canReorder?: boolean
 }) {
+  const t = useT()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [menuActivated, setMenuActivated] = useState(false)
   const {
@@ -165,14 +167,14 @@ export const SortableChannel = memo(function SortableChannel({
             render={
               <span
                 data-testid={tid.channelRowBotNone(ch.id)}
-                aria-label="Bot permissions: No access"
+                aria-label={t("chat.channel.botNoAccess")}
                 className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/75"
               />
             }
           >
             <BotOff className="size-3.5" />
           </TooltipTrigger>
-          <TooltipContent>Bot permissions: No access</TooltipContent>
+          <TooltipContent>{t("chat.channel.botNoAccess")}</TooltipContent>
         </Tooltip>
       ) : null}
       {isMuted ? (
@@ -205,15 +207,15 @@ export const SortableChannel = memo(function SortableChannel({
               {(onEdit || onManageMembers || canDelete) && <ContextMenuSeparator />}
             </>
           )}
-          {onEdit && <ContextMenuItem onClick={() => onEdit(ch, categoryId)}><Pencil className="size-4" /> Edit channel</ContextMenuItem>}
-          {onManageMembers && <ContextMenuItem onClick={() => onManageMembers(ch)}><Users className="size-4" /> Manage members</ContextMenuItem>}
+          {onEdit && <ContextMenuItem onClick={() => onEdit(ch, categoryId)}><Pencil className="size-4" />{" "}{t("chat.channel.edit")}</ContextMenuItem>}
+          {onManageMembers && <ContextMenuItem onClick={() => onManageMembers(ch)}><Users className="size-4" />{" "}{t("chat.channel.manageMembers")}</ContextMenuItem>}
           {canDelete && (
             <>
               {onEdit && <ContextMenuSeparator />}
               <ContextMenuItem
                 onClick={triggerDelete}
                 className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive"
-              ><Trash2 className="size-4" /> Delete channel</ContextMenuItem>
+              ><Trash2 className="size-4" />{" "}{t("chat.channel.delete")}</ContextMenuItem>
             </>
           )}
         </ContextMenuContent>}
@@ -232,9 +234,9 @@ export const SortableChannel = memo(function SortableChannel({
         <ConfirmDialog
           open={confirmingDelete}
           onOpenChange={setConfirmingDelete}
-          title={`Delete /${ch.name}?`}
-          description="This channel and its message history will be removed for everyone. This can't be undone."
-          confirmLabel="Delete channel"
+          title={t("chat.channel.deleteConfirm", { name: ch.name })}
+          description={t("chat.channel.deleteDesc")}
+          confirmLabel={t("chat.channel.delete")}
           onConfirm={() => { setConfirmingDelete(false); onDelete(ch.id) }}
         />
       )}

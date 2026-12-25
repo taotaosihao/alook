@@ -17,6 +17,7 @@ import type {
   MessageUiHandlers,
   ReplyTarget,
 } from "./message-channel-controller-types"
+import { translate } from "@/lib/i18n"
 
 type MutationOptions = {
   onSuccess?: () => void
@@ -162,18 +163,18 @@ export function createMessageActions({
       original()
       if (context.pinnedIds.has(id)) {
         unpinMessageMutate({ channelId, messageId: id, assertActive: original }, {
-          onSuccess: () => { if (current(original)) toast("Message unpinned") },
-          onError: (error) => toastApiError(error, "Failed to unpin message", original),
+          onSuccess: () => { if (current(original)) toast(translate("chat.msg.unpinned")) },
+          onError: (error) => toastApiError(error, translate("chat.msg.unpinFailed"), original),
         })
         return
       }
       pinMessageMutate({ channelId, messageId: id, assertActive: original }, {
         onSuccess: () => {
           if (!current(original)) return
-          toast("Message pinned")
+          toast(translate("chat.msg.pinned"))
           context.onOpenPinned?.()
         },
-        onError: (error) => toastApiError(error, "Failed to pin message", original),
+        onError: (error) => toastApiError(error, translate("chat.msg.pinFailed"), original),
       })
     },
     onMark: (id) => toggleMark(channelId, id, captureView()),
@@ -189,7 +190,7 @@ export function createMessageActions({
         actionContext.get().onOpenThread?.(data.id)
       } catch (error) {
         cancelAnalyticsTimer("nav", timerToken)
-        toastApiError(error, "Failed to create thread", original)
+        toastApiError(error, translate("chat.msg.createThreadFailed"), original)
       }
     },
     onCopy: (id, selectedText) => {
@@ -201,8 +202,8 @@ export function createMessageActions({
         const content = selectedText ?? message.content ?? ""
         if (!content) return
         if (!navigator.clipboard) return
-        try { await navigator.clipboard.writeText(content); original(); toast("Copied to clipboard") }
-        catch (error) { if (!isAbortError(error)) toastApiError(error, "Failed to copy message", original) }
+        try { await navigator.clipboard.writeText(content); original(); toast(translate("chat.common.copiedToClipboard")) }
+        catch (error) { if (!isAbortError(error)) toastApiError(error, translate("chat.msg.copyFailed"), original) }
       })()
     },
     onDelete: async (id) => {
@@ -215,9 +216,9 @@ export function createMessageActions({
           wasPinned: context.pinnedIds.has(id),
           assertActive: original,
         })
-        if (current(original)) toast("Message deleted")
+        if (current(original)) toast(translate("chat.msg.deleted"))
       } catch (error) {
-        if (!isAbortError(error)) toastApiError(error, "Failed to delete message", original)
+        if (!isAbortError(error)) toastApiError(error, translate("chat.msg.deleteFailed"), original)
         throw error
       }
     },

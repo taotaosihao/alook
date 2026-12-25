@@ -26,6 +26,7 @@ import {
   useChannelSurfaceFeed,
   type SharedChannelSurfaceProps,
 } from "./channel-message-surface"
+import { useT } from "@/lib/i18n"
 
 const ignoreNestedThread = () => {}
 
@@ -42,6 +43,7 @@ export function ThreadChannelSurface(props: SharedChannelSurfaceProps & {
   onNavigateParent: () => void
   onOpenChild: (childId: string) => void
 }) {
+  const t = useT()
   const {
     channelId,
     serverId,
@@ -143,7 +145,7 @@ export function ThreadChannelSurface(props: SharedChannelSurfaceProps & {
         } catch (error) {
           if (!isAbortError(error)) {
             assert()
-            toastApiError(error, "Failed to rename")
+            toastApiError(error, t("chat.channel.renameFailed"))
           }
           throw error
         }
@@ -190,7 +192,7 @@ export function ThreadChannelSurface(props: SharedChannelSurfaceProps & {
       rightPanel={rightPanel}
       onToggle={togglePanel}
       noServerDefaultNotif={serverId === null && parentChannelId === null}
-      defaultNotifLabel={serverId === null && parentChannelId !== null ? "Use group default" : undefined}
+      defaultNotifLabel={serverId === null && parentChannelId !== null ? t("chat.channel.useGroupDefault") : undefined}
       notifLevel={notificationLevel}
       inheritedNotifLevel={inheritedNotificationLevel}
       defaultNotifHint={defaultNotificationHint}

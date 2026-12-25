@@ -45,6 +45,7 @@ publishCommunityResourceBundle,
 } from "@/lib/community-db/sync"
 import { useAccountAttentionProjection } from "./use-account-attention"
 import { useIncludedWorkThreads } from "@/lib/community-db/work-thread-attention"
+import { translate } from "@/lib/i18n"
 
 class StaleReadError extends Error {
   constructor() {
@@ -114,7 +115,7 @@ export function useInboxAttention() {
         const channel = channelsById.get(scope.channelId)
         workThreads.push({
           channelId: scope.channelId,
-          title: meta?.title || channel?.name || "New thread",
+          title: meta?.title || channel?.name || translate("chat.common.newThread"),
           status: meta?.status ?? (needsInput ? "waiting_input" : "idle"),
           needsInput,
           lastMessageAt: meta?.lastMessageAt ?? channel?.lastMessageAt ?? "",
@@ -134,7 +135,7 @@ export function useInboxAttention() {
             channelId: channel.id,
             kind: "group_dm_thread",
             parentChannelId: parentDm.id,
-            threadName: channel.name ?? "Thread",
+            threadName: channel.name ?? translate("chat.common.thread"),
             otherUserId: parentDm.userId,
             otherUserName: parentDm.name,
             otherUserDiscriminator: parentDm.discriminator,
@@ -277,7 +278,7 @@ export function useInboxAttention() {
       return [{
         id: item.sourceId,
         userId: item.actorUserId,
-        name: profile.name ?? "Deleted user",
+        name: profile.name ?? translate("chat.common.deletedUser"),
         avatar: profile.avatar ?? "",
         avatarVersion: profile.avatarVersion ?? null,
         createdAt: item.createdAt,

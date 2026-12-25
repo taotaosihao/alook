@@ -39,6 +39,7 @@ import {
   patchWorkLiveTurnMeta,
   resetWorkStreamStore,
 } from "@/stores/community/work-stream"
+import { translate } from "@/lib/i18n"
 
 export type WorkThreadsListData = {
   projects: WorkProjectSummary[]
@@ -432,7 +433,7 @@ export function guardIncomingCloudWorkThreadSummary(
       pendingInput: null,
       sessionPhase: undefined,
       subagents: undefined,
-      ...(terminalMatch?.status === "failed" ? { lastError: terminalMatch.error ?? "Reply failed" } : {}),
+      ...(terminalMatch?.status === "failed" ? { lastError: terminalMatch.error ?? translate("chat.common.replyFailed") } : {}),
     }
   }
 

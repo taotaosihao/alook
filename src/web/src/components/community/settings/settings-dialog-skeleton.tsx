@@ -5,6 +5,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import styles from "./settings-shell.module.css"
 
 const NAV_SKELETON_COUNT = 5
@@ -18,6 +19,7 @@ export function SettingsDialogSkeleton({
   titleId?: string
   label: string
 }) {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
@@ -37,7 +39,7 @@ export function SettingsDialogSkeleton({
           size="icon-sm"
           className="size-11 sm:size-8"
           onClick={onClose}
-          tooltip="Close settings"
+          tooltip={t("settings.close")}
           data-testid={tid.settingsClose}
         >
           <X className="size-4" />

@@ -68,6 +68,7 @@ import {
 } from "@/lib/community-db/sync"
 import { beginOptimisticInboxReplyClear } from "@/hooks/community/inbox-read-reservation"
 import { runWithAutoReloadBlocker } from "@/lib/service-worker/auto-reload-guard"
+import { translate } from "@/lib/i18n"
 
 function sendMessageScope(input: SendMessageArgs | SendDmMessageArgs): MessageStreamScope {
   if ("dmId" in input) return { kind: "dm", id: input.dmId }
@@ -213,7 +214,7 @@ function useSendScopedMessage<Args extends SendMessageArgs | SendDmMessageArgs>(
       if (scope.kind === "dm" && error instanceof ApiError && error.status === 403 && isBlocked(error.message)) {
         stream.dispatch(scope, { type: "terminalReject", nonce })
         try { args.assertActive?.() } catch { return }
-        toast("You cannot send messages to this user")
+        toast(translate("app.message.cannotSend"))
         return
       }
       const confirmed = getConfirmedSentMessage(error, origin, args.original, scope.id, nonce, args.assertActive, args.assertCommand)
@@ -225,8 +226,8 @@ function useSendScopedMessage<Args extends SendMessageArgs | SendDmMessageArgs>(
       if (scope.kind === "dm" || args.nonce) stream.dispatch(scope, { type: "postFail", nonce })
       try { args.assertActive?.() } catch { return }
       if (isAbortError(error)) return
-      if (error instanceof ApiError && error.status === 429) toast.error("You're sending messages too quickly — wait a moment and try again.")
-      else toastApiError(error, "Failed to send message", () => { origin.assert(args.original); args.assertActive?.() })
+      if (error instanceof ApiError && error.status === 429) toast.error(translate("app.reply.tooFast"))
+      else toastApiError(error, translate("app.profile.messageError"), () => { origin.assert(args.original); args.assertActive?.() })
     },
     onSuccess: async (data, args) => {
       try { origin.assert(args.original); args.assertCommand?.() } catch { return }
@@ -389,7 +390,7 @@ export function useSubmitInboxDecisionCard() {
         void reconcileAccountReadState(queryClient).catch(() => undefined)
         void reconcileAccountAttention(registry).catch(() => undefined)
       }
-      toast(toastMessage ?? "Answer sent")
+      toast(toastMessage ?? translate("app.message.answerSent"))
     },
     onError: (err, { original }, context) => {
       const registry = origin.registry
@@ -402,7 +403,7 @@ export function useSubmitInboxDecisionCard() {
       try { origin.assert(original) } catch { return }
       if (isAbortError(err)) return
       if (registry) void reconcileAccountAttention(registry).catch(() => undefined)
-      toastApiError(err, "Failed to send answer")
+      toastApiError(err, translate("app.message.answerError"))
     },
   })
   return {
@@ -539,7 +540,7 @@ export function useReplyInboxChannel(dismissConversation?: RequestNativeConversa
         void reconcileAccountReadState(queryClient).catch(() => undefined)
         void reconcileAccountAttention(registry).catch(() => undefined)
       }
-      toast("Reply sent")
+      toast(translate("app.reply.sent"))
     },
     onError: (err, { input: { channelId, nonce }, original }, context) => {
       const registry = origin.registry
@@ -565,9 +566,9 @@ export function useReplyInboxChannel(dismissConversation?: RequestNativeConversa
       if (isAbortError(err)) return
       if (registry) void reconcileAccountAttention(registry).catch(() => undefined)
       if (err instanceof ApiError && err.status === 429) {
-        toast.error("You're sending messages too quickly — wait a moment and try again.")
+        toast.error(translate("app.reply.tooFast"))
       } else {
-        toastApiError(err, "Failed to send reply")
+        toastApiError(err, translate("app.message.replyError"))
       }
     },
   })
@@ -642,7 +643,7 @@ export function useDismissInboxTodo() {
       try { origin.assert(original) } catch { return }
       if (isAbortError(err)) return
       if (registry) void reconcileAccountAttention(registry).catch(() => undefined)
-      toastApiError(err, "Failed to dismiss question")
+      toastApiError(err, translate("app.message.dismissError"))
     },
   })
   return {
@@ -772,7 +773,7 @@ export function useMarkAllInboxRead() {
       if (failedDomains.size === 0 && registry?.accountId) {
         void clearNativeSystemNotificationsForViewer(registry.accountId)
       }
-      if (firstFailure) toastApiError(firstFailure, "Some inbox items could not be marked read")
+      if (firstFailure) toastApiError(firstFailure, translate("app.message.someReadError"))
       void reconcileAccountReadState(queryClient, {
         targetRevision,
       }).catch(() => undefined)
@@ -785,7 +786,7 @@ export function useMarkAllInboxRead() {
       try { origin.assert(original) } catch { return }
       if (isAbortError(e)) return
       if (registry) void reconcileAccountAttention(registry).catch(() => undefined)
-      toastApiError(e, "Failed to mark inbox read")
+      toastApiError(e, translate("app.message.readError"))
     },
   })
   return {
@@ -850,7 +851,7 @@ export function useDeleteMention() {
       try { origin.assert(original) } catch { return }
       if (isAbortError(err)) return
       if (registry) void reconcileAccountAttention(registry).catch(() => undefined)
-      toastApiError(err, "Failed to remove mention")
+      toastApiError(err, translate("app.message.mentionError"))
     },
   })
   return {

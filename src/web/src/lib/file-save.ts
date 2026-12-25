@@ -1,6 +1,7 @@
 import { isTauri, tauriInvoke } from "@alook/shared"
 import { hasAccountDeletionAuthTransition, redirectToSignIn } from "./api/client"
 import { ApiError, UnauthorizedError } from "./errors"
+import { translate } from "@/lib/i18n/translate"
 import { SESSION_ACCOUNT_HEADER, SESSION_ACCOUNT_MISMATCH_HEADER } from "./session-account"
 
 export const FILE_SAVE_CHUNK_BYTES = 65_536
@@ -28,9 +29,9 @@ type FileSource = {
 type NativeReceipt = { attemptId: string; status: string; name: string; mime: string; bytes: number; sha256: string; destination: string }
 
 export function fileSaveMessage(result: FileSaveResult): string | null {
-  if (result.status === "saved") return "Saved"
-  if (result.status === "started") return result.destination === "share" ? "Share sheet opened" : "Download started"
-  if (result.status === "error") return result.code === "busy" ? "Another file is already saving" : "Couldn’t save — retry"
+  if (result.status === "saved") return translate("files.saved")
+  if (result.status === "started") return result.destination === "share" ? translate("files.shareOpened") : translate("files.downloadStarted")
+  if (result.status === "error") return result.code === "busy" ? translate("app.file.busy") : translate("app.file.saveRetry")
   return null
 }
 

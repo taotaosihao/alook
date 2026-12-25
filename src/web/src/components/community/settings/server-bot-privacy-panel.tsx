@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { ConversationResolutionErrorFrame } from "../channels/conversation-resolution-error-frame"
 import { toastApiError } from "@/lib/api/client"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 import {
   useServerMyPreferences,
   useUpdateServerMyPreferences,
@@ -30,21 +31,22 @@ export function ServerBotPrivacyView({
   onToggleHideMyBots: (checked: boolean) => void
   onToggleAllowWithoutOwner: (checked: boolean) => void
 }) {
+  const t = useT()
   return (
     <div className="space-y-4">
       <Card size="sm">
         <CardContent className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="text-sm font-medium text-foreground">
-              Hide my bots
+              {t("app.settings.botPrivacy.hide")}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              On by default. Your bots appear like regular members in this server. You still see their details on their profile.
+              {t("app.settings.botPrivacy.hideDesc")}
             </p>
           </div>
           <Switch
             data-testid={tid.serverHideMyBotsSwitch}
-            aria-label="Hide my bots"
+            aria-label={t("app.settings.botPrivacy.hide")}
             checked={hideMyBots}
             disabled={disabled}
             onCheckedChange={onToggleHideMyBots}
@@ -57,15 +59,15 @@ export function ServerBotPrivacyView({
         <CardContent className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="text-sm font-medium text-foreground">
-              Let others add my bots to private channels I&apos;m not in
+              {t("app.settings.botPrivacy.allow")}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Off by default. When off, someone can only invite your bots into a private channel after you are already in it, and leaving removes your bots too.
+              {t("app.settings.botPrivacy.allowDesc")}
             </p>
           </div>
           <Switch
             data-testid={tid.serverBotPrivacySwitch}
-            aria-label="Let others add my bots to private channels I'm not in"
+            aria-label={t("app.settings.botPrivacy.allow")}
             checked={allowWithoutOwner}
             disabled={disabled}
             onCheckedChange={onToggleAllowWithoutOwner}
@@ -80,9 +82,9 @@ export function ServerBotPrivacyView({
           <span>
             {allowWithoutOwner
               ? unattendedChannelCount > 0
-                ? `Your bots are currently in ${unattendedChannelCount} private ${unattendedChannelCount === 1 ? "channel" : "channels"} without you. Turning this off will add you to those channels.`
-                : "Others in this server can invite your bots into private channels even if you are not a member."
-              : "Your bots only join private channels you belong to in this server."}
+                ? t(unattendedChannelCount === 1 ? "app.settings.botPrivacy.unattendedOne" : "app.settings.botPrivacy.unattendedMany", { count: unattendedChannelCount })
+                : t("app.settings.botPrivacy.others")
+              : t("app.settings.botPrivacy.only")}
           </span>
         </CardContent>
       </Card>
@@ -91,6 +93,7 @@ export function ServerBotPrivacyView({
 }
 
 export function ServerBotPrivacyPanel({ serverId }: { serverId: string }) {
+  const t = useT()
   const prefsQuery = useServerMyPreferences(serverId, true)
   const updatePrefs = useUpdateServerMyPreferences()
   const [confirmAutoJoinOpen, setConfirmAutoJoinOpen] = useAtom(useCreateAtom(false))
@@ -104,9 +107,9 @@ export function ServerBotPrivacyPanel({ serverId }: { serverId: string }) {
       { serverId, hideMyBots: nextValue },
       {
         onSuccess: () => {
-          toast("Bot privacy updated")
+          toast(t("app.settings.botPrivacy.updated"))
         },
-        onError: (error) => toastApiError(error, "Failed to update bot privacy"),
+        onError: (error) => toastApiError(error, t("app.settings.botPrivacy.updateError")),
       },
     )
   }
@@ -117,12 +120,12 @@ export function ServerBotPrivacyPanel({ serverId }: { serverId: string }) {
       {
         onSuccess: (res) => {
           if (!nextValue && res.joinedChannels.length > 0) {
-            toast(`Bot privacy updated — you joined ${res.joinedChannels.length} private ${res.joinedChannels.length === 1 ? "channel" : "channels"}.`)
+            toast(t(res.joinedChannels.length === 1 ? "app.settings.botPrivacy.joinedOne" : "app.settings.botPrivacy.joinedMany", { count: res.joinedChannels.length }))
           } else {
-            toast("Bot privacy updated")
+            toast(t("app.settings.botPrivacy.updated"))
           }
         },
-        onError: (error) => toastApiError(error, "Failed to update bot privacy"),
+        onError: (error) => toastApiError(error, t("app.settings.botPrivacy.updateError")),
       },
     )
   }
@@ -149,7 +152,7 @@ export function ServerBotPrivacyPanel({ serverId }: { serverId: string }) {
     return (
       <ConversationResolutionErrorFrame
         as="div"
-        title="Could not load bot privacy settings."
+        title={t("app.settings.botPrivacy.loadError")}
         retrying={prefsQuery.isFetching}
         onRetry={() => { void prefsQuery.refetch() }}
       />
@@ -170,11 +173,14 @@ export function ServerBotPrivacyPanel({ serverId }: { serverId: string }) {
       <ConfirmDialog
         open={confirmAutoJoinOpen}
         onOpenChange={setConfirmAutoJoinOpen}
-        title="Join private channels with your bots?"
+        title={t("app.settings.botPrivacy.confirmTitle")}
         description={
-          `Turning this off will add you to ${unattendedChannels.length} private ${unattendedChannels.length === 1 ? "channel" : "channels"} where your bots are already present: ${unattendedChannels.map((c) => `#${c.channelName} (${c.bots.map((b) => b.name).join(", ")})`).join(", ")}.`
+          t(unattendedChannels.length === 1 ? "app.settings.botPrivacy.confirmDescOne" : "app.settings.botPrivacy.confirmDescMany", {
+            count: unattendedChannels.length,
+            channels: unattendedChannels.map((c) => `#${c.channelName} (${c.bots.map((b) => b.name).join(", ")})`).join(", "),
+          })
         }
-        confirmLabel="Turn off & join channels"
+        confirmLabel={t("app.settings.botPrivacy.confirm")}
         onConfirm={() => {
           setConfirmAutoJoinOpen(false)
           commitAllowWithoutOwnerToggle(false)

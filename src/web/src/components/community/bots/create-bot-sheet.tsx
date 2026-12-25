@@ -37,6 +37,7 @@ import {
   validateBotCreateFields,
 } from "./bot-form-validation"
 import type { BotSummary } from "@/hooks/community/use-bots"
+import { useT } from "@/lib/i18n"
 
 // Stable initial seed avoids hydration mismatch (real seed is rerolled on mount).
 const INITIAL_AVATAR = serializeBeamSeed("initial")
@@ -71,6 +72,7 @@ export function CreateBotSheet({
   askingBotToCreate?: boolean
   onOpenMachines?: () => void
 }) {
+  const t = useT()
   const source = useCommunityViewSource("create-bot", open)
   const client = useQueryClient()
   const uiHandlers = useUiHandlers()
@@ -238,27 +240,27 @@ export function CreateBotSheet({
           try { assert() } catch { return }
           if (isAbortError(e)) return
           avatarFailed = true
-          toastApiError(e, "Bot created, but the avatar photo failed to upload", assert)
+          toastApiError(e, t("people.bots.botCreatedButTheAvatarPhoto"), assert)
         }
       }
       const dmId = data.dmId
       const openDmAction = dmId
         ? {
-            label: "Open DM",
+            label: t("people.bots.openDm"),
             onClick: () => {
               uiHandlers.cancelPendingNavigation?.()
               uiHandlers.navigatePath?.(`/c/me/${dmId}`)
             },
           }
         : undefined
-      if (!avatarFailed) toast.success(`Created ${name.trim()}`, openDmAction ? { action: openDmAction } : undefined)
+      if (!avatarFailed) toast.success(t("people.bots.createdName", { name: name.trim() }), openDmAction ? { action: openDmAction } : undefined)
       assert()
       await onCreated?.(data.bot)
       assert()
       handleOpenChange(false)
     } catch (e) {
       if (isAbortError(e)) return
-      toastApiError(e, "Couldn't create the bot", assert)
+      toastApiError(e, t("people.bots.couldntCreateTheBot"), assert)
     }
   }
 
@@ -283,15 +285,15 @@ export function CreateBotSheet({
       open={open}
       onOpenChange={handleOpenChange}
       dirty={dirty && !isSubmitting}
-      title="Create a bot"
+      title={t("people.common.createABot")}
       bodyClassName="flex flex-col gap-6"
       footer={(requestClose) => (
         <>
           <Button variant="outline" onClick={requestClose}>
-            Cancel
+            {t("pins.cancel")}
           </Button>
           <Button onClick={submit} disabled={isSubmitting || (requiresExplicitModel(runtime) && !model?.trim())}>
-            {create.isPending ? "Creating…" : "Create bot"}
+            {create.isPending ? t("people.common.creating") : t("people.bots.createBot")}
           </Button>
         </>
       )}
@@ -300,7 +302,7 @@ export function CreateBotSheet({
             <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
               <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <Bot aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate">Or let a bot set this up</span>
+                <span className="truncate">{t("people.bots.orLetABotSetThis")}</span>
               </div>
               <Button
                 variant="outline"
@@ -311,7 +313,7 @@ export function CreateBotSheet({
                 aria-busy={askingBotToCreate}
                 className="h-9 shrink-0 sm:h-7"
               >
-                {askingBotToCreate ? "Opening chat…" : "Ask your bot"}
+                {askingBotToCreate ? t("people.common.openingChat") : t("people.bots.askYourBot")}
               </Button>
             </div>
           ) : null}

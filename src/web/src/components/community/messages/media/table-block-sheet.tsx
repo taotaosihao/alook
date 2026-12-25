@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useTableScrollHints } from "@/hooks/community/use-message-block-actions"
 import { tid } from "@/lib/community/testids"
 import { MessageBlockSheetShell } from "./message-block-sheet-shell"
+import { useT, translate } from "@/lib/i18n"
 
 const DEFAULT_TABLE_SHEET_WIDTH = 780
 const MIN_TABLE_SHEET_WIDTH = 360
@@ -93,8 +94,8 @@ export function measureTableDimensions(children: ReactNode): { rows: number; col
 
 export function formatTableDimensions(rows: number, cols: number): string {
   const parts: string[] = []
-  if (rows > 0) parts.push(rows === 1 ? "1 row" : `${rows} rows`)
-  if (cols > 0) parts.push(cols === 1 ? "1 col" : `${cols} cols`)
+  if (rows > 0) parts.push(rows === 1 ? translate("chat.block.row") : translate("chat.block.rows", { count: rows }))
+  if (cols > 0) parts.push(cols === 1 ? translate("chat.block.col") : translate("chat.block.cols", { count: cols }))
   return parts.join(" · ")
 }
 
@@ -152,6 +153,7 @@ export function TableBlockSheet({
   onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
+  const t = useT()
   const tableRef = useRef<HTMLTableElement | null>(null)
   const dimensions = useMemo(() => measureTableDimensions(children), [children])
   const description = formatTableDimensions(dimensions.rows, dimensions.cols)
@@ -183,15 +185,15 @@ export function TableBlockSheet({
       minWidth={MIN_TABLE_SHEET_WIDTH}
       fullscreenKind="table"
       streamdownAttr="table-fullscreen"
-      title="Table"
+      title={t("chat.block.table")}
       description={description}
-      toolbarLabel="Table preview actions"
+      toolbarLabel={t("chat.block.tablePreviewActions")}
       wrapTestId={tid.tablePreviewWrap}
-      wrapEnabledLabel="Disable cell wrap"
-      wrapDisabledLabel="Wrap cells"
+      wrapEnabledLabel={t("chat.block.cellWrapOff")}
+      wrapDisabledLabel={t("chat.block.cellWrapOn")}
       copyTestId={tid.tablePreviewCopy}
-      copyIdleLabel="Copy table"
-      closeLabel="Close table preview"
+      copyIdleLabel={t("chat.block.copyTable")}
+      closeLabel={t("chat.block.tableClose")}
       sourceKey={`table-sheet:${dimensions.rows}x${dimensions.cols}`}
       defaultWrap={false}
       onCopy={copyTable}

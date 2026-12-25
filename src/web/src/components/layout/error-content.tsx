@@ -9,7 +9,7 @@ import { TypewriterVisual } from "@/components/brand/typewriter-visual";
 import { useChunkErrorDiscovery, useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker";
 import { useHydratedClient } from "@/hooks/use-hydrated-client";
 import { isChunkLoadError, reloadForLatestDocument } from "@/lib/business-schema-lifecycle";
-import { useT } from "@/lib/i18n";
+import { useBaseT } from "@/lib/i18n/base"
 import { resolveErrorHomeHref } from "@/lib/native-app-routes";
 
 export function ErrorContent({
@@ -23,7 +23,7 @@ export function ErrorContent({
 	hardHomeNavigation?: boolean;
 	homeHref?: string;
 }) {
-	const t = useT();
+	const t = useBaseT();
 	const pathname = usePathname();
 	const hydrated = useHydratedClient();
 	const isChunk = isChunkLoadError(error);

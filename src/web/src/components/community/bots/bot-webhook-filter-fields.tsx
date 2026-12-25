@@ -4,6 +4,7 @@ import { useId } from "react"
 import {
   BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC,
   BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC,
+  BOT_WEBHOOK_PAYLOAD_FILTER_MAX_DEPTH,
   BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES,
   BOT_WEBHOOK_PAYLOAD_FILTER_PATH_MAX_LENGTH,
   BOT_WEBHOOK_PAYLOAD_FILTER_VALUE_MAX_LENGTH,
@@ -30,19 +31,20 @@ import { Textarea } from "@/components/ui/textarea"
 import { tid } from "@/lib/community/testids"
 import { BotSelectMenuContent, BotSelectMenuItem } from "./bot-select-menu"
 import { TRIGGER_CONTROL_CLASS as control } from "./bot-trigger-shared"
+import { translate, useT, type MessageKey } from "@/lib/i18n"
 
-const OPERATOR_ITEMS: ReadonlyArray<{ value: BotWebhookPayloadFilterOperator; label: string }> = [
-  { value: "eq", label: "equals" },
-  { value: "neq", label: "does not equal" },
-  { value: "in", label: "is one of" },
-  { value: "not_in", label: "is not one of" },
-  { value: "contains", label: "contains" },
-  { value: "exists", label: "exists" },
+const OPERATOR_ITEMS: ReadonlyArray<{ value: BotWebhookPayloadFilterOperator; labelKey: MessageKey }> = [
+  { value: "eq", labelKey: "people.bots.equals" },
+  { value: "neq", labelKey: "people.bots.doesNotEqual" },
+  { value: "in", labelKey: "people.bots.isOneOf" },
+  { value: "not_in", labelKey: "people.bots.isNotOneOf" },
+  { value: "contains", labelKey: "people.bots.contains" },
+  { value: "exists", labelKey: "people.bots.exists" },
 ]
 
 const EXISTS_ITEMS = [
-  { value: "true", label: "Exists" },
-  { value: "false", label: "Missing" },
+  { value: "true", labelKey: "people.bots.existsYes" },
+  { value: "false", labelKey: "people.bots.existsNo" },
 ] as const
 
 const EVENT_PLACEHOLDERS: Partial<Record<BotWebhookProvider, string>> = {
@@ -58,9 +60,9 @@ const EVENT_PLACEHOLDERS: Partial<Record<BotWebhookProvider, string>> = {
   polar: "order.created, subscription.canceled",
 }
 
-const EVENT_HINTS: Partial<Record<BotWebhookProvider, string>> = {
-  github: "Comma or newline separated. Match exact events (workflow_run.completed) or a parent prefix (workflow_run). Leave empty to allow all.",
-  stripe: "Comma or newline separated. Match exact events (invoice.payment_failed) or a parent prefix (invoice). Leave empty to allow all.",
+const EVENT_HINT_KEYS: Partial<Record<BotWebhookProvider, MessageKey>> = {
+  github: "people.bots.commaOrNewlineSeparatedMatchExact",
+  stripe: "people.bots.commaOrNewlineSeparatedMatchExact2",
 }
 
 const MONO_FIELD_PROPS = { autoComplete: "off", spellCheck: false } as const
@@ -92,18 +94,29 @@ export function parseEventFilterInput(raw: string): string[] | null {
 
 function pathValidationError(raw: string): string | null {
   const parsed = BotWebhookPayloadPathSchema.safeParse(raw)
-  return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Invalid field path")
+  if (parsed.success) return null
+  const message = parsed.error.issues[0]?.message
+  if (!raw.trim()) return translate("people.bots.fieldPathRequired")
+  if (raw.trim().length > BOT_WEBHOOK_PAYLOAD_FILTER_PATH_MAX_LENGTH) {
+    return translate("people.bots.fieldPathTooLong", { count: BOT_WEBHOOK_PAYLOAD_FILTER_PATH_MAX_LENGTH })
+  }
+  const segments = raw.trim().split(".")
+  if (segments.length > BOT_WEBHOOK_PAYLOAD_FILTER_MAX_DEPTH) {
+    return translate("people.bots.fieldPathTooDeep", { count: BOT_WEBHOOK_PAYLOAD_FILTER_MAX_DEPTH })
+  }
+  if (!segments.every((segment) => /^[A-Za-z0-9_-]+$/.test(segment))) return translate("people.bots.fieldPathCharacters")
+  return message ?? translate("people.bots.invalidFieldPath")
 }
 
 function coalesceWindowError(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
   if (!/^\d+$/.test(trimmed)) {
-    return `Enter a whole number (${BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC}–${BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC})`
+    return translate("people.bots.enterAWholeNumberMinMax", { min: BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC, max: BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC })
   }
   return BotWebhookCoalesceSchema.shape.windowSec.safeParse(Number(trimmed)).success
     ? null
-    : `Cooldown must be ${BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC}–${BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC} seconds`
+    : translate("people.bots.cooldownMustBeMinMaxSeconds", { min: BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC, max: BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC })
 }
 
 function ruleToDraft(rule: BotWebhookPayloadFilterRule, index: number): PayloadFilterRuleDraft {
@@ -157,21 +170,21 @@ export function serializeWebhookFilterDraft(
       const row = draft.payloadRules[i]!
       const path = row.path.trim()
       const pathErr = pathValidationError(path)
-      if (pathErr) return { ok: false, error: `Rule ${i + 1}: ${pathErr}.` }
+      if (pathErr) return { ok: false, error: translate("people.bots.ruleRuleError", { rule: i + 1, error: pathErr }) }
       if (row.op === "exists") {
         rules.push({ path, op: "exists", value: row.existsValue })
       } else if (row.op === "in" || row.op === "not_in") {
         const items = parseList(row.value)
-        if (items.length === 0) return { ok: false, error: `Rule ${i + 1}: Enter at least one value.` }
+        if (items.length === 0) return { ok: false, error: translate("people.bots.ruleRuleEnterAtLeastOne", { rule: i + 1 }) }
         rules.push({ path, op: row.op, value: items })
       } else {
         const value = row.value.trim()
-        if (!value) return { ok: false, error: `Rule ${i + 1}: Value is required.` }
+        if (!value) return { ok: false, error: translate("people.bots.ruleRuleValueIsRequired", { rule: i + 1 }) }
         rules.push({ path, op: row.op, value })
       }
     }
     const parsed = BotWebhookPayloadFilterSchema.safeParse({ match: draft.payloadMatch, rules })
-    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the match rules and try again." }
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? translate("people.bots.checkTheMatchRulesAndTry") }
     payloadFilter = parsed.data
   }
 
@@ -180,16 +193,16 @@ export function serializeWebhookFilterDraft(
   const trimmedKeyPath = draft.coalesceKeyPath.trim()
   if (validateCoalesce && (trimmedWindow || trimmedKeyPath)) {
     if (!trimmedWindow) {
-      return { ok: false, error: `Enter a cooldown (${BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC}–${BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC}s) to group duplicates.` }
+      return { ok: false, error: translate("people.bots.enterACooldownMinMaxsTo", { min: BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC, max: BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC }) }
     }
     const winErr = coalesceWindowError(trimmedWindow)
     if (winErr) return { ok: false, error: winErr }
     if (trimmedKeyPath) {
       const keyErr = pathValidationError(trimmedKeyPath)
-      if (keyErr) return { ok: false, error: `Group by field: ${keyErr}.` }
+      if (keyErr) return { ok: false, error: translate("people.bots.groupByFieldError", { error: keyErr }) }
     }
     const parsed = BotWebhookCoalesceSchema.safeParse({ windowSec: Number(trimmedWindow), keyPath: trimmedKeyPath || null })
-    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the duplicate alert settings." }
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? translate("people.bots.checkTheDuplicateAlertSettings") }
     coalesce = parsed.data
   }
 
@@ -201,6 +214,7 @@ export function BotWebhookFilterBadges({
 }: {
   webhook: Pick<BotWebhookSummary, "id" | "category" | "eventFilter" | "payloadFilter" | "coalesce">
 }) {
+  const t = useT()
   if (webhook.category === "im") return null
   const events = webhook.eventFilter ?? []
   const ruleCount = webhook.payloadFilter?.rules.length ?? 0
@@ -211,21 +225,21 @@ export function BotWebhookFilterBadges({
       {events.slice(0, 3).map((eventName) => (
         <Badge key={eventName} variant="secondary" className="max-w-full truncate font-mono font-normal">{eventName}</Badge>
       ))}
-      {events.length > 3 ? <span className="text-xs text-muted-foreground">+{events.length - 3} more</span> : null}
+      {events.length > 3 ? <span className="text-xs text-muted-foreground">{t("people.bots.countMore", { count: events.length - 3 })}</span> : null}
       {ruleCount > 0 ? (
         <Badge variant="secondary" className="max-w-full truncate font-normal">
-          {ruleCount} {ruleCount === 1 ? "match rule" : "match rules"}
+          {t(ruleCount === 1 ? "people.bots.ruleCountOne" : "people.bots.ruleCountMany", { count: ruleCount })}
         </Badge>
       ) : null}
       {webhook.coalesce ? (
-        <Badge variant="secondary" className="max-w-full truncate font-normal">{webhook.coalesce.windowSec}s cooldown</Badge>
+        <Badge variant="secondary" className="max-w-full truncate font-normal">{t("people.bots.secondssCooldown", { seconds: webhook.coalesce.windowSec })}</Badge>
       ) : null}
     </div>
   )
 }
 
 function RuleSelect<T extends string>(props: {
-  items: ReadonlyArray<{ value: T; label: string }>
+  items: ReadonlyArray<{ value: T; labelKey: MessageKey }>
   value: T
   disabled: boolean
   testId: string
@@ -233,11 +247,13 @@ function RuleSelect<T extends string>(props: {
   className: string
   onChange: (value: T) => void
 }) {
+  const t = useT()
+  const items = props.items.map((item) => ({ value: item.value, label: t(item.labelKey) }))
   return (
-    <Select items={props.items} value={props.value} disabled={props.disabled} onValueChange={(next) => { if (next) props.onChange(next as T) }}>
+    <Select items={items} value={props.value} disabled={props.disabled} onValueChange={(next) => { if (next) props.onChange(next as T) }}>
       <SelectTrigger data-testid={props.testId} aria-label={props.ariaLabel} className={props.className}><SelectValue /></SelectTrigger>
       <BotSelectMenuContent>
-        {props.items.map((item) => <BotSelectMenuItem key={item.value} value={item.value}>{item.label}</BotSelectMenuItem>)}
+        {items.map((item) => <BotSelectMenuItem key={item.value} value={item.value}>{item.label}</BotSelectMenuItem>)}
       </BotSelectMenuContent>
     </Select>
   )
@@ -252,6 +268,7 @@ function PayloadRuleRow({
   onUpdate: (patch: Partial<PayloadFilterRuleDraft>) => void
   onRemove: () => void
 }) {
+  const t = useT()
   const pathErr = rule.path.trim() ? pathValidationError(rule.path) : null
   const isListOp = rule.op === "in" || rule.op === "not_in"
 
@@ -262,7 +279,7 @@ function PayloadRuleRow({
           <Input
             {...MONO_FIELD_PROPS}
             data-testid={tid.botWebhookPayloadFilterPath(index)}
-            aria-label={`Rule ${index + 1} field path`}
+            aria-label={t("people.bots.ruleRuleFieldPath", { rule: index + 1 })}
             aria-invalid={Boolean(pathErr)}
             value={rule.path}
             onChange={(e) => onUpdate({ path: e.target.value })}
@@ -272,8 +289,8 @@ function PayloadRuleRow({
             className={`${control} min-w-0 flex-1 font-mono text-xs`}
           />
           <IconButton
-            type="button" variant="ghost" size="icon-sm" tooltip="Remove rule"
-            aria-label={`Remove rule ${index + 1}`}
+            type="button" variant="ghost" size="icon-sm" tooltip={t("people.bots.removeRule")}
+            aria-label={t("people.bots.removeRuleRule", { rule: index + 1 })}
             data-testid={tid.botWebhookPayloadFilterRemove(index)}
             disabled={disabled}
             className="size-11 shrink-0 text-muted-foreground hover:text-destructive sm:size-8"
@@ -288,7 +305,7 @@ function PayloadRuleRow({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <RuleSelect
           items={OPERATOR_ITEMS} value={rule.op} disabled={disabled}
-          testId={tid.botWebhookPayloadFilterOp(index)} ariaLabel={`Rule ${index + 1} operator`}
+          testId={tid.botWebhookPayloadFilterOp(index)} ariaLabel={t("people.bots.ruleRuleOperator", { rule: index + 1 })}
           className={`${control} w-full shrink-0 text-xs sm:w-38`}
           onChange={(op) => onUpdate({ op })}
         />
@@ -296,7 +313,7 @@ function PayloadRuleRow({
           {rule.op === "exists" ? (
             <RuleSelect
               items={EXISTS_ITEMS} value={rule.existsValue ? "true" : "false"} disabled={disabled}
-              testId={tid.botWebhookPayloadFilterValue(index)} ariaLabel={`Rule ${index + 1} existence`}
+              testId={tid.botWebhookPayloadFilterValue(index)} ariaLabel={t("people.bots.ruleRuleExistence", { rule: index + 1 })}
               className={`${control} w-full text-xs`}
               onChange={(next) => onUpdate({ existsValue: next === "true" })}
             />
@@ -305,7 +322,7 @@ function PayloadRuleRow({
               <Textarea
                 {...MONO_FIELD_PROPS}
                 data-testid={tid.botWebhookPayloadFilterValue(index)}
-                aria-label={`Rule ${index + 1} values`}
+                aria-label={t("people.bots.ruleRuleValues", { rule: index + 1 })}
                 rows={2}
                 value={rule.value}
                 onChange={(e) => onUpdate({ value: e.target.value })}
@@ -313,13 +330,13 @@ function PayloadRuleRow({
                 disabled={disabled}
                 className="min-h-11 resize-none font-mono text-xs sm:min-h-12"
               />
-              <p className="text-xs leading-4 text-muted-foreground">Comma or newline separated</p>
+              <p className="text-xs leading-4 text-muted-foreground">{t("people.bots.commaOrNewlineSeparated")}</p>
             </div>
           ) : (
             <Input
               {...MONO_FIELD_PROPS}
               data-testid={tid.botWebhookPayloadFilterValue(index)}
-              aria-label={`Rule ${index + 1} value`}
+              aria-label={t("people.bots.ruleRuleValue", { rule: index + 1 })}
               value={rule.value}
               onChange={(e) => onUpdate({ value: e.target.value })}
               placeholder={rule.op === "contains" ? "deploy" : "Cache Cleanup"}
@@ -344,6 +361,7 @@ export function BotWebhookFilterFields({
   onChange: (next: WebhookFilterDraft) => void
   disabled: boolean
 }) {
+  const t = useT()
   const idPrefix = useId()
   const ruleCount = draft.payloadRules.length
   const atMaxRules = ruleCount >= BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES
@@ -355,7 +373,7 @@ export function BotWebhookFilterFields({
   return (
     <div className="space-y-4 pt-1">
       <div className="space-y-1.5">
-        <Label htmlFor="bot-webhook-event-filter" className="text-xs text-muted-foreground">Events to allow</Label>
+        <Label htmlFor="bot-webhook-event-filter" className="text-xs text-muted-foreground">{t("people.bots.eventsToAllow")}</Label>
         <Textarea
           {...MONO_FIELD_PROPS}
           id="bot-webhook-event-filter" data-testid={tid.botWebhookEventFilterInput} rows={2}
@@ -364,7 +382,7 @@ export function BotWebhookFilterFields({
           disabled={disabled} className="font-mono text-xs"
         />
         <p className="text-xs leading-5 text-muted-foreground">
-          {EVENT_HINTS[provider] ?? "Comma or newline separated. Match an exact event (event.action) or a parent prefix (event). Leave empty to allow all."}
+          {t(EVENT_HINT_KEYS[provider] ?? "people.bots.commaOrNewlineSeparatedMatchAn")}
         </p>
       </div>
 
@@ -373,21 +391,21 @@ export function BotWebhookFilterFields({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <span className="text-xs font-medium text-foreground">Match rules</span>
+            <span className="text-xs font-medium text-foreground">{t("people.bots.matchRules")}</span>
             {ruleCount > 0 ? <span className="text-xs tabular-nums text-muted-foreground">{ruleCount} / {BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES}</span> : null}
           </div>
           {ruleCount > 0 ? (
             <Tabs value={draft.payloadMatch} onValueChange={(v) => { if (v === "all" || v === "any") onChange({ ...draft, payloadMatch: v }) }}>
-              <TabsList aria-label="Match rule mode" className="w-fit scrollbar-none">
-                <TabsTrigger value="all" disabled={disabled} data-testid={tid.botWebhookPayloadFilterMatch("all")} className="text-xs">All rules</TabsTrigger>
-                <TabsTrigger value="any" disabled={disabled} data-testid={tid.botWebhookPayloadFilterMatch("any")} className="text-xs">Any rule</TabsTrigger>
+              <TabsList aria-label={t("people.bots.matchRuleMode")} className="w-fit scrollbar-none">
+                <TabsTrigger value="all" disabled={disabled} data-testid={tid.botWebhookPayloadFilterMatch("all")} className="text-xs">{t("people.bots.allRules")}</TabsTrigger>
+                <TabsTrigger value="any" disabled={disabled} data-testid={tid.botWebhookPayloadFilterMatch("any")} className="text-xs">{t("people.bots.anyRule")}</TabsTrigger>
               </TabsList>
             </Tabs>
           ) : null}
         </div>
 
         {ruleCount === 0 ? (
-          <p className="text-xs leading-5 text-muted-foreground">Filter incoming events by field value before waking this bot.</p>
+          <p className="text-xs leading-5 text-muted-foreground">{t("people.bots.filterIncomingEventsByFieldValue")}</p>
         ) : (
           <div className="space-y-2.5">
             {draft.payloadRules.map((rule, index) => (
@@ -413,10 +431,10 @@ export function BotWebhookFilterFields({
               onChange({ ...draft, payloadRules: [...draft.payloadRules, { id, path: "", op: "eq", value: "", existsValue: true }] })
             }}
           >
-            <Plus className="size-3.5" aria-hidden />Add rule
+            <Plus className="size-3.5" aria-hidden />{t("people.bots.addRule")}
           </Button>
           {atMaxRules ? (
-            <span className="text-xs text-muted-foreground">Limit reached ({BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES}/{BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES})</span>
+            <span className="text-xs text-muted-foreground">{t("people.bots.limitReachedCountMax", { count: BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES, max: BOT_WEBHOOK_PAYLOAD_FILTER_MAX_RULES })}</span>
           ) : null}
         </div>
       </div>
@@ -424,27 +442,27 @@ export function BotWebhookFilterFields({
       <Separator />
 
       <div className="space-y-2.5">
-        <span className="block text-xs font-medium text-foreground">Limit duplicate alerts</span>
+        <span className="block text-xs font-medium text-foreground">{t("people.bots.limitDuplicateAlerts")}</span>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
           <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-coalesce-sec`} className="text-xs text-muted-foreground">Cooldown (sec)</Label>
+            <Label htmlFor={`${idPrefix}-coalesce-sec`} className="text-xs text-muted-foreground">{t("people.bots.cooldownSec")}</Label>
             <Input
               id={`${idPrefix}-coalesce-sec`} data-testid={tid.botWebhookCoalesceWindow}
               type="number" inputMode="numeric" step={1}
               min={BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC} max={BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC}
               value={draft.coalesceWindowSec} onChange={(e) => onChange({ ...draft, coalesceWindowSec: e.target.value })}
-              placeholder="Disabled" aria-invalid={Boolean(windowError || missingWindowForKeyPath)}
+              placeholder={t("people.bots.disabled")} aria-invalid={Boolean(windowError || missingWindowForKeyPath)}
               disabled={disabled} className={`${control} font-mono text-xs tabular-nums`}
             />
             {windowError || missingWindowForKeyPath ? (
               <p role="alert" className="text-xs leading-4 text-destructive">
-                {windowError ?? `Set ${BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC}–${BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC}s cooldown`}
+                {windowError ?? t("people.bots.setMinMaxsCooldown", { min: BOT_WEBHOOK_COALESCE_MIN_WINDOW_SEC, max: BOT_WEBHOOK_COALESCE_MAX_WINDOW_SEC })}
               </p>
             ) : null}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor={`${idPrefix}-coalesce-key`} className="text-xs text-muted-foreground">Group by field (optional)</Label>
+            <Label htmlFor={`${idPrefix}-coalesce-key`} className="text-xs text-muted-foreground">{t("people.bots.groupByFieldOptional")}</Label>
             <Input
               {...MONO_FIELD_PROPS}
               id={`${idPrefix}-coalesce-key`} data-testid={tid.botWebhookCoalesceKeyPath}
@@ -456,7 +474,7 @@ export function BotWebhookFilterFields({
           </div>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
-          First matching event fires immediately; duplicates within the window are skipped. Leave blank to group duplicates by event type.
+          {t("people.bots.firstMatchingEventFiresImmediatelyDuplicates")}
         </p>
       </div>
     </div>

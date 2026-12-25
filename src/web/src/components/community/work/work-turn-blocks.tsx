@@ -25,6 +25,7 @@ import { FLIGHT_EASE } from "@/lib/motion/lightbox-flight"
 import { cn } from "@/lib/utils"
 import { WorkRunningBars } from "./work-running-bars"
 import { useWorkTurnRetry } from "./work-turn-retry-context"
+import { useT, translate } from "@/lib/i18n"
 
 const MUTED_ROW_BTN = "flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-5 sm:min-h-0 sm:py-0"
 
@@ -37,10 +38,10 @@ function stripLeadingBlankLines(text: string): string {
 }
 
 function toolActionVerb(category: WorkToolCallBlock["category"], isRunning: boolean, fallbackName: string): string {
-  if (category === "edit") return isRunning ? "Editing" : "Edited"
-  if (category === "command") return isRunning ? "Running" : "Ran"
-  if (category === "read") return isRunning ? "Reading" : "Read"
-  if (category === "search") return isRunning ? "Searching" : "Searched"
+  if (category === "edit") return isRunning ? translate("chat.work.editingVerb") : translate("chat.work.edited")
+  if (category === "command") return isRunning ? translate("chat.work.runningVerb") : translate("chat.work.ran")
+  if (category === "read") return isRunning ? translate("chat.work.readingVerb") : translate("chat.work.readDone")
+  if (category === "search") return isRunning ? translate("chat.work.searching") : translate("chat.work.searched")
   return fallbackName
 }
 
@@ -80,6 +81,7 @@ const ToolCallRow = memo(function ToolCallRow({
   block: WorkToolCallBlock
   workspaceCwd?: string | null
 }) {
+  const t = useT()
   const isRunning = block.status === "running"
   const isError = block.status === "error"
   const Icon = toolCategoryIcon(block.category)
@@ -113,7 +115,7 @@ const ToolCallRow = memo(function ToolCallRow({
         )}
         {block.category === "command" && !isRunning && (
           <span className={cn("inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap", isError ? "text-destructive" : "text-(--status-online)")}>
-            {isError ? "Failed" : <Check className="size-3" />}
+            {isError ? t("chat.work.failed") : <Check className="size-3" />}
           </span>
         )}
       </div>
@@ -212,6 +214,7 @@ const WorkTurnTraceFold = memo(function WorkTurnTraceFold({
   startedAtMs?: number | null
   workspaceCwd?: string | null
 }) {
+  const t = useT()
   const [expanded, setExpanded] = useState(false)
   const [hasExpanded, setHasExpanded] = useState(false)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -251,19 +254,19 @@ const WorkTurnTraceFold = memo(function WorkTurnTraceFold({
     if (summary.lastBlock?.kind === "reasoning") {
       return {
         Icon: Brain,
-        label: extractLiveThoughtLine(summary.lastBlock.text) ?? "Thinking…",
+        label: extractLiveThoughtLine(summary.lastBlock.text) ?? t("chat.work.thinkingDots"),
       }
     }
     return {
       Icon: Brain,
-      label: "Thinking…",
+      label: t("chat.work.thinkingDots"),
     }
-  }, [isWorkActive, summary.lastBlock, summary.lastRunningTool, workspaceCwd])
+  }, [isWorkActive, summary.lastBlock, summary.lastRunningTool, workspaceCwd, t])
 
   const settledLabel =
     summary.toolCount === 0
-      ? (formattedDuration ? `Thought for ${formattedDuration}` : "Thought")
-      : (formattedDuration ? `Worked for ${formattedDuration}` : "Worked")
+      ? (formattedDuration ? t("chat.work.thoughtFor", { duration: formattedDuration }) : t("chat.work.thought"))
+      : (formattedDuration ? t("chat.work.workedFor", { duration: formattedDuration }) : t("chat.work.worked"))
 
   const LiveIcon = liveStatus?.Icon ?? Brain
 
@@ -361,7 +364,7 @@ const WorkTurnTraceFold = memo(function WorkTurnTraceFold({
                             <Brain className="size-3.5 text-muted-foreground/65" />
                           </span>
                           <span className={cn(isLiveReasoning && "alook-work-shimmer")}>
-                            {isLiveReasoning ? "Thinking" : "Thought"}
+                            {isLiveReasoning ? t("chat.work.thinking") : t("chat.work.thought")}
                           </span>
                         </div>
                         {block.text.trim() && (
@@ -439,6 +442,7 @@ export const WorkTurnBlocks = memo(function WorkTurnBlocks({
   retryDisabled?: boolean
   retryDisabledReason?: string
 }) {
+  const t = useT()
   const retryContext = useWorkTurnRetry()
   const segments = useMemo(() => partitionTurnBlocks(blocks), [blocks])
   const lastWorkSegmentIdx = useMemo(() => {
@@ -483,7 +487,7 @@ export const WorkTurnBlocks = memo(function WorkTurnBlocks({
             role="status"
             className="sr-only"
           >
-            Working
+            {t("chat.work.working")}
           </span>
         )
       )}
@@ -552,7 +556,7 @@ export const WorkTurnBlocks = memo(function WorkTurnBlocks({
               <AlertCircle className="size-3" />
             </span>
             <span className="min-w-0 pt-0.5 leading-snug wrap-anywhere text-foreground/90">
-              {error || "Reply failed"}
+              {error || t("chat.common.replyFailed")}
             </span>
           </div>
           {effectiveOnRetry && (
@@ -561,13 +565,13 @@ export const WorkTurnBlocks = memo(function WorkTurnBlocks({
               variant="outline"
               size="xs"
               disabled={effectiveRetryDisabled}
-              title={effectiveRetryDisabled ? (effectiveRetryDisabledReason ?? "Machine offline") : "Retry last prompt"}
+              title={effectiveRetryDisabled ? (effectiveRetryDisabledReason ?? t("chat.common.machineOffline")) : t("chat.common.retryLastPrompt")}
               data-testid="work-turn-retry-button"
               onClick={effectiveOnRetry}
               className="min-h-8 shrink-0 gap-1 px-2.5 text-xs sm:min-h-7"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
-              <span>Retry</span>
+              <span>{t("todos.retry")}</span>
             </Button>
           )}
         </div>
@@ -575,7 +579,7 @@ export const WorkTurnBlocks = memo(function WorkTurnBlocks({
       {status === "interrupted" && (
         <div data-slot="work-turn-interrupted" className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground sm:h-5 sm:min-h-0">
           <SquareSlash className="size-3.5 shrink-0 text-muted-foreground/65" />
-          <span>{formattedTurnDuration ? `Stopped after ${formattedTurnDuration}` : "Stopped"}</span>
+          <span>{formattedTurnDuration ? t("chat.work.stoppedAfter", { duration: formattedTurnDuration }) : t("chat.common.stopped")}</span>
         </div>
       )}
     </div>

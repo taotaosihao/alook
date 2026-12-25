@@ -16,6 +16,7 @@ import { isAbortError } from "@/lib/errors"
 import { tid } from "@/lib/community/testids"
 import type { OpenProfile } from "./profile-types"
 import styles from "./bot-creation-request-card.module.css"
+import { useT } from "@/lib/i18n"
 
 export function BotCreationRequestCard({ request, messageId, viewerUserId, onOpenProfile }: {
   request: BotCreationPayload
@@ -23,6 +24,7 @@ export function BotCreationRequestCard({ request, messageId, viewerUserId, onOpe
   viewerUserId?: string
   onOpenProfile?: OpenProfile
 }) {
+  const t = useT()
   const decide = useBotCreationDecision()
   const count = request.bots.length
   const pending = request.status === "pending"
@@ -35,9 +37,9 @@ export function BotCreationRequestCard({ request, messageId, viewerUserId, onOpe
 
   return (
     <section className={`flex w-full min-w-0 flex-col ${count > 1 ? "max-w-2xl" : "max-w-80"}`}
-      aria-label="Bot creation request" data-testid={tid.botCreationRequestCard} data-request-status={request.status}>
+      aria-label={t("people.social.botCreationRequest")} data-testid={tid.botCreationRequestCard} data-request-status={request.status}>
       <ScrollArea.Root className={count > 1 ? "-ml-2 min-w-0 pb-4" : "-ml-2 min-w-0"} data-swipe-ignore="">
-        <ScrollArea.Viewport role="group" aria-label="Proposed bots" tabIndex={0}
+        <ScrollArea.Viewport role="group" aria-label={t("people.social.proposedBots")} tabIndex={0}
           className="min-w-0 snap-x snap-mandatory scroll-px-2 overscroll-x-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
           <ScrollArea.Content className="flex gap-4 p-2">
             {request.bots.map((bot) => <BotProposal key={bot.itemId} bot={bot} status={request.status} onOpenProfile={onOpenProfile} />)}
@@ -50,28 +52,29 @@ export function BotCreationRequestCard({ request, messageId, viewerUserId, onOpe
       {actionable ? (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">
-            Approving creates {count === 1 ? "a new bot" : `${count} new bots`} on your machine.
+            {t(count === 1 ? "people.social.approvingCreatesOne" : "people.social.approvingCreatesMany", { count })}
           </p>
           {error && <p role="alert" className="wrap-anywhere text-sm text-destructive">{error.message}</p>}
           <div className="flex justify-start gap-2" aria-busy={decide.isPending}>
             <Button size="lg" disabled={decide.isPending}
               data-testid={tid.botCreationApprove} onClick={() => submit("approve")}>
-              {decide.isPending && decide.variables?.decision === "approve" ? "Creating…" : `Create ${count === 1 ? "bot" : `${count} bots`}`}
+              {decide.isPending && decide.variables?.decision === "approve" ? t("people.common.creating") : t(count === 1 ? "people.social.createBotsOne" : "people.social.createBotsMany", { count })}
             </Button>
             <Button size="lg" variant="ghost" disabled={decide.isPending}
               data-testid={tid.botCreationDecline} onClick={() => submit("decline")}>
-              {decide.isPending && decide.variables?.decision === "decline" ? "Declining…" : "Decline"}
+              {decide.isPending && decide.variables?.decision === "decline" ? t("people.common.declining") : t("people.common.decline")}
             </Button>
           </div>
         </div>
       ) : !pending ? null : <p role="status" className="text-xs font-medium text-muted-foreground">
-        Waiting for your owner’s decision
+        {t("people.common.waitingForYourOwnersDecision")}
       </p>}
     </section>
   )
 }
 
 function BotProposal({ bot, status, onOpenProfile }: { bot: BotCreationItem; status: BotCreationPayload["status"]; onOpenProfile?: OpenProfile }) {
+  const t = useT()
   const identity = bot.createdBot
   const canonical = useCanonicalCommunityProfile(identity?.id)
   const name = canonical?.name ?? identity?.name ?? bot.name
@@ -85,7 +88,7 @@ function BotProposal({ bot, status, onOpenProfile }: { bot: BotCreationItem; sta
     {status !== "pending" && (
       <RubberStamp
         label={status === "approved" ? "APPROVED" : "DECLINED"}
-        ariaLabel={status === "approved" ? "Approved" : "Declined"}
+        ariaLabel={status === "approved" ? t("people.common.approved") : t("people.common.declined")}
         tone={status === "approved" ? "pass" : "destructive"}
         className="absolute right-3 top-3 z-10"
       />
@@ -109,20 +112,20 @@ function BotProposal({ bot, status, onOpenProfile }: { bot: BotCreationItem; sta
         : <p title={name} className="flex min-w-0 shrink-0 items-baseline text-lg font-semibold leading-tight tracking-[-0.015em]">{heading}</p>}
       <OverlayScrollArea
         className="mt-2 flex min-h-0 flex-1 flex-col"
-        viewportProps={{ tabIndex: 0, "aria-label": `${name} reason` }}
+        viewportProps={{ tabIndex: 0, "aria-label": t("people.social.nameReason", { name }) }}
         viewportClassName="min-h-0 flex-1 overscroll-y-contain rounded-sm pr-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <p className="wrap-anywhere whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{bot.reason}</p>
       </OverlayScrollArea>
       <OverlayScrollArea
         className="mt-3 shrink-0"
-        viewportProps={{ tabIndex: 0, "aria-label": `${name} configuration` }}
+        viewportProps={{ tabIndex: 0, "aria-label": t("people.social.nameConfiguration", { name }) }}
         viewportClassName="max-h-12 overscroll-y-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         contentClassName="flex flex-wrap items-start gap-1.5"
       >
-        <Badge variant="secondary" className={badgeClass} title={`Machine: ${bot.machineName}`}><Monitor aria-hidden className="shrink-0" /><span className="truncate">{bot.machineName}</span></Badge>
-        {bot.model && <Badge variant="secondary" className={badgeClass} title={`Model: ${bot.model}`}><Box aria-hidden className="shrink-0" /><span className="truncate">{bot.model}</span></Badge>}
-        {bot.reasoningEffort && <Badge variant="secondary" className={badgeClass} title={`Effort: ${bot.reasoningEffort}`}><Gauge aria-hidden className="shrink-0" /><span className="truncate">{bot.reasoningEffort}</span></Badge>}
+        <Badge variant="secondary" className={badgeClass} title={t("people.social.machineName", { name: bot.machineName })}><Monitor aria-hidden className="shrink-0" /><span className="truncate">{bot.machineName}</span></Badge>
+        {bot.model && <Badge variant="secondary" className={badgeClass} title={t("people.social.modelName", { name: bot.model })}><Box aria-hidden className="shrink-0" /><span className="truncate">{bot.model}</span></Badge>}
+        {bot.reasoningEffort && <Badge variant="secondary" className={badgeClass} title={t("people.social.effortName", { name: bot.reasoningEffort })}><Gauge aria-hidden className="shrink-0" /><span className="truncate">{bot.reasoningEffort}</span></Badge>}
       </OverlayScrollArea>
     </div>
   </article>

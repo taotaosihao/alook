@@ -10,6 +10,7 @@ import type { CodeHighlightResult } from "@/lib/community/messages/code-highligh
 import { formatCodeLanguageLabel, type ShikiLanguage } from "@/lib/community/media/attachment-presentation"
 import { tid } from "@/lib/community/testids"
 import { HighlightedCodeScrollArea, useCodeHighlightQuery } from "./message-block-sheet-shell"
+import { useT } from "@/lib/i18n"
 
 export function CodePreview({
   content,
@@ -18,6 +19,7 @@ export function CodePreview({
   content: string
   language: ShikiLanguage | null
 }) {
+  const t = useT()
   const source = useCommunityViewSource(`code-preview:${language ?? "plain"}:${content}`)
   const query = useCodeHighlightQuery(content, language)
   const highlight: CodeHighlightResult = query.data ?? { kind: "plain", lines: null, reason: null }
@@ -46,7 +48,7 @@ export function CodePreview({
   }
 
   const label = formatCodeLanguageLabel(language)
-  const status = query.isFetching ? "Highlighting…" : highlight.reason
+  const status = query.isFetching ? t("chat.block.highlighting") : highlight.reason
 
   return (
     <section data-testid={tid.codePreview} className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -68,7 +70,7 @@ export function CodePreview({
           onClick={() => setWrap((value) => !value)}
         >
           <WrapText className="size-3.5" />
-          Wrap
+          {t("chat.block.wrap")}
         </Button>
         <Button
           data-testid={tid.codePreviewCopy}
@@ -76,10 +78,10 @@ export function CodePreview({
           variant="ghost"
           size="sm"
           onClick={() => void copyContent()}
-          aria-label={copyState === "failed" ? "Copy failed" : copyState === "copied" ? "Copied" : "Copy source"}
+          aria-label={copyState === "failed" ? t("machines.copyFailed") : copyState === "copied" ? t("machines.copied") : t("chat.block.copySource")}
         >
           {copyState === "copied" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copyState === "copied" ? "Copied" : copyState === "failed" ? "Retry copy" : "Copy"}
+          {copyState === "copied" ? t("machines.copied") : copyState === "failed" ? t("chat.common.retryCopy") : t("chat.common.copy")}
         </Button>
       </div>
       <HighlightedCodeScrollArea

@@ -1,4 +1,5 @@
 import { isSilentWorkReplyText, type WorkTextBlock, type WorkToolCallBlock, type WorkTurnBlock } from "@alook/shared"
+import { translate } from "@/lib/i18n"
 
 const MAX_THOUGHT_LINE_LENGTH = 84
 const MAX_INLINE_TARGET_LENGTH = 56
@@ -156,12 +157,12 @@ export function formatWorkTurnCopyText(
 
 export function formatTurnDuration(ms: number | null | undefined): string | null {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return null
-  if (ms < 1000) return "<1s"
+  if (ms < 1000) return translate("chat.work.underSecond")
   const totalSeconds = Math.round(ms / 1000)
-  if (totalSeconds < 60) return `${totalSeconds}s`
+  if (totalSeconds < 60) return translate("chat.work.seconds", { s: totalSeconds })
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
-  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+  return seconds > 0 ? translate("chat.work.minutesSeconds", { m: minutes, s: seconds }) : translate("chat.work.minutes", { m: minutes })
 }
 
 function normalizeMacPath(rawPath: string): string {
@@ -215,7 +216,7 @@ function formatToolGroupLabel(
   workspaceCwd?: string | null,
 ): string {
   if (category === "search") {
-    return `Searched ${calls.length} queries`
+    return translate("chat.work.searchedQueries", { count: calls.length })
   }
   const uniqueFiles = new Set<string>()
   let resolvedCount = 0
@@ -227,10 +228,10 @@ function formatToolGroupLabel(
     }
   }
   if (uniqueFiles.size === 1 && resolvedCount === calls.length) {
-    return `Read ${calls.length} times`
+    return translate("chat.work.readTimes", { count: calls.length })
   }
   const fileCount = uniqueFiles.size > 0 && resolvedCount === calls.length ? uniqueFiles.size : calls.length
-  return `Read ${fileCount} files`
+  return translate("chat.work.readFiles", { count: fileCount })
 }
 
 function isGroupableReadOrSearch(
@@ -481,32 +482,32 @@ export function formatLiveToolStatus(
   const name = call.name.trim()
   if (call.category === "command") {
     const program = call.target ? commandProgramName(call.target, workspaceCwd) : ""
-    return program ? `Running ${program}` : name ? `Running ${name}` : "Running command"
+    return program ? translate("chat.work.runningNamed", { name: program }) : name ? translate("chat.work.runningNamed", { name }) : translate("chat.work.runningCommand")
   }
   if (call.category === "read") {
     const rel = call.target ? formatWorkspaceRelativePath(call.target, workspaceCwd) : ""
-    return rel ? `Reading ${truncateInline(rel, MAX_INLINE_TARGET_LENGTH)}` : name ? `Running ${name}` : "Reading file"
+    return rel ? translate("chat.work.readingNamed", { name: truncateInline(rel, MAX_INLINE_TARGET_LENGTH) }) : name ? translate("chat.work.runningNamed", { name }) : translate("chat.work.readingFile")
   }
   if (call.category === "edit") {
     const rel = call.target ? formatWorkspaceRelativePath(call.target, workspaceCwd) : ""
-    return rel ? `Editing ${truncateInline(rel, MAX_INLINE_TARGET_LENGTH)}` : name ? `Running ${name}` : "Editing file"
+    return rel ? translate("chat.work.editingNamed", { name: truncateInline(rel, MAX_INLINE_TARGET_LENGTH) }) : name ? translate("chat.work.runningNamed", { name }) : translate("chat.work.editingFile")
   }
   if (call.category === "search") {
     const target = call.target?.trim() ?? ""
-    if (!target) return name ? `Running ${name}` : "Searching"
+    if (!target) return name ? translate("chat.work.runningNamed", { name }) : translate("chat.work.searching")
     if (target.startsWith("/")) {
-      return `Searching ${truncateInline(formatWorkspaceRelativePath(target, workspaceCwd), MAX_INLINE_TARGET_LENGTH)}`
+      return translate("chat.work.searchingNamed", { query: truncateInline(formatWorkspaceRelativePath(target, workspaceCwd), MAX_INLINE_TARGET_LENGTH) })
     }
     if ((target.startsWith("\"") && target.endsWith("\"")) || (target.startsWith("'") && target.endsWith("'"))) {
-      return `Searching ${truncateInline(target, MAX_INLINE_TARGET_LENGTH)}`
+      return translate("chat.work.searchingNamed", { query: truncateInline(target, MAX_INLINE_TARGET_LENGTH) })
     }
-    return `Searching "${truncateInline(target, MAX_INLINE_TARGET_LENGTH - 2)}"`
+    return translate("chat.work.searchingQuoted", { query: truncateInline(target, MAX_INLINE_TARGET_LENGTH - 2) })
   }
   const target = formatToolDisplayTarget(call, workspaceCwd)
   if (name && target) {
     return `${name} ${truncateInline(target, MAX_INLINE_TARGET_LENGTH)}`
   }
-  return name ? `Running ${name}` : "Working"
+  return name ? translate("chat.work.runningNamed", { name }) : translate("chat.work.working")
 }
 
 function stripMarkdownTokens(text: string): string {

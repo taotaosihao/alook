@@ -20,16 +20,17 @@ import {
   nativeOauthBrowserDeps,
   type NativeOauthView,
 } from "@/lib/native-oauth-client"
+import { useT } from "@/lib/i18n"
 
 const messages = {
-  start_failed: "Couldn't open sign-in. Try again.",
-  expired: "This sign-in attempt expired. Try again.",
-  denied: "Sign-in was cancelled in your browser. You can try again.",
-  invalid_callback: "That sign-in link wasn't valid. Waiting for your browser to finish.",
-  handoff_incomplete: "Sign-in finished in your browser, but didn't return to Alook. Open Alook from your browser or try again.",
-  retry_required: "Couldn't confirm sign-in. Try again to start a new attempt.",
-  unavailable: "Sign-in is unavailable. Try again or use email.",
-  apple_update_required: "Update Alook to continue with Apple. GitHub, Google, and email still work.",
+  start_failed: "app.auth.native.startFailed",
+  expired: "app.auth.native.expired",
+  denied: "app.auth.native.denied",
+  invalid_callback: "app.auth.native.invalidCallback",
+  handoff_incomplete: "app.auth.native.handoffIncomplete",
+  retry_required: "app.auth.native.retryRequired",
+  unavailable: "app.auth.native.unavailable",
+  apple_update_required: "app.auth.native.appleUpdateRequired",
 } as const
 
 function buildOauthErrorCallbackUrl(provider: NativeOauthProvider, postLoginUrl: string): string {
@@ -61,6 +62,7 @@ export function SocialSignIn({
   getEntrySource?: () => AuthEntrySource
   onStart?: () => void
 }) {
+  const t = useT()
   const controller = useRef<ReturnType<typeof createNativeOauthController> | null>(null)
   const [localNative, setLocalNative] = useAtom(useCreateAtom<NativeOauthView | null>(null))
   const browserState = useCreateAtom<{ provider: NativeOauthProvider | null; failed: boolean }>({ provider: null, failed: false })
@@ -148,17 +150,17 @@ export function SocialSignIn({
   const unsupported = native?.phase === "unsupported"
   const appleUpdateRequired = native?.message === "apple_update_required"
   const text = browser.failed
-    ? messages.start_failed
+    ? t(messages.start_failed)
     : unsupported
-    ? "Update Alook to use social sign-in. You can still use email."
+    ? t("app.auth.native.updateSocial")
     : native?.message
-    ? messages[native.message]
+    ? t(messages[native.message])
     : native?.phase === "preparing"
-    ? "Opening sign-in in your browser…"
+    ? t("app.auth.native.opening")
     : native?.phase === "exchanging" || native?.phase === "checking_status"
-    ? "Confirming sign-in…"
+    ? t("app.auth.native.confirming")
     : native?.phase === "waiting"
-    ? "Finish signing in in your browser."
+    ? t("app.auth.native.finish")
     : undefined
 
   const providers: {
@@ -171,7 +173,7 @@ export function SocialSignIn({
       ? [
           {
             id: "github" as const,
-            label: "Continue with GitHub",
+            label: t("app.auth.withGithub"),
             disabled: busy || unsupported,
             icon: <SiGithub className="size-4" aria-hidden />,
           },
@@ -181,7 +183,7 @@ export function SocialSignIn({
       ? [
           {
             id: "google" as const,
-            label: "Continue with Google",
+            label: t("app.auth.withGoogle"),
             disabled: busy || unsupported,
             icon: <SiGoogle className="size-4" aria-hidden />,
           },
@@ -191,7 +193,7 @@ export function SocialSignIn({
       ? [
           {
             id: "apple" as const,
-            label: "Continue with Apple",
+            label: t("app.auth.withApple"),
             disabled: busy || unsupported || appleUpdateRequired,
             icon: <SiApple className="size-4" aria-hidden />,
           },
@@ -236,7 +238,7 @@ export function SocialSignIn({
                   data-testid={`last-used-${provider.id}`}
                   className="pointer-events-none absolute -top-2 right-3 rounded-md border border-border bg-background px-1.5 text-[10px] leading-4 font-medium text-muted-foreground peer-disabled:opacity-50"
                 >
-                  Last used
+                  {t("app.auth.lastUsed")}
                 </span>
               ) : null}
             </div>
@@ -268,7 +270,7 @@ export function SocialSignIn({
                   else void controller.current?.cancel()
                 }}
               >
-                Cancel
+                {t("app.cancel")}
               </Button>
             )}
             <Button
@@ -279,7 +281,7 @@ export function SocialSignIn({
               data-testid="native-oauth-retry"
               onClick={() => start(native.attempt?.provider ?? lastProvider)}
             >
-              Try again
+              {t("app.tryAgain")}
             </Button>
           </div>
         )}

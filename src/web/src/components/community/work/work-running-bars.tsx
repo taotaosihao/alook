@@ -3,6 +3,7 @@
 import type { WorkSessionUsage, WorkThreadStatus } from "@alook/shared"
 import type { WorkLiveTurnPhase } from "@/stores/community/work-stream"
 import { cn } from "@/lib/utils"
+import { translate } from "@/lib/i18n"
 
 export function WorkRunningBars({
   className,
@@ -39,26 +40,26 @@ export function formatRelativeWorkTime(iso: string | null | undefined): string {
   const ms = Date.parse(iso)
   if (Number.isNaN(ms)) return ""
   const s = Math.max(0, Math.floor((Date.now() - ms) / 1000))
-  if (s < 60) return "now"
-  if (s < 3600) return `${Math.floor(s / 60)}m`
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`
-  return `${Math.floor(s / 86_400)}d`
+  if (s < 60) return translate("chat.tour.now")
+  if (s < 3600) return translate("chat.work.minutes", { m: Math.floor(s / 60) })
+  if (s < 86_400) return translate("chat.work.hours", { h: Math.floor(s / 3600) })
+  return translate("chat.work.days", { d: Math.floor(s / 86_400) })
 }
 
 export function formatElapsedWorkDuration(startedAtMs: number, nowMs: number): string {
   const s = Math.max(0, Math.floor((nowMs - startedAtMs) / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`
+  return s < 60 ? translate("chat.work.seconds", { s }) : translate("chat.work.minutesSeconds", { m: Math.floor(s / 60), s: s % 60 })
 }
 
 export function formatWorkSessionPhase(
   phase?: WorkLiveTurnPhase,
   status?: WorkThreadStatus,
 ): string {
-  if (status === "waiting_input" || phase === "waiting_input") return "Waiting for input"
-  if (phase === "reading") return "Reading"
-  if (phase === "starting") return "Starting…"
-  if (phase === "compacting") return "Summarizing context…"
-  return "Working"
+  if (status === "waiting_input" || phase === "waiting_input") return translate("chat.work.waitingInput")
+  if (phase === "reading") return translate("chat.work.reading")
+  if (phase === "starting") return translate("chat.work.starting")
+  if (phase === "compacting") return translate("chat.work.summarizing")
+  return translate("chat.work.working")
 }
 
 function clampContextPercent(value: number): number {
@@ -105,20 +106,20 @@ export function formatWorkUsageSummary(usage: WorkSessionUsage): {
   const outputTokens = sanitizeTokenCount(usage.outputTokens)
   const totalTokens = inputTokens + outputTokens
   const compact = derivedPercent !== null
-    ? `${Math.round(derivedPercent)}% context`
-    : `${formatWorkTokenCount(totalTokens)} tokens`
+    ? translate("chat.work.contextPercent", { percent: Math.round(derivedPercent) })
+    : translate("chat.work.tokens", { count: formatWorkTokenCount(totalTokens) })
   const detailLines = [
-    `Input ${formatWorkTokenCount(inputTokens)} · Output ${formatWorkTokenCount(outputTokens)}`,
+    translate("chat.work.inOut", { input: formatWorkTokenCount(inputTokens), output: formatWorkTokenCount(outputTokens) }),
   ]
   if (typeof usage.cacheReadTokens === "number" && Number.isFinite(usage.cacheReadTokens) && usage.cacheReadTokens > 0) {
-    detailLines.push(`Cache read ${formatWorkTokenCount(usage.cacheReadTokens)}`)
+    detailLines.push(translate("chat.work.cacheRead", { count: formatWorkTokenCount(usage.cacheReadTokens) }))
   }
   if (typeof usage.cacheWriteTokens === "number" && Number.isFinite(usage.cacheWriteTokens) && usage.cacheWriteTokens > 0) {
-    detailLines.push(`Cache write ${formatWorkTokenCount(usage.cacheWriteTokens)}`)
+    detailLines.push(translate("chat.work.cacheWrite", { count: formatWorkTokenCount(usage.cacheWriteTokens) }))
   }
   if (validContextTokens && validContextWindow) {
     detailLines.push(
-      `Context ${formatWorkTokenCount(usage.contextTokens!)} / ${formatWorkTokenCount(usage.contextWindow!)} (${Math.round(derivedPercent ?? 0)}%)`,
+      translate("chat.work.contextOf", { used: formatWorkTokenCount(usage.contextTokens!), total: formatWorkTokenCount(usage.contextWindow!), percent: Math.round(derivedPercent ?? 0) }),
     )
   }
   return {
@@ -144,7 +145,7 @@ export function WorkMachineLabel({
     <span
       data-slot="work-machine-label"
       data-online={online || undefined}
-      title={dotOnly ? `${label} (${online ? "online" : "offline"})` : label}
+      title={dotOnly ? translate(online ? "chat.work.machineOnline" : "chat.work.machineOffline", { name: label }) : label}
       className={cn("inline-flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground", className)}
     >
       <span

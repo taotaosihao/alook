@@ -12,6 +12,7 @@ import { isAbortError } from "@/lib/errors"
 import { toastApiError } from "@/lib/api/client"
 import type { MarkMessageArgs, PinMessageArgs, UnmarkMessageArgs } from "./message-command-inputs"
 import type { Marked } from "@/lib/community/models/inbox"
+import { translate } from "@/lib/i18n"
 
 function current(assert?: ActiveViewGuard) { try { assert?.(); return true } catch { return false } }
 
@@ -87,7 +88,7 @@ function useMarkCommand<T extends { messageId: string; channelId?: string; asser
     onError: (error, args) => {
       if (isAbortError(error)) return
       try { origin.assert(args.original); args.assertActive?.() } catch { return }
-      toastApiError(error, marked ? "Failed to mark message" : "Failed to unmark message", () => { origin.assert(args.original); args.assertActive?.() })
+      toastApiError(error, marked ? translate("app.message.markError") : translate("app.message.unmarkError"), () => { origin.assert(args.original); args.assertActive?.() })
     },
   })
   const capture = useCallback((input: T): Intent => { input.assertActive?.(); return { ...input, original: origin.begin().token, resources: [communityKeys.messageMarked(input.messageId), communityKeys.inboxMarked()].flatMap((key) => { const query = client.getQueryCache().find({ queryKey: key, exact: true }); return query ? [query] : [] }) } }, [origin, client])
@@ -104,7 +105,7 @@ export function useToggleMark() {
     assertActive?.()
     const pending = client.getMutationCache().findAll({ mutationKey: ["community", "mark-command"], status: "pending", predicate: (mutation) => (mutation.state.variables as { messageId: string }).messageId === messageId }).at(-1)
     const marked = pending ? pending.options.mutationKey?.[2] === true : client.getQueryData<{ marked: boolean }>(communityKeys.messageMarked(messageId))?.marked ?? false
-    if (marked) unmarkMutate({ messageId, assertActive }, { onSuccess: () => { if (current(assertActive)) toast("Removed from marked") } })
-    else markMutate({ channelId, messageId, assertActive }, { onSuccess: () => { if (current(assertActive)) toast("Message marked") } })
+    if (marked) unmarkMutate({ messageId, assertActive }, { onSuccess: () => { if (current(assertActive)) toast(translate("app.message.unmarked")) } })
+    else markMutate({ channelId, messageId, assertActive }, { onSuccess: () => { if (current(assertActive)) toast(translate("app.message.marked")) } })
   }, [client, markMutate, unmarkMutate])
 }

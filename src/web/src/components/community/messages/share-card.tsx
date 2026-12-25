@@ -27,16 +27,17 @@ import { ProviderLogo } from "@/components/brand/provider-logo"
 import { compactRuntimeLabel, formatWorkTurnMetadata } from "@/lib/community/bots/runtime-label"
 import { formatWorkTurnFallbackText } from "@/lib/community/messages/format-selected-messages"
 import { formatWorkTurnCopyText } from "@/lib/community/work/work-turn-presentation"
+import { useT, translate } from "@/lib/i18n"
 
 function shareFileKindMeta(attachment: FileAttachment): {
   label: string
   icon: "video" | "audio" | "html" | "file"
 } {
   const mime = attachment.contentType?.toLowerCase() ?? ""
-  if (mime.startsWith("video/")) return { label: "Video", icon: "video" }
-  if (mime.startsWith("audio/")) return { label: "Audio", icon: "audio" }
-  if (mime === "text/html" || /\.html?$/i.test(attachment.name)) return { label: "HTML preview", icon: "html" }
-  return { label: "File", icon: "file" }
+  if (mime.startsWith("video/")) return { label: translate("chat.common.video"), icon: "video" }
+  if (mime.startsWith("audio/")) return { label: translate("chat.common.audio"), icon: "audio" }
+  if (mime === "text/html" || /\.html?$/i.test(attachment.name)) return { label: translate("chat.block.htmlPreview"), icon: "html" }
+  return { label: translate("chat.common.file"), icon: "file" }
 }
 
 function ShareFileIcon({ kind }: { kind: "video" | "audio" | "html" | "file" }) {
@@ -65,6 +66,7 @@ export const ShareCard = memo(function ShareCard({
   resolvedAssets = null,
   cardRef,
 }: ShareCardProps) {
+  const t = useT()
   const internalRef = useRef<HTMLDivElement | null>(null)
   const setRefs = (node: HTMLDivElement | null) => {
     internalRef.current = node
@@ -138,9 +140,9 @@ export const ShareCard = memo(function ShareCard({
                       >
                         <div className="h-2 w-4 shrink-0 rounded-tl-md border-t-2 border-l-2 border-border" />
                         {msg.replyTo.deleted ? (
-                          <span className="italic">Original message was deleted</span>
+                          <span className="italic">{t("chat.msg.originalWasDeleted")}</span>
                         ) : msg.replyTo.loading || (!replyAuthorName && !msg.replyTo.text) ? (
-                          <span className="italic">Replying to an earlier message</span>
+                          <span className="italic">{t("chat.msg.replyingEarlier")}</span>
                         ) : (
                           <>
                             <span className="shrink-0 font-medium text-foreground/80">
@@ -166,7 +168,7 @@ export const ShareCard = memo(function ShareCard({
                           : (
                             <div data-share-identity-id={msg.authorId} className="size-10 shrink-0">
                               <Avatar
-                                label={author?.name ?? msg.authorName ?? "Deleted user"}
+                                label={author?.name ?? msg.authorName ?? t("chat.common.deletedUser")}
                                 src={author?.avatar}
                                 seed={msg.authorId}
                                 size={40}
@@ -307,7 +309,7 @@ export const ShareCard = memo(function ShareCard({
                                 <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate font-medium">{page.title}</div>
-                                  <div className="text-xs text-muted-foreground">Alook Page</div>
+                                  <div className="text-xs text-muted-foreground">{t("chat.msg.alookPage")}</div>
                                 </div>
                               </div>
                             ))}

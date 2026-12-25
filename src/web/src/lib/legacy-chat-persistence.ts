@@ -1,3 +1,5 @@
+import { translate } from "@/lib/i18n"
+
 const LEGACY_PREFIX = "alook-chat-cache-"
 
 function assertRead(signal?: AbortSignal) {
@@ -6,7 +8,7 @@ function assertRead(signal?: AbortSignal) {
 
 async function legacyDatabaseNames(): Promise<string[]> {
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
-    throw new Error("Local cache could not be listed on this browser. Device cache has not been fully cleared.")
+    throw new Error(translate("app.cache.listUnsupported"))
   }
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
@@ -16,7 +18,7 @@ async function legacyDatabaseNames(): Promise<string[]> {
     ])
     return databases.flatMap((database) => database.name?.startsWith(LEGACY_PREFIX) ? [database.name] : [])
   } catch {
-    throw new Error("Local cache could not be listed. Close other tabs and try again; device cache has not been fully cleared.")
+    throw new Error(translate("app.cache.listError"))
   } finally {
     clearTimeout(timeout)
   }
@@ -27,11 +29,11 @@ async function readLegacyDatabaseBytes(name: string, signal?: AbortSignal): Prom
   return new Promise<number>((resolve, reject) => {
     const request = indexedDB.open(name)
     let finished = false
-    const timeout = setTimeout(() => fail(new Error("Local cache could not be read. Close other tabs and try again.")), 5000)
+    const timeout = setTimeout(() => fail(new Error(translate("app.cache.readError"))), 5000)
     const fail = (error: unknown) => { finished = true; clearTimeout(timeout); reject(error) }
     request.onupgradeneeded = () => request.transaction?.abort()
     request.onerror = () => fail(request.error)
-    request.onblocked = () => fail(new Error("Local cache is busy. Close other tabs and try again."))
+    request.onblocked = () => fail(new Error(translate("app.cache.busy")))
     request.onsuccess = () => {
       const db = request.result
       if (finished) { db.close(); return }
@@ -74,9 +76,9 @@ export async function clearLegacyChatCaches(): Promise<void> {
   const names = await legacyDatabaseNames()
   for (const name of names) await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name)
-    const timeout = setTimeout(() => reject(new Error("Local cache deletion timed out. Close other tabs and try again; device cache has not been fully cleared.")), 5000)
+    const timeout = setTimeout(() => reject(new Error(translate("app.cache.deleteTimeout"))), 5000)
     request.onsuccess = () => { clearTimeout(timeout); resolve() }
     request.onerror = () => { clearTimeout(timeout); reject(request.error) }
-    request.onblocked = () => { clearTimeout(timeout); reject(new Error("Close other tabs using Alook and try again. Device cache has not been fully cleared.")) }
+    request.onblocked = () => { clearTimeout(timeout); reject(new Error(translate("app.cache.otherTabs"))) }
   })
 }

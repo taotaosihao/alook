@@ -1,6 +1,7 @@
+import { translate } from "@/lib/i18n"
+
 const backendLabels = new Map([
   ["claude", "Claude"],
-  ["codex", "Codex (automatic)"],
   ["codex-app", "Codex App"],
   ["codex-cli", "Codex CLI"],
   ["cursor", "Cursor"],
@@ -24,6 +25,7 @@ const compactBackendLabels = new Map([
 ])
 
 export function runtimeLabel(runtime: string): string {
+  if (runtime === "codex") return translate("people.bots.codexAutomatic")
   return backendLabels.get(runtime) ?? runtime
 }
 
@@ -41,7 +43,7 @@ const CLAUDE_BARE_ALIAS_RE = /^(sonnet|opus|haiku)$/i
 
 export function formatWorkModelShortLabel(raw: string): string {
   const trimmed = raw.trim()
-  if (!trimmed) return "Default"
+  if (!trimmed) return translate("people.bots.default")
   const normalized = trimmed
     .replace(SLASH_PROVIDER_PREFIX_RE, "")
     .replace(DOT_PROVIDER_PREFIX_RE, "")

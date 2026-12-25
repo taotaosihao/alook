@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/swipe-gesture-policy"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT, type MessageKey } from "@/lib/i18n"
 import styles from "./community-inbox-popover.module.css"
 
 const AXIS_LOCK_PX = 8
@@ -29,6 +30,11 @@ const SWIPE_FLICK_DISTANCE_PX = 24
 const SWIPE_FLICK_VELOCITY = 0.3
 const SETTLE_DURATION_MS = 290
 const FALLBACK_DECK_WIDTH_PX = 340
+
+const DECK_ITEM_KEYS = {
+  "unread channel": { next: "app.deck.nextUnread", previous: "app.deck.previousUnread", position: "app.deck.unreadPosition", dots: "app.deck.unreadCard" },
+  "marked message": { next: "app.deck.nextMarked", previous: "app.deck.previousMarked", position: "app.deck.markedPosition", dots: "app.deck.markedCard" },
+} as const satisfies Record<string, Record<string, MessageKey>>
 
 function isTouchLikePointer(event: ReactPointerEvent<HTMLElement>): boolean {
   return event.isPrimary && (event.pointerType === "touch" || event.pointerType === "pen")
@@ -72,7 +78,7 @@ type InboxUnreadCardDeckProps<T> = {
   ) => ReactNode
   promotedKey?: string | null
   leadingCardOffset?: number
-  itemLabel?: string
+  itemLabel?: keyof typeof DECK_ITEM_KEYS
   activeSlotRef?: (node: HTMLDivElement | null) => void
   className?: string
 }
@@ -98,6 +104,8 @@ export function InboxUnreadCardDeck<T>({
   activeSlotRef,
   className,
 }: InboxUnreadCardDeckProps<T>) {
+  const t = useT()
+  const itemKeys = DECK_ITEM_KEYS[itemLabel]
   const [entering, setEntering] = useState(true)
   const viewportRef = useRef<HTMLDivElement>(null)
   const dotsPillRef = useRef<HTMLDivElement>(null)
@@ -744,12 +752,12 @@ export function InboxUnreadCardDeck<T>({
                 ? tid.inboxDeckPrev
                 : undefined
             const peekAriaLabel = leadingCardOffset > 0 && index < leadingCardOffset
-              ? "Inbox triage suggestion"
+              ? t("app.deck.triage")
               : slot === 1
-                ? `Next ${itemLabel}`
+                ? t(itemKeys.next)
                 : slot === -1
-                  ? `Previous ${itemLabel}`
-                  : `${itemLabel[0]!.toUpperCase()}${itemLabel.slice(1)} ${index + 1 - leadingCardOffset} of ${countedTotal}`
+                  ? t(itemKeys.previous)
+                  : t(itemKeys.position, { index: index + 1 - leadingCardOffset, total: countedTotal })
             return (
               <div
                 key={key}
@@ -792,7 +800,7 @@ export function InboxUnreadCardDeck<T>({
                           styles.deckTailScript,
                         )}
                       >
-                        and {tailCount} more
+                        {t("app.deck.more", { count: tailCount })}
                       </span>
                     </span>
                   </div>
@@ -837,8 +845,8 @@ export function InboxUnreadCardDeck<T>({
               data-testid={tid.inboxDeckDots}
               data-slot="inbox-deck-dots"
               aria-label={isLeadingUtilityCard
-                ? `Inbox triage suggestion, ${countedTotal} unread ${countedTotal === 1 ? "card" : "cards"}`
-                : `${itemLabel === "unread channel" ? "Unread card" : "Marked card"} ${countedIndex} of ${countedTotal}`}
+                ? t(countedTotal === 1 ? "app.deck.triageOne" : "app.deck.triageMany", { count: countedTotal })
+                : t(itemKeys.dots, { index: countedIndex, total: countedTotal })}
               className="pointer-events-auto flex shrink-0 items-center"
             >
               <div
@@ -867,8 +875,8 @@ export function InboxUnreadCardDeck<T>({
                       key={getKey(item)}
                       type="button"
                       aria-label={leadingCardOffset > 0 && index < leadingCardOffset
-                        ? "Inbox triage suggestion"
-                        : `${itemLabel[0]!.toUpperCase()}${itemLabel.slice(1)} ${index + 1 - leadingCardOffset} of ${countedTotal}`}
+                        ? t("app.deck.triage")
+                        : t(itemKeys.position, { index: index + 1 - leadingCardOffset, total: countedTotal })}
                       aria-current={active ? "true" : undefined}
                       onClick={() => {
                         const currentIndex = flushPendingSettle()

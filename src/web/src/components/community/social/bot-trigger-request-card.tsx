@@ -38,34 +38,36 @@ import { getErrorMessage } from "@/lib/api/client"
 import { tid } from "@/lib/community/testids"
 import { isAbortError } from "@/lib/errors"
 import { cn } from "@/lib/utils"
+import { translate, useT } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { localizedProviderMeta } from "../bots/webhook-provider-copy"
 
 function actionEyebrow(request: BotTriggerRequestPayload, providerLabel: string): string {
   const pending = request.status === "pending"
   const isIm = request.category === "im"
   switch (request.action) {
     case "create":
-      return pending
-        ? `New ${providerLabel} ${isIm ? "chat connection" : "app trigger"}`
-        : `${providerLabel} ${isIm ? "chat connection" : "app trigger"}`
+      if (isIm) return translate(pending ? "people.social.newChat" : "people.social.chatConnection", { provider: providerLabel })
+      return translate(pending ? "people.social.newApp" : "people.social.appTrigger", { provider: providerLabel })
     case "update":
-      return pending ? `Update ${providerLabel} trigger` : `${providerLabel} trigger update`
+      return pending ? translate("people.social.updateProviderTrigger", { provider: providerLabel }) : translate("people.social.providerTriggerUpdate", { provider: providerLabel })
     case "allow_sender":
-      return pending ? `Allow ${providerLabel} sender` : `${providerLabel} sender access`
+      return pending ? translate("people.social.allowProviderSender", { provider: providerLabel }) : translate("people.social.providerSenderAccess", { provider: providerLabel })
     case "delete":
-      return pending ? `Delete ${providerLabel} trigger` : `${providerLabel} trigger removal`
+      return pending ? translate("people.social.deleteProviderTrigger", { provider: providerLabel }) : translate("people.social.providerTriggerRemoval", { provider: providerLabel })
   }
 }
 
 function approveButtonLabel(action: BotTriggerRequestPayload["action"], pending: boolean): string {
   switch (action) {
     case "create":
-      return pending ? "Creating…" : "Approve & create"
+      return pending ? translate("people.common.creating") : translate("people.social.approveCreate")
     case "update":
-      return pending ? "Updating…" : "Approve changes"
+      return pending ? translate("machines.updating") : translate("people.social.approveChanges")
     case "allow_sender":
-      return pending ? "Allowing…" : "Allow sender"
+      return pending ? translate("people.bots.allowing") : translate("people.social.allowSender")
     case "delete":
-      return pending ? "Deleting…" : "Delete trigger"
+      return pending ? translate("todos.deleting") : translate("people.bots.deleteTrigger")
   }
 }
 
@@ -112,25 +114,26 @@ function ProposalDetails({
   request: BotTriggerRequestPayload
   showFeishuAppIdRow: boolean
 }) {
-  const meta = BOT_WEBHOOK_PROVIDER_META[request.provider]
+  const t = useT()
+  const meta = localizedProviderMeta(request.provider)
 
   if (request.action === "create" && request.create) {
     const spec = request.create
     const badges: string[] = []
     if (spec.feishuRegion) {
-      badges.push(spec.feishuRegion === "global" ? "Lark" : "Feishu")
+      badges.push(spec.feishuRegion === "global" ? t("people.social.lark") : t("people.social.feishu"))
     }
     if (spec.accessPolicy) {
-      badges.push(spec.accessPolicy === "anyone" ? "Anyone can message" : "Allowlist only")
+      badges.push(spec.accessPolicy === "anyone" ? t("people.social.anyoneCanMessage") : t("people.social.allowlistOnly"))
     }
     if (meta.category === "im" && meta.supportsGroups && spec.requireMentionInGroups !== undefined) {
-      badges.push(spec.requireMentionInGroups ? "Groups: @mention only" : "Groups: all messages")
+      badges.push(spec.requireMentionInGroups ? t("people.social.groupsMentionOnly") : t("people.social.groupsAllMessages"))
     }
     if (spec.requireSecret === true) {
-      badges.push("Verification key enabled")
+      badges.push(t("people.social.verificationKeyEnabled"))
     }
     if (request.provider === "wechat") {
-      badges.push("1:1 DMs via QR login")
+      badges.push(t("people.social.11DmsViaQrLogin"))
     }
 
     const hasDetails =
@@ -166,7 +169,7 @@ function ProposalDetails({
         {spec.allowedSenders && spec.allowedSenders.length > 0 ? (
           <div className="space-y-1">
             <p className="text-muted-foreground">
-              Allowed senders ({spec.allowedSenders.length})
+              {t("people.social.allowedSenders", { count: spec.allowedSenders.length })}
             </p>
             <div className="flex flex-wrap gap-1">
               {spec.allowedSenders.map((sender) => (
@@ -187,7 +190,7 @@ function ProposalDetails({
 
         {spec.instruction ? (
           <div className="space-y-0.5 rounded-lg bg-muted/40 p-2">
-            <p className="font-medium text-foreground">Instruction</p>
+            <p className="font-medium text-foreground">{t("people.social.instruction")}</p>
             <p className="wrap-anywhere whitespace-pre-wrap leading-5 text-muted-foreground">
               {spec.instruction}
             </p>
@@ -200,15 +203,15 @@ function ProposalDetails({
   if (request.action === "update" && request.update) {
     const u = request.update
     const rows: Array<{ key: string; label: string; value: string; mono?: boolean }> = []
-    if (u.name !== undefined) rows.push({ key: "name", label: "Name", value: u.name })
+    if (u.name !== undefined) rows.push({ key: "name", label: t("pins.name"), value: u.name })
     if (u.enabled !== undefined) {
-      rows.push({ key: "enabled", label: "Status", value: u.enabled ? "Enable trigger" : "Pause trigger" })
+      rows.push({ key: "enabled", label: t("people.social.status"), value: u.enabled ? t("people.social.enableTrigger") : t("people.social.pauseTrigger") })
     }
     if (u.feishuRegion !== undefined) {
       rows.push({
         key: "feishuRegion",
-        label: "Region",
-        value: u.feishuRegion === "global" ? "Lark" : "Feishu",
+        label: t("people.social.region"),
+        value: u.feishuRegion === "global" ? t("people.social.lark") : t("people.social.feishu"),
       })
     }
     if (u.feishuAppId !== undefined) {
@@ -217,37 +220,37 @@ function ProposalDetails({
     if (u.accessPolicy !== undefined) {
       rows.push({
         key: "accessPolicy",
-        label: "Access",
-        value: u.accessPolicy === "anyone" ? "Anyone" : "Allowlist only",
+        label: t("people.social.access"),
+        value: u.accessPolicy === "anyone" ? t("people.bots.anyone") : t("people.social.allowlistOnly"),
       })
     }
     if (u.requireMentionInGroups !== undefined) {
       rows.push({
         key: "requireMentionInGroups",
-        label: "Groups",
-        value: u.requireMentionInGroups ? "@mention only" : "All messages",
+        label: t("people.social.groups"),
+        value: u.requireMentionInGroups ? t("people.social.mentionOnly") : t("people.social.allMessages"),
       })
     }
     if (u.requireSecret !== undefined) {
       rows.push({
         key: "requireSecret",
-        label: "Verification key",
-        value: u.requireSecret ? "Enable" : "Disable",
+        label: t("people.common.verificationKey"),
+        value: u.requireSecret ? t("people.social.enable") : t("people.social.disable"),
       })
     }
     if (u.rotateCredentials) {
-      rows.push({ key: "rotate", label: "Credentials", value: "Rotate URL & verification key" })
+      rows.push({ key: "rotate", label: t("people.social.credentials"), value: t("people.social.rotateUrlVerificationKey") })
     }
     if (u.updateCredentials) {
-      rows.push({ key: "updateCreds", label: "Credentials", value: "Update secret (owner input)" })
+      rows.push({ key: "updateCreds", label: t("people.social.credentials"), value: t("people.social.updateSecretOwnerInput") })
     }
     if (u.regeneratePairingCode) {
-      rows.push({ key: "pairing", label: "Pairing", value: "Generate new 6-digit code" })
+      rows.push({ key: "pairing", label: t("people.social.pairing"), value: t("people.social.generateNew6DigitCode") })
     }
 
     return (
       <div className="space-y-2 border-t border-border/60 pt-2.5 text-xs">
-        <p className="font-medium text-foreground">Proposed changes</p>
+        <p className="font-medium text-foreground">{t("people.social.proposedChanges")}</p>
         {rows.length > 0 ? (
           <dl className="space-y-1.5">
             {rows.map((row) => (
@@ -276,7 +279,7 @@ function ProposalDetails({
         {u.allowedSenders !== undefined ? (
           <div className="space-y-1">
             <p className="text-muted-foreground">
-              Allowed senders ({u.allowedSenders.length})
+              {t("people.social.allowedSenders", { count: u.allowedSenders.length })}
             </p>
             {u.allowedSenders.length > 0 ? (
               <div className="flex flex-wrap gap-1">
@@ -287,16 +290,16 @@ function ProposalDetails({
                 ))}
               </div>
             ) : (
-              <p className="text-foreground">Clear allowlist</p>
+              <p className="text-foreground">{t("people.social.clearAllowlist")}</p>
             )}
           </div>
         ) : null}
 
         {u.instruction !== undefined ? (
           <div className="space-y-0.5 rounded-lg bg-muted/40 p-2">
-            <p className="font-medium text-foreground">Instruction</p>
+            <p className="font-medium text-foreground">{t("people.social.instruction")}</p>
             <p className="wrap-anywhere whitespace-pre-wrap leading-5 text-muted-foreground">
-              {u.instruction ? u.instruction : "Clear instruction"}
+              {u.instruction ? u.instruction : t("people.social.clearInstruction")}
             </p>
           </div>
         ) : null}
@@ -309,18 +312,18 @@ function ProposalDetails({
     return (
       <div className="space-y-1.5 border-t border-border/60 pt-2.5 text-xs">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="shrink-0 text-muted-foreground">Sender ID</span>
+          <span className="shrink-0 text-muted-foreground">{t("people.social.senderId")}</span>
           <span className="min-w-0 truncate font-mono text-foreground">{senderId}</span>
         </div>
         {senderLabel ? (
           <div className="flex items-baseline justify-between gap-3">
-            <span className="shrink-0 text-muted-foreground">Sender</span>
+            <span className="shrink-0 text-muted-foreground">{t("people.social.sender")}</span>
             <span className="min-w-0 truncate text-foreground">{senderLabel}</span>
           </div>
         ) : null}
         {chatLabel ? (
           <div className="flex items-baseline justify-between gap-3">
-            <span className="shrink-0 text-muted-foreground">Chat</span>
+            <span className="shrink-0 text-muted-foreground">{t("people.social.chatRow")}</span>
             <span className="min-w-0 truncate text-foreground">{chatLabel}</span>
           </div>
         ) : null}
@@ -331,8 +334,9 @@ function ProposalDetails({
   if (request.action === "delete" && request.status === "pending") {
     return (
       <div className="rounded-lg border border-destructive/25 bg-destructive/5 p-2.5 text-xs leading-5 text-destructive">
-        Permanently removes <span className="font-medium">{request.targetName}</span>. Incoming{" "}
-        {meta.label} events will stop waking this bot.
+        {richMessage(t("people.social.removeWarning", { provider: meta.label }), {
+          name: <span className="font-medium">{request.targetName}</span>,
+        })}
       </div>
     )
   }
@@ -349,6 +353,7 @@ export function BotTriggerRequestCard({
   messageId: string
   viewerUserId?: string
 }) {
+  const t = useT()
   const idPrefix = useId()
   const decide = useBotTriggerDecision()
   const saveExternalSecret = useBotTriggerSaveExternalSecret(request.requesterId)
@@ -381,7 +386,7 @@ export function BotTriggerRequestCard({
     localDecision?.botTrigger.requestId === request.requestId ? localDecision : null
   const effectiveRequest =
     request.status !== "pending" ? request : (matchedDecision?.botTrigger ?? request)
-  const meta = BOT_WEBHOOK_PROVIDER_META[effectiveRequest.provider]
+  const meta = localizedProviderMeta(effectiveRequest.provider)
   const pending = effectiveRequest.status === "pending"
   const isOwner = viewerUserId === effectiveRequest.ownerUserId
   const actionable = pending && isOwner
@@ -436,7 +441,7 @@ export function BotTriggerRequestCard({
       await startImQr.mutateAsync({ triggerId: targetTriggerId })
     } catch (cause) {
       if (!isAbortError(cause)) {
-        setQrStartError(getErrorMessage(cause, "Could not generate a WeChat QR code. Try again."))
+        setQrStartError(getErrorMessage(cause, t("people.bots.couldNotGenerateAWechatQr")))
       }
     }
   }
@@ -469,28 +474,28 @@ export function BotTriggerRequestCard({
 
     if (effectiveRequest.action === "create") {
       if (effectiveRequest.provider === "telegram" && !trimmedBotToken) {
-        setValidationError("Telegram Bot Token is required.")
+        setValidationError(t("people.social.telegramBotTokenIsRequired"))
         return
       }
       if (isFeishuFamilyProvider(effectiveRequest.provider)) {
         if (!trimmedFeishuAppId) {
-          setValidationError(`${meta.label} App ID is required.`)
+          setValidationError(t("people.social.providerAppIdIsRequired", { provider: meta.label }))
           return
         }
         if (!trimmedFeishuAppSecret) {
-          setValidationError(`${meta.label} App Secret is required.`)
+          setValidationError(t("people.social.providerAppSecretIsRequired", { provider: meta.label }))
           return
         }
       }
       if (effectiveRequest.provider === "slack") {
         if (trimmedSigningSecret.length < BOT_WEBHOOK_SECRET_MIN_LENGTH) {
           setValidationError(
-            `Slack Signing Secret must be at least ${BOT_WEBHOOK_SECRET_MIN_LENGTH} characters.`,
+            t("people.social.slackSigningSecretMustBeAt", { count: BOT_WEBHOOK_SECRET_MIN_LENGTH }),
           )
           return
         }
         if (!trimmedBotToken) {
-          setValidationError("Slack Bot User OAuth Token (xoxb-...) is required.")
+          setValidationError(t("people.bots.slackBotUserOauthTokenXoxb"))
           return
         }
       }
@@ -501,7 +506,7 @@ export function BotTriggerRequestCard({
         trimmedSigningSecret.length < BOT_WEBHOOK_SECRET_MIN_LENGTH
       ) {
         setValidationError(
-          `Verification key must be at least ${BOT_WEBHOOK_SECRET_MIN_LENGTH} characters.`,
+          t("people.social.verificationKeyMustBeAtLeast", { count: BOT_WEBHOOK_SECRET_MIN_LENGTH }),
         )
         return
       }
@@ -511,7 +516,7 @@ export function BotTriggerRequestCard({
         trimmedSigningSecret.length < BOT_WEBHOOK_SECRET_MIN_LENGTH
       ) {
         setValidationError(
-          `Verification key must be at least ${BOT_WEBHOOK_SECRET_MIN_LENGTH} characters.`,
+          t("people.social.verificationKeyMustBeAtLeast", { count: BOT_WEBHOOK_SECRET_MIN_LENGTH }),
         )
         return
       }
@@ -524,7 +529,7 @@ export function BotTriggerRequestCard({
           trimmedFeishuEncryptKey,
       )
       if (!anyCredentialProvided && effectiveRequest.update && !hasOtherUpdateFields(effectiveRequest.update)) {
-        setValidationError("Enter at least one updated credential before approving.")
+        setValidationError(t("people.social.enterAtLeastOneUpdatedCredential"))
         return
       }
     }
@@ -545,7 +550,7 @@ export function BotTriggerRequestCard({
 
     const parsedBody = BotTriggerDecisionSchema.safeParse(decisionBody)
     if (!parsedBody.success) {
-      setValidationError(parsedBody.error.issues[0]?.message ?? "Check the credentials and try again.")
+      setValidationError(parsedBody.error.issues[0]?.message ?? t("people.social.checkTheCredentialsAndTryAgain"))
       return
     }
 
@@ -587,7 +592,7 @@ export function BotTriggerRequestCard({
     } catch (cause) {
       if (!isAbortError(cause)) {
         setPairingRefreshError(
-          getErrorMessage(cause, "Could not generate a new pairing code. Try again."),
+          getErrorMessage(cause, t("people.bots.couldNotGenerateANewPairing")),
         )
       }
     }
@@ -624,7 +629,7 @@ export function BotTriggerRequestCard({
                 ) : (
                   <X aria-hidden className="size-3" />
                 )}
-                {effectiveRequest.status === "approved" ? "Approved" : "Declined"}
+                {effectiveRequest.status === "approved" ? t("people.common.approved") : t("people.common.declined")}
               </Badge>
             ) : null}
           </div>
@@ -639,7 +644,7 @@ export function BotTriggerRequestCard({
 
       <OverlayScrollArea
         className="flex min-h-0 flex-col"
-        viewportProps={{ tabIndex: 0, "aria-label": `${displayName} reason` }}
+        viewportProps={{ tabIndex: 0, "aria-label": t("people.social.nameReason", { name: displayName }) }}
         viewportClassName="max-h-24 overscroll-y-contain rounded-sm pr-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <p className="wrap-anywhere whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -687,8 +692,8 @@ export function BotTriggerRequestCard({
                 id={`${idPrefix}-webhook-secret`}
                 label={
                   isUpdateCredentials
-                    ? "New Verification key"
-                    : "Verification key (optional — or paste after approving)"
+                    ? t("people.social.newVerificationKey")
+                    : t("people.social.verificationKeyOptionalOrPasteAfter")
                 }
                 testId={tid.botTriggerSigningSecretInput}
                 value={signingSecret}
@@ -700,7 +705,7 @@ export function BotTriggerRequestCard({
               />
               {!isUpdateCredentials ? (
                 <p className="text-xs leading-5 text-muted-foreground">
-                  Approve first to get the Trigger link, then paste the key from {meta.label} below.
+                  {t("people.social.approveFirst", { provider: meta.label })}
                 </p>
               ) : null}
             </>
@@ -715,7 +720,7 @@ export function BotTriggerRequestCard({
         >
           {revealedUrl || revealedSecret ? (
             <p className="text-xs leading-5 text-muted-foreground">
-              Copy now — not saved in chat history and hidden once you leave this view.
+              {t("people.social.copyNowNotSavedInChat")}
             </p>
           ) : null}
 
@@ -732,7 +737,7 @@ export function BotTriggerRequestCard({
           {revealedSecret ? (
             <CopyableWellField
               id={`${idPrefix}-revealed-secret`}
-              label="Verification key"
+              label={t("people.common.verificationKey")}
               value={revealedSecret}
               testId={tid.botTriggerSecretValue}
               compact
@@ -763,7 +768,7 @@ export function BotTriggerRequestCard({
               <DisclosureToggle
                 open={postSetupStepsOpen}
                 onToggle={() => setPostSetupStepsOpen((open) => !open)}
-                label={`Setup steps for ${meta.label}`}
+                label={t("people.social.setupStepsForProvider", { provider: meta.label })}
                 compact
               />
               {postSetupStepsOpen ? (
@@ -803,8 +808,8 @@ export function BotTriggerRequestCard({
             className="space-y-3 border-t border-border/60 pt-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-foreground">Link WeChat via QR</p>
-              <span className="text-xs text-muted-foreground">1:1 DMs only</span>
+              <p className="text-xs font-medium text-foreground">{t("people.social.linkWechatViaQr")}</p>
+              <span className="text-xs text-muted-foreground">{t("people.social.11DmsOnly")}</span>
             </div>
             <WeChatQrStage
               botId={effectiveRequest.requesterId}
@@ -826,8 +831,8 @@ export function BotTriggerRequestCard({
           <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
             <span className="text-xs text-muted-foreground">
               {effectiveRequest.result?.connectionStatus === "connected"
-                ? "WeChat connected."
-                : "Finish linking WeChat on your phone."}
+                ? t("people.social.wechatConnected")
+                : t("people.social.finishLinkingWechatOnYourPhone")}
             </span>
             <Button
               type="button"
@@ -840,7 +845,7 @@ export function BotTriggerRequestCard({
               }}
             >
               <Smartphone aria-hidden className="size-3.5" />
-              Scan WeChat QR
+              {t("people.social.scanWechatQr")}
             </Button>
           </div>
         )
@@ -852,14 +857,14 @@ export function BotTriggerRequestCard({
       !isWeChatApproved ? (
         <div className="border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
           {effectiveRequest.action === "delete"
-            ? "Trigger deleted."
+            ? t("people.social.triggerDeleted")
             : effectiveRequest.action === "allow_sender"
               ? effectiveRequest.result?.added === false
-                ? "Sender was already allowed."
-                : "Sender added to allowlist."
+                ? t("people.social.senderWasAlreadyAllowed")
+                : t("people.social.senderAddedToAllowlist")
               : effectiveRequest.action === "update"
-                ? "Changes applied."
-                : "Trigger created."}
+                ? t("people.social.changesApplied")
+                : t("people.social.triggerCreated")}
         </div>
       ) : null}
     </article>
@@ -868,7 +873,7 @@ export function BotTriggerRequestCard({
   return (
     <section
       className="flex w-full max-w-100 min-w-0 flex-col gap-2"
-      aria-label="Bot trigger request"
+      aria-label={t("people.social.botTriggerRequest")}
       data-testid={tid.botTriggerRequestCard}
       data-request-status={effectiveRequest.status}
       data-request-action={effectiveRequest.action}
@@ -912,8 +917,8 @@ export function BotTriggerRequestCard({
               }}
             >
               {decide.isPending && decide.variables?.decision === "decline"
-                ? "Declining…"
-                : "Decline"}
+                ? t("people.common.declining")
+                : t("people.common.decline")}
             </Button>
           </div>
         </form>
@@ -922,7 +927,7 @@ export function BotTriggerRequestCard({
           {cardBody}
           {pending ? (
             <p role="status" className="text-xs font-medium text-muted-foreground">
-              Waiting for your owner’s decision
+              {t("people.common.waitingForYourOwnersDecision")}
             </p>
           ) : null}
         </>

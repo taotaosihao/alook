@@ -11,11 +11,12 @@ import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { machineName } from "@/lib/community/bots/machine-name"
 import { tid } from "@/lib/community/testids"
 import { timeAgo } from "@/lib/time"
+import { useT, type TranslateFn } from "@/lib/i18n"
 import { useCommunityPreviewNavigation } from "../community-preview-navigation"
 import { useHydratedClient } from "@/hooks/use-hydrated-client"
 
-function formatOfflineBotCount(count: number): string {
-  return count === 1 ? "1 bot offline" : `${count} bots offline`
+function formatOfflineBotCount(count: number, t: TranslateFn): string {
+  return count === 1 ? t("app.offline.botOne") : t("app.offline.botMany", { count })
 }
 
 export function OfflineMachineRailAlert({
@@ -23,6 +24,7 @@ export function OfflineMachineRailAlert({
 }: {
   onOpenMachines?: () => void
 }) {
+  const t = useT()
   const isPreview = useCommunityPreviewNavigation()
   const hydratedClient = useHydratedClient()
   const registry = useOptionalCommunityDbRegistry()
@@ -35,8 +37,8 @@ export function OfflineMachineRailAlert({
 
   const count = affected.length
   const label = count === 1
-    ? "1 offline machine with active bots"
-    : `${count} offline machines with active bots`
+    ? t("app.offline.one")
+    : t("app.offline.many", { count })
 
   const handleOpenMachines = () => {
     setOpen(false)
@@ -86,11 +88,11 @@ export function OfflineMachineRailAlert({
               <TriangleAlertIcon size={14} />
             </span>
             <span className="truncate text-xs font-semibold text-foreground">
-              Offline machines
+              {t("app.offline.title")}
             </span>
           </div>
           <span className="shrink-0 rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
-            {count} offline
+            {t("app.offline.count", { count })}
           </span>
         </div>
 
@@ -99,8 +101,8 @@ export function OfflineMachineRailAlert({
             {affected.map(({ machine, activeBotCount }) => {
               const name = machineName(machine)
               const seenLabel = machine.lastSeenAt
-                ? `Last seen ${timeAgo(machine.lastSeenAt)}`
-                : "Not connected yet"
+                ? t("app.offline.lastSeen", { time: timeAgo(machine.lastSeenAt) })
+                : t("app.notConnectedYet")
               return (
                 <button
                   key={machine.id}
@@ -120,7 +122,7 @@ export function OfflineMachineRailAlert({
                       </span>
                     </div>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {formatOfflineBotCount(activeBotCount)}
+                      {formatOfflineBotCount(activeBotCount, t)}
                     </p>
                   </div>
                 </button>
@@ -138,7 +140,7 @@ export function OfflineMachineRailAlert({
             onClick={handleOpenMachines}
             className="w-full justify-between"
           >
-            <span>Open Machines</span>
+            <span>{t("app.offline.open")}</span>
             <ArrowRight size={14} />
           </Button>
         </div>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { useBusinessSchemaUpdateProgress } from "@/hooks/use-business-schema-update-progress"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useBaseT } from "@/lib/i18n/base"
 
 const TITLE_CLASS = "font-brand text-3xl leading-tight font-bold tracking-tight text-primary"
 const REASSURANCE_CLASS =
@@ -45,6 +46,7 @@ function BusinessSchemaUpdateProgress({
   initialElapsedMs: number
   onReload?: () => void
 }) {
+  const t = useBaseT()
   const { progress, showRolloutHint } = useBusinessSchemaUpdateProgress({
     ready,
     edgeReady,
@@ -53,19 +55,19 @@ function BusinessSchemaUpdateProgress({
   })
   const showReloadAction = !ready && (edgeReady || showRolloutHint) && Boolean(onReload)
   const statusCopy = ready
-    ? "Refreshing…"
+    ? t("app.webUpdate.refreshing")
     : edgeReady
-      ? "The new version is ready — refresh now or wait a moment."
+      ? t("app.webUpdate.ready")
       : showRolloutHint
-        ? "A new version is rolling out — this page will refresh automatically."
+        ? t("app.webUpdate.rolling")
         : ""
 
   return (
     <>
-      <p className={TITLE_CLASS}>Updating…</p>
+      <p className={TITLE_CLASS}>{t("app.webUpdate.updatingDots")}</p>
       <div
         role="progressbar"
-        aria-label="Update progress"
+        aria-label={t("app.webUpdate.progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(progress)}
@@ -113,7 +115,7 @@ function BusinessSchemaUpdateProgress({
           )}
         >
           {showReloadAction && onReload ? (
-            <OverlayActionButton label="Reload now" onClick={onReload} />
+            <OverlayActionButton label={t("app.webUpdate.reloadNow")} onClick={onReload} />
           ) : null}
         </span>
       </div>
@@ -130,6 +132,7 @@ export function BusinessSchemaUpdateOverlayContent({
   edgeReady = false,
   initialElapsedMs = 0,
 }: Omit<BusinessSchemaUpdateOverlayProps, "overlayRef">) {
+  const t = useBaseT()
   return (
     <div className="flex w-full max-w-80 flex-col items-center gap-2 text-center">
       <div
@@ -139,7 +142,7 @@ export function BusinessSchemaUpdateOverlayContent({
         <AlookLoading
           size={160}
           paused={paused}
-          label={phase === "failed" ? "Update paused" : "Updating"}
+          label={phase === "failed" ? t("app.webUpdate.paused") : t("app.webUpdate.updating")}
           className="scale-90 sm:scale-100"
         />
       </div>
@@ -153,12 +156,12 @@ export function BusinessSchemaUpdateOverlayContent({
         />
       ) : (
         <>
-          <p className={TITLE_CLASS}>Couldn&apos;t finish updating</p>
+          <p className={TITLE_CLASS}>{t("app.webUpdate.failed")}</p>
           <p className={REASSURANCE_CLASS}>
-            We&apos;ll keep checking in the background, or you can try again.
+            {t("app.webUpdate.keepChecking")}
           </p>
           <div className="flex h-12 w-full items-center justify-center">
-            <OverlayActionButton label="Try again" onClick={onRetry} />
+            <OverlayActionButton label={t("app.tryAgain")} onClick={onRetry} />
           </div>
         </>
       )}

@@ -1,6 +1,7 @@
 import type { AttachmentPreview } from "../models/message"
 import type { Attachment } from "../models/message"
 import { isInlineAttachmentContentType } from "./attachment-content-type"
+import { translate } from "@/lib/i18n"
 
 export const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES = 1024 * 1024
 export const MAX_PDF_ATTACHMENT_PREVIEW_BYTES = 10 * 1024 * 1024
@@ -340,7 +341,7 @@ export function resolveCodeFenceLanguage(rawLanguage?: string | null): ShikiLang
 export function formatCodeLanguageLabel(
   language: ShikiLanguage | null,
   rawLanguage?: string | null,
-  fallback = "Plain text",
+  fallback = translate("chat.media.plainText"),
 ): string {
   if (language) return CODE_LANGUAGE_LABELS[language]
   const trimmed = rawLanguage?.trim()

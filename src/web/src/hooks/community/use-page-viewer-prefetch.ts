@@ -19,6 +19,7 @@ import {
   type PageViewerTokenResponse,
 } from "@/lib/community/media/open-artifact"
 import { normalizeAllowedOrigin } from "@/lib/community/media/open-artifact-policy"
+import { useT } from "@/lib/i18n"
 
 const PREFETCH_INTENT_DELAY_MS = 50
 const inFlightByClient = new WeakMap<QueryClient, Map<string, Promise<PageViewerTokenResponse>>>()
@@ -255,6 +256,7 @@ export function useAlookDocQuery(
   sourceMessageId: string | undefined,
   open: boolean,
 ) {
+  const t = useT()
   const owner = useApplicationOwner()
   const { initialData, consumeInFlightPrefetch } = useConsumePrefetchedDoc(pageId, sourceMessageId, open)
   const query = useQuery({
@@ -270,7 +272,7 @@ export function useAlookDocQuery(
     queryFn: async ({ signal }) => {
       const token = captureApplicationOwner(owner)
       assertApplicationOwner(token, signal)
-      if (!pageId) throw new Error("No page selected")
+      if (!pageId) throw new Error(t("chat.artifact.none"))
       const inFlight = await consumeInFlightPrefetch(signal)
       assertApplicationOwner(token, signal)
       if (inFlight) return inFlight

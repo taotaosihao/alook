@@ -31,6 +31,7 @@ import type {
 import { HOME_TAB_COLUMN_CLASS } from "../home-tab-layout"
 import { ScheduleSections, type ScheduleSection } from "./schedule-sections"
 import { ScheduleWorkspace } from "./schedule-workspace"
+import { translate, useT } from "@/lib/i18n"
 
 const Todos = createPreloadableLazy(
   () => import("../machines/workbench-todos").then((module) => module.WorkbenchTodos),
@@ -63,6 +64,7 @@ export default function MeSchedulePage() {
 }
 
 function ScheduleCalendar() {
+  const t = useT()
   const handlers = useUiHandlers()
   const { router } = useCommunityModuleLocation()
   const bots = useBots()
@@ -104,9 +106,9 @@ function ScheduleCalendar() {
   const mapped = useMemo(
     () =>
       scheduleQuery.data
-        ? mapScheduleListResponse(scheduleQuery.data, avatarByUserId)
+        ? mapScheduleListResponse(scheduleQuery.data, avatarByUserId, t)
         : null,
-    [avatarByUserId, scheduleQuery.data],
+    [avatarByUserId, scheduleQuery.data, t],
   )
 
   const scheduleBots = useMemo<ScheduleActor[]>(() => {
@@ -175,7 +177,7 @@ function ScheduleCalendar() {
       void startBotChat({
         botId,
         content: prompt ?? ASK_BOT_SCHEDULE_PROMPT,
-        errorMessage: "Couldn’t start the schedule chat. Try again.",
+        errorMessage: translate("people.schedule.couldntStartTheScheduleChatTry"),
       })
     },
     [startBotChat],
@@ -187,7 +189,7 @@ function ScheduleCalendar() {
   }, [handlers, router])
 
   const loadError = scheduleQuery.isError && !scheduleQuery.data
-    ? "Couldn’t load your schedule — check your connection and retry."
+    ? t("people.schedule.couldntLoadYourScheduleCheckYour")
     : null
 
   return (

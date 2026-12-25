@@ -6,6 +6,7 @@ import { useAtom, useCreateAtom } from "@tanstack/react-store"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCommunityPreviewNavigation } from "@/components/community/shell/community-preview-navigation"
+import { useT } from "@/lib/i18n"
 
 const EmojiPicker = createPreloadableLazy(
   () => import("./emoji-picker-interactive").then(m => m.default),
@@ -41,14 +42,15 @@ export function EmojiPickerPopover(props: {
 }
 
 function EmojiPickerSkeleton() {
+  const t = useT()
   return (
     <div
       role="status"
-      aria-label="Loading emoji"
+      aria-label={t("chat.composer.loadingEmoji")}
       aria-busy="true"
       className="w-80 rounded-xl border border-border bg-popover p-3 shadow-(--e2)"
     >
-      <span className="sr-only">Loading emoji…</span>
+      <span className="sr-only">{t("chat.composer.loadingEmojiDots")}</span>
       <div aria-hidden="true" className="space-y-3">
         <Skeleton className="h-9 w-full rounded-lg" />
         <div className="flex items-center justify-between gap-1.5 px-1">

@@ -1,4 +1,6 @@
-export const UNAVAILABLE_MEMBER = "Member unavailable"
+import { translate } from "@/lib/i18n"
+
+export const unavailableMemberName = () => translate("app.memberUnavailable")
 
 export function emailPrefix(email?: string | null): string {
   return email?.split("@")[0]?.trim() ?? ""
@@ -12,7 +14,7 @@ export function displayName(user?: {
   if (name) return name
   const prefix = emailPrefix(user?.email)
   if (prefix) return prefix
-  return UNAVAILABLE_MEMBER
+  return unavailableMemberName()
 }
 
 export function makeUserNameResolver(
@@ -28,5 +30,5 @@ export function makeUserNameResolver(
     const key = row.userId ?? row.id
     if (key && !namesById.has(key)) namesById.set(key, displayName(row))
   }
-  return (userId: string) => namesById.get(userId) ?? UNAVAILABLE_MEMBER
+  return (userId: string) => namesById.get(userId) ?? unavailableMemberName()
 }

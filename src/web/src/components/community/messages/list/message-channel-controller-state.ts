@@ -56,6 +56,7 @@ import type {
   MessageContextTarget,
   ReplyTarget,
 } from "./message-channel-controller-types"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_PINNED_IDS = new Set<string>()
 
@@ -75,6 +76,7 @@ export function useMessageChannelController({
   onOpenPinned,
   onInsertQuote,
 }: Omit<MessageChannelControllerProps, "children">): MessageChannelControllerValue {
+  const t = useT()
   const active = useConversationActivity()
   const committedFeed = useRef(feed)
   useLayoutEffect(() => { committedFeed.current = feed }, [feed])
@@ -496,7 +498,7 @@ export function useMessageChannelController({
     nonce: string,
   ): Promise<{ replyToId: string | null; queued?: boolean }> => {
     if (committedFeed.current.navigationBlocked) {
-      throw new Error("Conversation is unavailable")
+      throw new Error(t("chat.msg.conversationUnavailable"))
     }
     const command = captureSendCommand()
     const target = getMessage(messageId)
@@ -517,12 +519,12 @@ export function useMessageChannelController({
       channelId,
     })
     if (!accepted) {
-      throw new Error("Could not send answer — try again.")
+      throw new Error(t("chat.decision.sendFailed"))
     }
     if (hasMoreNewer) committedFeed.current.jumpToPresent()
     setLocalSubmitVersion((version) => version + 1)
     return { replyToId: messageId, queued: true }
-  }, [captureSendCommand, channelId, communityRuntime, getMessage, hasMoreNewer, messageScope, runAcceptedIntent, setLocalSubmitVersion, viewer.avatar, viewer.id, viewer.name])
+  }, [captureSendCommand, channelId, communityRuntime, getMessage, hasMoreNewer, messageScope, runAcceptedIntent, setLocalSubmitVersion, viewer.avatar, viewer.id, viewer.name, t])
 
   const threadActions = useMemo(
     () => ({ ...messageActions, onCreateThread: undefined }),

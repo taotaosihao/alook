@@ -1,5 +1,6 @@
 import { Separator } from "@/components/ui/separator"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 
 export function DateDivider({ label }: { label: string }) {
   return (
@@ -18,6 +19,7 @@ export function NewDivider({ dateLabel }: { dateLabel?: string }) {
   // When the unread boundary lands on the first message of a new day, the
   // date label merges onto the same red line (centered) instead of rendering
   // a separate date-divider row above it.
+  const t = useT()
   return (
     <div data-new-divider data-testid={tid.newDivider} className="my-1 grid items-center">
       <div className="col-start-1 row-start-1 flex items-center gap-2">
@@ -30,7 +32,7 @@ export function NewDivider({ dateLabel }: { dateLabel?: string }) {
         )}
       </div>
       <span className="pointer-events-none col-start-1 row-start-1 justify-self-end rounded-sm bg-destructive px-1.5 py-0.5 text-xs font-bold text-white">
-        New
+        {t("chat.misc.newDivider")}
       </span>
     </div>
   )

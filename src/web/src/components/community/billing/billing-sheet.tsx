@@ -9,6 +9,7 @@ import { ExternalLink, RefreshCw } from "@/components/icons/lucide";
 import type { BillingSummary } from "@alook/shared"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { buildCapacityLimitCopy, CapacityLimitFooterActions, PlanUpgradeTierList, type CapacityLimitDialogProps } from "./plan-upgrade-prompts"
+import { formatBillingPeriod } from "@/lib/billing/plan-upgrade"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -20,20 +21,23 @@ import { tid } from "@/lib/community/testids"
 import { toAnalyticsCurrentPlan, toAnalyticsPlanId, trackPricingCtaClick } from "@/lib/analytics"
 import { trackPaywallUpgradeClick, useTrackPaywallHit } from "@/hooks/community/use-analytics-timer"
 import { handleMessageExternalLinkClick } from "@/components/community/messages/markdown/message-external-link"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { useT, currentDateLocale, type TranslateFn } from "@/lib/i18n"
 
-function formatOffer(offer: BillingSummary["offers"][number]) {
+function formatOffer(offer: BillingSummary["offers"][number], t: TranslateFn) {
   const currency = offer.currency.toUpperCase()
   const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2
-  const amount = new Intl.NumberFormat(undefined, { style: "currency", currency }).format(offer.unitAmount / 10 ** digits)
-  const period = offer.intervalCount === 1 ? offer.interval : `${offer.intervalCount} ${offer.interval}s`
+  const amount = new Intl.NumberFormat(currentDateLocale(), { style: "currency", currency }).format(offer.unitAmount / 10 ** digits)
+  const period = formatBillingPeriod(offer, t)
   return `${amount} ${currency} / ${period}`
 }
 
 function dateLabel(value: string) {
-  return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(new Date(value))
+  return new Intl.DateTimeFormat(currentDateLocale(), { year: "numeric", month: "short", day: "numeric" }).format(new Date(value))
 }
 
 export function BillingContent({ billing }: { billing: BillingController }) {
+  const t = useT()
   const registry = useOptionalCommunityDbRegistry()
   const [founderOfferId, setFounderOfferId] = useAtom(useCreateAtom<string | null>(null))
   const setFounderOffer = (offer: BillingSummary["offers"][number] | null) => setFounderOfferId(offer?.priceId ?? null)
@@ -62,43 +66,43 @@ export function BillingContent({ billing }: { billing: BillingController }) {
   }
 
   return <div className={styles.content} data-testid={tid.billingSheet}>
-    <section className="pb-2" aria-label="Current plan">
+    <section className="pb-2" aria-label={t("app.billing.currentPlan")}>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          {billing.isPending && <Skeleton className="h-14 w-36" aria-label="Loading billing" />}
+          {billing.isPending && <Skeleton className="h-14 w-36" aria-label={t("app.billing.loading")} />}
           {summary && <div className="flex flex-wrap items-start gap-2">
             <h2 className={styles.currentName}>{summary.isFounder ? "Founder" : summary.plan.displayName}</h2>
-            <Badge variant="secondary" className="mt-1 rounded-md text-muted-foreground">Current</Badge>
+            <Badge variant="secondary" className="mt-1 rounded-md text-muted-foreground">{t("app.billing.current")}</Badge>
           </div>}
         </div>
-        <IconButton variant="ghost" size="icon-sm" className="size-11 shrink-0 text-muted-foreground sm:size-8" onClick={billing.refresh} disabled={billing.isFetching} tooltip="Refresh status" data-testid={tid.billingRefresh}>
+        <IconButton variant="ghost" size="icon-sm" className="size-11 shrink-0 text-muted-foreground sm:size-8" onClick={billing.refresh} disabled={billing.isFetching} tooltip={t("app.billing.refresh")} data-testid={tid.billingRefresh}>
           <RefreshCw className={`size-4 ${billing.isFetching ? "animate-spin motion-reduce:animate-none" : ""}`} />
         </IconButton>
       </div>
       {summary && <>
         {(summary.isFounder || currentOffer || subscription) && <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          {summary.isFounder ? <p className="text-sm text-muted-foreground">Permanent {summary.plan.displayName} access</p> : currentOffer && <p className="text-sm text-muted-foreground">{formatOffer(currentOffer)}</p>}
-          {subscription && !summary.isFounder && <Button variant="outline" onClick={() => void billing.portal()} disabled={billing.isBusy || !currentRead} data-testid={tid.billingPortal}>Manage billing<ExternalLink className="size-3.5" /></Button>}
+          {summary.isFounder ? <p className="text-sm text-muted-foreground">{t("app.billing.permanent", { plan: summary.plan.displayName })}</p> : currentOffer && <p className="text-sm text-muted-foreground">{formatOffer(currentOffer, t)}</p>}
+          {subscription && !summary.isFounder && <Button variant="outline" onClick={() => void billing.portal()} disabled={billing.isBusy || !currentRead} data-testid={tid.billingPortal}>{t("app.billing.manage")}<ExternalLink className="size-3.5" /></Button>}
         </div>}
         {(subscription?.scheduledChange || subscription?.cancelAt || subscription?.currentPeriodEnd || subscription?.status === "past_due") && <div className="mt-5 flex flex-col gap-3 border-t border-border pt-4 text-sm">
           {subscription?.scheduledChange && <div className="flex flex-wrap items-center justify-between gap-3">
-            <p>Changes to {subscription.scheduledChange.plan.displayName} on {dateLabel(subscription.scheduledChange.effectiveAt)}</p>
-            {!summary.isFounder && <Button variant="outline" size="sm" onClick={() => void billing.cancelChange()} disabled={billing.isBusy || !currentRead} data-testid={tid.billingCancelChange}>{billing.isCancelingChange ? "Keeping current plan…" : "Keep current plan"}</Button>}
+            <p>{t("app.billing.changesOn", { plan: subscription.scheduledChange.plan.displayName, date: dateLabel(subscription.scheduledChange.effectiveAt) })}</p>
+            {!summary.isFounder && <Button variant="outline" size="sm" onClick={() => void billing.cancelChange()} disabled={billing.isBusy || !currentRead} data-testid={tid.billingCancelChange}>{billing.isCancelingChange ? t("app.billing.keepingPlan") : t("app.billing.keepPlan")}</Button>}
           </div>}
-          {subscription?.cancelAt && <p>Ends {dateLabel(subscription.cancelAt)}. Your current access stays until then.</p>}
-          {subscription && !subscription.cancelAt && !subscription.scheduledChange && subscription.currentPeriodEnd && <p className="text-muted-foreground">Current period ends {dateLabel(subscription.currentPeriodEnd)}</p>}
-          {subscription?.status === "past_due" && <p>Your renewal payment needs attention. Update your payment method in billing management.</p>}
+          {subscription?.cancelAt && <p>{t("app.billing.endsOn", { date: dateLabel(subscription.cancelAt) })}</p>}
+          {subscription && !subscription.cancelAt && !subscription.scheduledChange && subscription.currentPeriodEnd && <p className="text-muted-foreground">{t("app.billing.periodEnds", { date: dateLabel(subscription.currentPeriodEnd) })}</p>}
+          {subscription?.status === "past_due" && <p>{t("app.billing.pastDue")}</p>}
         </div>}
       </>}
-      <p className="mt-4 text-sm text-muted-foreground">Questions about your plan? <a href="/contact" target="_blank" rel="noopener noreferrer" aria-label="Contact us (opens in a new tab)" onClick={(event) => { void handleMessageExternalLinkClick(event, event.currentTarget.href) }} className="inline-flex min-h-11 items-center gap-1 rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">Contact us<ExternalLink className="size-3.5" aria-hidden="true" /></a></p>
+      <p className="mt-4 text-sm text-muted-foreground">{t("app.billing.questions")}{" "}<a href="/contact" target="_blank" rel="noopener noreferrer" aria-label={t("app.billing.contactAria")} onClick={(event) => { void handleMessageExternalLinkClick(event, event.currentTarget.href) }} className="inline-flex min-h-11 items-center gap-1 rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">{t("app.billing.contact")}<ExternalLink className="size-3.5" aria-hidden="true" /></a></p>
     </section>
-    {billing.isError && <p role="alert" className="text-sm text-destructive">Couldn&apos;t refresh your plan. Check your connection and refresh status.</p>}
+    {billing.isError && <p role="alert" className="text-sm text-destructive">{t("app.billing.refreshError")}</p>}
     {billing.returnFrom && <p role="status" className="text-sm text-muted-foreground">
-      {billing.returnFrom === "cancel" ? "Checkout closed. Your current plan is shown above." : checkoutPending ? billing.polling ? "Waiting for payment confirmation. Your current access stays in place." : "Payment confirmation hasn't arrived yet. Refresh status to check again." : billing.polling ? "Refreshing your plan and billing status…" : "Your current plan is shown above. Refresh status to check for further changes."}
+      {billing.returnFrom === "cancel" ? t("app.billing.checkoutClosed") : checkoutPending ? billing.polling ? t("app.billing.waiting") : t("app.billing.notArrived") : billing.polling ? t("app.billing.refreshingPlan") : t("app.billing.shownAbove")}
     </p>}
-    {summary && <section className="flex flex-col gap-4" aria-label="Available plans">
-      <h2 className="text-base font-medium">{subscription ? "Change plan" : "Choose a plan"}</h2>
-      {summary.offers.length === 0 && <p className="text-sm text-muted-foreground">Paid plans are unavailable right now. Refresh status to try again.</p>}
+    {summary && <section className="flex flex-col gap-4" aria-label={t("app.billing.available")}>
+      <h2 className="text-base font-medium">{subscription ? t("app.billing.change") : t("app.billing.choosePlan")}</h2>
+      {summary.offers.length === 0 && <p className="text-sm text-muted-foreground">{t("app.billing.unavailable")}</p>}
       <div className={styles.offers}>
         {summary.offers.map((offer) => {
           const isCurrent = Boolean(subscription && offer.plan.id === summary.plan.id)
@@ -107,21 +111,21 @@ export function BillingContent({ billing }: { billing: BillingController }) {
             <article className={`${styles.offer} ${offer.plan.id === "house" ? styles.house : styles.studio}`}>
               <div className="flex flex-col gap-2">
                 <h3 className={styles.name}>{offer.plan.displayName}</h3>
-                <p className={styles.price}>{formatOffer(offer)}</p>
+                <p className={styles.price}>{formatOffer(offer, t)}</p>
               </div>
               <div className="flex flex-col gap-2">
-                <p className={styles.limit}>Up to <strong>{offer.botLimit}</strong> active bots</p>
-                <p className={styles.limit}>Up to <strong>{offer.machineLimit}</strong> online machine{offer.machineLimit === 1 ? "" : "s"}</p>
+                <p className={styles.limit}>{richMessage(t("app.billing.upToBots"), { count: <strong>{offer.botLimit}</strong> })}</p>
+                <p className={styles.limit}>{richMessage(t(offer.machineLimit === 1 ? "app.billing.upToMachineOne" : "app.billing.upToMachineMany"), { count: <strong>{offer.machineLimit}</strong> })}</p>
               </div>
               <Button className={styles.action} variant={isCurrent || isScheduled ? "outline" : "default"} onClick={() => chooseOffer(offer)} disabled={billing.isBusy || !currentRead || Boolean(checkoutPending) || isCurrent || isScheduled} data-testid={subscription ? tid.billingChangePlan : tid.billingCheckout} data-price-id={offer.priceId}>
-                {billing.isBusy && !billing.isCancelingChange ? "Opening…" : isScheduled ? "Scheduled" : isCurrent ? "Current plan" : `Choose ${offer.plan.displayName}`}
+                {billing.isBusy && !billing.isCancelingChange ? t("app.opening") : isScheduled ? t("app.billing.scheduled") : isCurrent ? t("app.billing.currentPlan") : t("app.billing.choose", { plan: offer.plan.displayName })}
               </Button>
-              <div className={styles.stub}><span>Alook · {offer.botLimit} bots</span><PlanBotDots count={offer.botLimit} className={styles.botDots} /></div>
+              <div className={styles.stub}><span>{t("app.billing.stub", { count: offer.botLimit })}</span><PlanBotDots count={offer.botLimit} className={styles.botDots} /></div>
             </article>
           </div>
         })}
       </div>
-      <p className="text-xs text-muted-foreground">{subscription ? "Review changes and any payment on Stripe." : "Continue to Stripe to review and pay."}</p>
+      <p className="text-xs text-muted-foreground">{subscription ? t("app.billing.stripeReview") : t("app.billing.stripeContinue")}</p>
     </section>}
     <FounderPlanChangeDialog offer={founderOffer} busy={billing.isBusy} confirmDisabled={!currentRead} onCancel={() => setFounderOffer(null)} onConfirm={() => { if (!founderOffer || !billing.isCurrentRead()) return; const priceId = founderOffer.priceId; setFounderOffer(null); void billing.checkout(priceId, true, "billing_sheet") }} />
     {billing.actionError && <p role="alert" className="text-sm text-destructive">{billing.actionError}</p>}
@@ -129,8 +133,9 @@ export function BillingContent({ billing }: { billing: BillingController }) {
 }
 
 export function BillingSheet({ open, onOpenChange, onViewPlan, ...copyProps }: CapacityLimitDialogProps) {
+  const t = useT()
   useTrackPaywallHit(open, "bot_limit")
-  const { tiers, upgradeable, title, description } = buildCapacityLimitCopy({ ...copyProps, kind: "bot" })
+  const { tiers, upgradeable, title, description } = buildCapacityLimitCopy({ ...copyProps, kind: "bot" }, t)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" data-testid="upgrade-plan-modal">

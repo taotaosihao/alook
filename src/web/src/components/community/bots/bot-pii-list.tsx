@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { cn } from "@/lib/utils"
 import styles from "./bot-pii-playground.module.css"
 import { BotPiiStarterPresets } from "./bot-pii-starter-presets"
+import { useT } from "@/lib/i18n"
 
 
 export function BotPiiList({
@@ -45,6 +46,7 @@ export function BotPiiList({
   onSetEnabled: (id: string, enabled: boolean) => void
   onDelete: (id: string) => Promise<boolean>
 }) {
+  const t = useT()
   const [deletingId, setDeletingId] = useAtom(useCreateAtom<string | null>(null))
   const hoverCapable = useHoverCapable()
   const rowRefs = useRef<Record<string, HTMLLIElement | null>>({})
@@ -75,7 +77,7 @@ export function BotPiiList({
         )
       ) : (
         <>
-          <ol className={cn(styles.surface, styles.list, "overflow-hidden rounded-xl")} aria-label="Filter execution order">
+          <ol className={cn(styles.surface, styles.list, "overflow-hidden rounded-xl")} aria-label={t("people.bots.filterExecutionOrder")}>
             {plugins.map((plugin, index) => {
               const isHighlighted = activeHighlightId === plugin.id
               return (
@@ -98,7 +100,7 @@ export function BotPiiList({
                       <h4 className={cn("wrap-break-word text-sm font-semibold leading-snug", plugin.enabled ? "text-foreground" : "text-muted-foreground")}>{plugin.name}</h4>
                       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", plugin.enabled ? "bg-approval-pass" : "bg-muted-foreground/40")} />
-                        {plugin.enabled ? "Active" : "Off"}
+                        {plugin.enabled ? t("people.bots.active") : t("people.bots.off")}
                       </span>
                     </div>
                     <p id={`pii-description-${plugin.id}`} className="max-w-prose wrap-break-word text-sm leading-relaxed text-muted-foreground">{plugin.description}</p>
@@ -106,12 +108,12 @@ export function BotPiiList({
                 </div>
                 <div className="-my-1.5 -mr-1.5 flex shrink-0 items-center gap-0.5">
                   <div className="flex size-11 items-center justify-center">
-                    <Switch className="after:-inset-x-1.5 after:-inset-y-3.5" checked={plugin.enabled} disabled={disabled} onCheckedChange={(enabled) => { if (activeHighlightId) onDismissHighlight?.(); onSetEnabled(plugin.id, enabled) }} aria-label={`${plugin.name} filter`} aria-describedby={`pii-description-${plugin.id}`} data-testid={`pii-plugin-${plugin.id}-switch`} />
+                    <Switch className="after:-inset-x-1.5 after:-inset-y-3.5" checked={plugin.enabled} disabled={disabled} onCheckedChange={(enabled) => { if (activeHighlightId) onDismissHighlight?.(); onSetEnabled(plugin.id, enabled) }} aria-label={t("people.bots.nameFilter", { name: plugin.name })} aria-describedby={`pii-description-${plugin.id}`} data-testid={`pii-plugin-${plugin.id}-switch`} />
                   </div>
                   <DropdownMenu onOpenChange={(open) => { if (open && activeHighlightId) onDismissHighlight?.() }}>
                     {(() => {
                       const triggerButton = (
-                        <Button variant="ghost" size="icon" className="size-11 sm:size-9" disabled={disabled} aria-label={`Actions for ${plugin.name}`} data-testid={`pii-plugin-${plugin.id}-menu`} />
+                        <Button variant="ghost" size="icon" className="size-11 sm:size-9" disabled={disabled} aria-label={t("people.bots.actionsForName", { name: plugin.name })} data-testid={`pii-plugin-${plugin.id}-menu`} />
                       )
                       if (!hoverCapable) {
                         return (
@@ -125,12 +127,12 @@ export function BotPiiList({
                           <DropdownMenuTrigger render={<TooltipTrigger render={triggerButton} />}>
                             <MoreHorizontal className="size-4" />
                           </DropdownMenuTrigger>
-                          <TooltipContent>Filter actions</TooltipContent>
+                          <TooltipContent>{t("people.bots.filterActions")}</TooltipContent>
                         </Tooltip>
                       )
                     })()}
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem variant="destructive" className="whitespace-nowrap" onClick={() => setDeletingId(plugin.id)}><Trash2 className="size-4" />Delete</DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" className="whitespace-nowrap" onClick={() => setDeletingId(plugin.id)}><Trash2 className="size-4" />{t("machines.delete")}</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -144,12 +146,12 @@ export function BotPiiList({
         alert
         open={Boolean(deleting)}
         onOpenChange={(open) => { if (!open && !pending) setDeletingId(null) }}
-        title={`Delete ${deleting?.name}?`}
-        description={`This removes the filter from ${botName}’s filters on this machine. Disable it instead if you may need it again.`}
+        title={t("machines.deleteTitle", { name: deleting?.name ?? "" })}
+        description={t("people.bots.thisRemovesTheFilterFromBots", { bot: botName })}
         error={error}
         status={unavailable}
-        confirmLabel="Delete filter"
-        loadingLabel="Deleting…"
+        confirmLabel={t("people.bots.deleteFilter")}
+        loadingLabel={t("todos.deleting")}
         loading={pending}
         confirmDisabled={disabled}
         onConfirm={() => { void (async () => { if (deleting && await onDelete(deleting.id)) setDeletingId(null) })() }}

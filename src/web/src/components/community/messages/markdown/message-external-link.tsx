@@ -4,7 +4,6 @@ import type { ComponentPropsWithoutRef, MouseEvent } from "react"
 import { isTauri } from "@alook/shared/mode"
 import { toast } from "sonner"
 import {
-  EXTERNAL_LINK_OPEN_ERROR,
   isAllowedExternalLinkUrl,
   isBlockedMessageNavigationHref,
   openExternalLink,
@@ -12,10 +11,7 @@ import {
   type ExternalOpenUrl as OpenUrl,
   type ExternalOpenWindow as OpenWindow,
 } from "@/lib/external-link"
-
-export const MESSAGE_EXTERNAL_LINK_ERROR = EXTERNAL_LINK_OPEN_ERROR
-export const MESSAGE_EXTERNAL_LINK_COPY_ERROR = "Couldn't copy link"
-export const MESSAGE_EXTERNAL_LINK_COPY_SUCCESS = "Copied to clipboard"
+import { translate } from "@/lib/i18n"
 
 export type MessageExternalLinkTarget = {
   href: string
@@ -50,8 +46,8 @@ export async function copyMessageExternalLink(
     onError?: () => void
   } = {},
 ): Promise<boolean> {
-  const onSuccess = options.onSuccess ?? (() => toast(MESSAGE_EXTERNAL_LINK_COPY_SUCCESS))
-  const onError = options.onError ?? (() => toast.error(MESSAGE_EXTERNAL_LINK_COPY_ERROR))
+  const onSuccess = options.onSuccess ?? (() => toast(translate("chat.common.copiedToClipboard")))
+  const onError = options.onError ?? (() => toast.error(translate("chat.common.copyLinkFailed")))
   const writeText = options.writeText === undefined
     ? typeof navigator === "undefined"
       ? null

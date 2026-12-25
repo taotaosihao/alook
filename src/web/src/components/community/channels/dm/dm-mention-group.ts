@@ -9,6 +9,7 @@ import {
   subscribeNavigationMemory,
   writeNavigationMemory,
 } from "@/lib/community/navigation/navigation-memory"
+import { translate } from "@/lib/i18n"
 
 const DM_MENTION_GROUP_MUTED_PREFIX = "community:dmMentionGroupMuted:"
 
@@ -161,9 +162,9 @@ export function resolveDmMentionedOtherContacts({
 
 export function formatProposedGroupNames(members: readonly Pick<DmMentionGroupParticipant, "name">[]): string {
   const names = members.map((member) => member.name.trim()).filter(Boolean)
-  if (names.length === 0) return "these contacts"
+  if (names.length === 0) return translate("chat.dm.theseContacts")
   if (names.length === 1) return names[0]!
-  if (names.length === 2) return `${names[0]} and ${names[1]}`
-  if (names.length === 3) return `${names[0]}, ${names[1]}, and ${names[2]}`
-  return `${names[0]}, ${names[1]}, and ${names.length - 2} others`
+  if (names.length === 2) return translate("chat.dm.namesTwo", { a: names[0], b: names[1] })
+  if (names.length === 3) return translate("chat.dm.namesThree", { a: names[0], b: names[1], c: names[2] })
+  return translate("chat.dm.namesMore", { a: names[0], b: names[1], count: names.length - 2 })
 }

@@ -14,6 +14,7 @@ import {
 import type { DiagramPlugin } from "streamdown"
 import { registerAccountStorageResetListener } from "@/lib/account-storage-reset"
 import { mermaid as defaultMermaidPlugin, renderMermaidForShare } from "@/lib/streamdown-plugins"
+import { useT, translate } from "@/lib/i18n"
 
 const OVERFLOW_EPSILON_PX = 1
 const COPY_FEEDBACK_MS = 2000
@@ -414,6 +415,7 @@ export function useMermaidDiagram(
   chart: string,
   shareMode = false,
 ) {
+  const t = useT()
   const [attempt, setAttempt] = useState(0)
   const [themeSignature, setThemeSignature] = useState(readThemeSignature)
   const cacheKey = `${shareMode ? "share" : "live"}\0${themeSignature}\0${chart}`
@@ -463,7 +465,7 @@ export function useMermaidDiagram(
         setResult((prev) => ({
           key: renderKey,
           svg: prev.svg,
-          error: err instanceof Error ? err.message : "Failed to render diagram",
+          error: err instanceof Error ? err.message : translate("chat.block.diagramFailed"),
         }))
       })
 
@@ -480,7 +482,7 @@ export function useMermaidDiagram(
   const resolved = result.key === renderKey || cachedSvg !== null
   const loading = Boolean(plugin) && !resolved
   const error = !plugin
-    ? "Mermaid plugin not available."
+    ? t("chat.block.mermaidMissing")
     : result.key === renderKey
       ? result.error
       : null

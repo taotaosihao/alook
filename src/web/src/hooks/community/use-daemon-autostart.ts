@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react"
 import type { DaemonAutostartAction, DaemonAutostartStatus } from "@alook/shared"
 import { getDesktopDaemonAutostart, changeDesktopDaemonAutostart } from "@/lib/community/desktop-daemon-autostart"
+import { translate } from "@/lib/i18n"
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : typeof error === "string" ? error : "Couldn't read Alook startup. Try again."
+  return error instanceof Error ? error.message : typeof error === "string" ? error : translate("people.machines.startupReadFailed")
 }
 
 export function useDaemonAutostart(machineId: string, ownerUserId: string, open: boolean, remote = false) {

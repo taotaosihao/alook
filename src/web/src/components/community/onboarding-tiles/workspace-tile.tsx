@@ -5,11 +5,13 @@ import gsap from "gsap"
 import { useGSAP } from "@gsap/react"
 import { TileDefs, tileIds } from "./tile-defs"
 import { OT_EASE } from "./tile-motion"
+import { useT } from "@/lib/i18n"
 
 // "Local workspace" — the owning agent sits in the path title-bar (~/.alook/agent);
 // named files (memory.md / work.pdf / todo.md) are written into the dir one by
 // one, rest populated, then clear for the loop. No moving cursor.
 export function WorkspaceTile({ idPrefix = "ot-workspace" }: { idPrefix?: string }) {
+  const t = useT()
   const ref = useRef<SVGSVGElement>(null)
   const id = tileIds(idPrefix)
 
@@ -50,7 +52,7 @@ export function WorkspaceTile({ idPrefix = "ot-workspace" }: { idPrefix?: string
         <circle cx="48" cy="49" r="4" fill="var(--card)" />
         <circle cx="48" cy="49" r="2.5" fill="var(--status-online)" />
       </g>
-      <text x="60" y="45" fontFamily="DM Sans, sans-serif" fontSize="10" fontWeight="500" fill="var(--foreground)">Local folder</text>
+      <text x="60" y="45" fontFamily="DM Sans, sans-serif" fontSize="10" fontWeight="500" fill="var(--foreground)">{t("chat.tour.folder")}</text>
       <line className="ot-art" x1="20" y1="58" x2="180" y2="58" opacity="0.35" />
       {files.map((f) => (
         <g key={f.cls} className={`ot-wfile ${f.cls}`} transform={`translate(34.5 ${f.ty})`}>

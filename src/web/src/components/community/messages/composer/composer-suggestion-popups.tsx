@@ -30,6 +30,7 @@ import type {
   MentionPopupState,
 } from "@/lib/community/messages/mention-extension"
 import type { MentionCandidateSource } from "./composer-types"
+import { useT } from "@/lib/i18n"
 
 const POPUP_WIDTH = 256
 const POPUP_MAX_HEIGHT = 240
@@ -228,6 +229,7 @@ export function CommunityMentionList({
   presentation: MentionCandidatePresentation
   pagination?: MentionCandidateSource
 }) {
+  const t = useT()
   const { items, selectedIndex, command, getRect } = state
   const firstMemberIndex = items.findIndex((item) => item.kind === "member")
   const showMembersHeader = items.some((item) => item.kind !== "member") && firstMemberIndex > 0
@@ -278,16 +280,16 @@ export function CommunityMentionList({
               onMouseDown={(event) => event.preventDefault()}
               onClick={pagination.retry}
             >
-              Retry
+              {t("todos.retry")}
             </Button>
           )}
           {presentation.status !== "ready" && (
             <SuggestionStatus
               testId={tid.mentionStatus}
               status={presentation.status}
-              errorText="Couldn’t load members"
-              emptyText="No matching members"
-              loadingLabel={presentation.status === "loading-more" && items.length > 0 ? "Loading more…" : "Loading members…"}
+              errorText={t("chat.composer.membersFailed")}
+              emptyText={t("chat.composer.membersNone")}
+              loadingLabel={presentation.status === "loading-more" && items.length > 0 ? t("chat.composer.membersLoadingMore") : t("chat.composer.membersLoading")}
               widths={presentation.status === "loading-more" && items.length > 0 ? ["w-24"] : ["w-28", "w-24", "w-20"]}
               iconSkeletonClass="size-6 shrink-0 rounded-full"
             />
@@ -307,6 +309,7 @@ export function ChannelRefList({
   presentation?: ChannelRefCandidatePresentation
   onRetry?: () => void
 }) {
+  const t = useT()
   const { items, selectedIndex, command, getRect } = state
   const visible = command !== null && (items.length > 0 || presentation !== undefined)
   const handleSelectChannel = useCallback((item: ChannelRefCandidate) => {
@@ -344,16 +347,16 @@ export function ChannelRefList({
               onMouseDown={(event) => event.preventDefault()}
               onClick={onRetry}
             >
-              Retry
+              {t("todos.retry")}
             </Button>
           )}
           {presentation && presentation.status !== "ready" && (
             <SuggestionStatus
               testId={tid.channelRefStatus}
               status={presentation.status}
-              errorText="Couldn’t load channels"
-              emptyText="No matching channels"
-              loadingLabel="Loading channels…"
+              errorText={t("chat.composer.channelsFailed")}
+              emptyText={t("chat.composer.channelsNone")}
+              loadingLabel={t("chat.composer.channelsLoading")}
               widths={["w-28", "w-24", "w-20"]}
               iconSkeletonClass="size-4 shrink-0 rounded"
             />
@@ -413,12 +416,13 @@ export const MentionRow = memo(function MentionRow({
   showMembersHeader: boolean
   onSelect: (item: MentionItem) => void
 }) {
+  const t = useT()
   const isOfflineMember = item.kind === "member" && item.status === "offline"
   return (
     <>
       {showMembersHeader && (
         <div className="-mx-1 mt-1 border-t border-border/60 px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
-          Members
+          {t("chat.common.members")}
         </div>
       )}
       <button
@@ -468,11 +472,11 @@ export const MentionRow = memo(function MentionRow({
             data-suggestion-offline=""
             className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium leading-none text-muted-foreground"
           >
-            Offline
+            {t("machines.offline")}
           </span>
         )}
         {item.kind !== "member" && (
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">Notify everyone</span>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t("chat.composer.notifyAll")}</span>
         )}
       </button>
     </>

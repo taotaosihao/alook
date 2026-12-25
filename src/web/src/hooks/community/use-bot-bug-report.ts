@@ -12,6 +12,7 @@ import {
   DiagnosticReportFailureCodeSchema,
   type DiagnosticReportFailureCode,
 } from "@alook/shared"
+import { translate, type MessageKey } from "@/lib/i18n"
 
 export const BUG_REPORT_POLL_INTERVAL_MS = 1_000
 const BUG_REPORT_GC_TIME_MS = 5 * 60_000
@@ -75,23 +76,23 @@ type BugReportFailure =
   | { type: "invalid_payload" }
   | { type: "deadline" }
 
-const errorMessages: Record<BugReportUiErrorCode, string> = {
-  offline: "Make sure this machine is online in Machines, then try again.",
-  timeout: "Collection timed out. Try again.",
-  upload_conflict: "The report could not be uploaded safely. Try again.",
-  invalid_upload: "The report upload was rejected. Try again.",
-  diagnostics_unavailable: "Diagnostics are unavailable right now. Try again.",
-  collector_busy: "Another report is being collected. Try again shortly.",
-  bot_not_bound: "This bot is no longer available on that machine.",
-  collection_failed: "Diagnostics could not be collected. Try again.",
-  local_artifact_invalid: "Couldn't package the error logs. Try again.",
-  bundle_too_large: "The error logs were too large to send.",
-  upload_failed: "The report upload failed. Try again.",
-  internal_error: "The report could not be completed. Try again.",
-  rate_limited: "You can send another report in a minute.",
-  target_unavailable: "Diagnostics aren't available for this bot right now.",
-  nonce_conflict: "Something got out of sync. Please try sending the report again.",
-  network_error: "Unable to connect — check your network",
+const ERROR_MESSAGE_KEYS: Record<BugReportUiErrorCode, MessageKey> = {
+  offline: "people.bugReport.offline",
+  timeout: "people.bugReport.timeout",
+  upload_conflict: "people.bugReport.uploadConflict",
+  invalid_upload: "people.bugReport.invalidUpload",
+  diagnostics_unavailable: "people.bugReport.diagnosticsUnavailable",
+  collector_busy: "people.bugReport.collectorBusy",
+  bot_not_bound: "people.bugReport.botNotBound",
+  collection_failed: "people.bugReport.collectionFailed",
+  local_artifact_invalid: "people.bugReport.localArtifactInvalid",
+  bundle_too_large: "people.bugReport.bundleTooLarge",
+  upload_failed: "people.bugReport.uploadFailed",
+  internal_error: "people.bugReport.internalError",
+  rate_limited: "people.bugReport.rateLimited",
+  target_unavailable: "people.bugReport.targetUnavailable",
+  nonce_conflict: "people.bugReport.nonceConflict",
+  network_error: "people.bugReport.networkError",
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -178,7 +179,7 @@ export function projectOwnerBugReport(value: unknown): OwnerBugReport | null {
 }
 
 export function bugReportErrorMessage(code: unknown): string {
-  return isUiErrorCode(code) ? errorMessages[code] : errorMessages.internal_error
+  return translate(isUiErrorCode(code) ? ERROR_MESSAGE_KEYS[code] : ERROR_MESSAGE_KEYS.internal_error)
 }
 
 export function startBugReportAttempt(

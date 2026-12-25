@@ -30,6 +30,7 @@ import { workThreadHref } from "@/lib/community/navigation/community-route"
 import { setLastWorkThreadId } from "@/lib/community/navigation/last-work-thread"
 import { useCommunityHistoryRouter } from "@/lib/community/navigation/navigation"
 import { refreshLocalBridgeStatus } from "@/lib/community/notifications/desktop-local-bridge"
+import { useT } from "@/lib/i18n"
 import { useAcceptedMachinePairing, useUiHandlers } from "@/stores/community"
 import { startOptimisticWorkLiveTurn } from "@/stores/community/work-stream"
 
@@ -61,6 +62,7 @@ export function useDesktopOnboarding({
     optimisticTurnId: string | null,
   ) => void
 }) {
+  const t = useT()
   const completed = useDesktopOnboardingCompleted(accountId)
   const [sessionStarted, setSessionStarted] = useState(false)
   const [pairSession, setPairSession] = useState<{
@@ -132,7 +134,7 @@ export function useDesktopOnboarding({
   }, [acceptedPairing, activeSession, machinesQuery.machines, sessionActive])
 
   const connectedHostname = connectedMachine
-    ? connectedMachine.hostname || connectedMachine.displayName || "This computer"
+    ? connectedMachine.hostname || connectedMachine.displayName || t("app.setup.thisComputer")
     : null
 
   if (sessionActive && connectedMachine) {
@@ -167,9 +169,9 @@ export function useDesktopOnboarding({
     origin,
     source,
     connectedHostname,
-    successMessage: "Connected",
-    errorFallback: "Couldn't finish setup. Try again.",
-    toastErrorFallback: "Couldn't finish setup. Try again.",
+    successMessage: t("app.setup.connected"),
+    errorFallback: t("app.setup.failedRetry"),
+    toastErrorFallback: t("app.setup.failedRetry"),
   })
 
   const autoConnectSignalRef = useRef<AbortSignal | null>(null)
@@ -200,7 +202,7 @@ export function useDesktopOnboarding({
       if (currentSignal.aborted) return
       if (!launched) {
         setPairSession((current) => (current?.signal === currentSignal ? null : current))
-        setConnectSilentError("Couldn't finish setup. Try again.")
+        setConnectSilentError(t("app.setup.failedRetry"))
         return
       }
       setPairSession((current) =>
@@ -218,7 +220,7 @@ export function useDesktopOnboarding({
     connecting,
     runtimeCapability?.available,
     source.online,
-    source.signal,
+    source.signal, t,
   ])
 
   useEffect(() => {
@@ -383,13 +385,13 @@ export function useDesktopOnboarding({
       } catch (err) {
         if (navigated && targetChannelId) {
           rollbackOptimisticSend(registry, targetChannelId, clientNonce, optimisticTurnId)
-          toastApiError(err, "Failed to send setup prompt")
+          toastApiError(err, t("app.setup.promptError"))
           return
         }
         setStartingAgentId(null)
-        const message = getErrorMessage(err, "Couldn't start this agent. Try again.")
+        const message = getErrorMessage(err, t("app.setup.agentErrorRetry"))
         setLaunchAgentError(message)
-        toastApiError(err, "Couldn't start this agent")
+        toastApiError(err, t("app.setup.agentError"))
       }
     },
     [
@@ -406,7 +408,7 @@ export function useDesktopOnboarding({
       router,
       settleOptimisticLiveTurn,
       startingAgentId,
-      uiHandlers,
+      uiHandlers, t,
     ],
   )
 
@@ -450,13 +452,13 @@ export function useDesktopOnboarding({
     }
     const retrying = connecting || fetchingRuntime || retryingRuntime
     const errorMessage = !source.online
-      ? "You're offline. Check your connection and try again."
+      ? t("app.setup.offline")
       : hadConnectedMachine && !connecting
-        ? "Lost connection to this computer. Try again."
+        ? t("app.setup.lost")
         : !checkingRuntime && runtimeCapability && !runtimeCapability.available
-          ? (runtimeCapability.reason ?? "Node.js 22.12+ and npm 10+ are required to connect this computer.")
+          ? (runtimeCapability.reason ?? t("app.setup.node"))
           : launchError
-            ?? (connectTimedOut ? "Setup took too long. Try again." : connectSilentError)
+            ?? (connectTimedOut ? t("app.setup.timeout") : connectSilentError)
     if (errorMessage) {
       return { kind: "error", message: errorMessage, retrying }
     }
@@ -488,7 +490,7 @@ export function useDesktopOnboarding({
     runtimeCapability,
     source.online,
     started,
-    startingAgentId,
+    startingAgentId, t,
   ])
 
   return {

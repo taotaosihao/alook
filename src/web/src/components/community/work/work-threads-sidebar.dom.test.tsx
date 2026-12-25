@@ -10,6 +10,7 @@ import { runWorkPrefsInvalidateHooks } from "@/lib/community/work/work-lifecycle
 import { useWorkUndoAction } from "@/hooks/community/use-work-threads-prefs"
 import { clearWorkUndoAction } from "@/lib/community/work/work-undo"
 import { WorkThreadsSidebar } from "./work-threads-sidebar"
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n"
 
 const mocks = vi.hoisted(() => ({
   createThread: vi.fn(),
@@ -1147,7 +1148,7 @@ describe("WorkThreadsSidebar (Route B)", () => {
 
       view.rerender(<WorkThreadsSidebar activeChannelId="ch_wt_1" onSelectThread={onSelect} />)
       view.rerender(<WorkThreadsSidebar activeChannelId="ch_wt_1" onSelectThread={onSelect} />)
-      expect(getItemSpy).not.toHaveBeenCalled()
+      expect(getItemSpy.mock.calls.filter(([key]) => key !== LOCALE_STORAGE_KEY)).toEqual([])
 
       // Clicking an already-seen thread skips localStorage.setItem completely
       fireEvent.click(view.getByTestId("work-thread-row-ch_wt_2"))

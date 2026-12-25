@@ -23,6 +23,7 @@ import type { Presence } from "@/lib/community/models/people"
 import type { Breakpoint } from "@/hooks/use-mobile"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import {
   COMMUNITY_USER_BAR_DESKTOP_HEIGHT_CSS,
   COMMUNITY_USER_BAR_HEIGHT_CSS,
@@ -273,6 +274,7 @@ function Inner({ extensionId, breakpoint, user, onOpenProfile, onEditProfile, in
   onRequestExtensionFocus: (extension: UserBarSlotKind) => void
   extension?: UserBarExtension
 }) {
+  const t = useT()
   const inboxDescriptionId = useId()
   const mobile = breakpoint === "mobile"
   const runningBotCount = user.runningBotCount ?? 0
@@ -290,8 +292,8 @@ function Inner({ extensionId, breakpoint, user, onOpenProfile, onEditProfile, in
         }
         onOpenProfile?.(user.name, e, undefined, user.id)
       }} className={cn(styles.target, "rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus-visible:ring-offset-muted focus-visible:outline-none sm:focus-visible:ring-offset-4")} aria-label={hasRunningBots
-        ? `Open profile. ${runningBotCount} running ${runningBotCount === 1 ? "bot" : "bots"}.`
-        : "Open profile"} aria-expanded={extension ? extension.active === "profile" : undefined} aria-controls={extension?.active === "profile" ? extensionId : undefined}>
+        ? t(runningBotCount === 1 ? "app.userBar.openProfileOne" : "app.userBar.openProfileMany", { count: runningBotCount })
+        : t("app.userBar.openProfile")} aria-expanded={extension ? extension.active === "profile" : undefined} aria-controls={extension?.active === "profile" ? extensionId : undefined}>
         <span className={cn(styles.visual, "relative grid place-items-center rounded-full")}>
           {hasRunningBots && (
             <>
@@ -336,9 +338,9 @@ function Inner({ extensionId, breakpoint, user, onOpenProfile, onEditProfile, in
           const effectivePartial = unreadCountPartial ?? (unreadCount === undefined && hasUnread)
           const showUnreadButton = effectiveUnreadCount > 0 && !inboxOpen
           const showsNumericUnreadCount = showUnreadButton && effectiveUnreadCount <= 99 && !effectivePartial
-          const baseInboxLabel = mobile ? (inboxOpen || inboxOpening ? "Close Inbox" : "Open Inbox") : "Inbox"
+          const baseInboxLabel = mobile ? (inboxOpen || inboxOpening ? t("app.userBar.closeInbox") : t("app.userBar.openInbox")) : t("app.inbox")
           const inboxAriaLabel = showsNumericUnreadCount
-            ? `${baseInboxLabel}, ${effectiveUnreadCount} unread`
+            ? t("app.userBar.labelUnread", { label: baseInboxLabel, count: effectiveUnreadCount })
             : baseInboxLabel
           return (
           <IconButton variant={showUnreadButton ? "unread" : "ghost"} size="icon-sm"
@@ -358,7 +360,7 @@ function Inner({ extensionId, breakpoint, user, onOpenProfile, onEditProfile, in
                 ),
               "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             )}
-            tooltip={inboxOpen || inboxOpening ? null : "Inbox"}
+            tooltip={inboxOpen || inboxOpening ? null : t("app.inbox")}
             aria-label={inboxAriaLabel}
             aria-busy={inboxOpening || undefined}
             aria-describedby={inboxDescriptionId}
@@ -394,7 +396,7 @@ function Inner({ extensionId, breakpoint, user, onOpenProfile, onEditProfile, in
             "rounded-lg text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             mobile && "active:text-foreground",
           )}
-          tooltip="User settings"
+          tooltip={t("app.userSettings")}
           data-testid={tid.userSettingsOpen}
         >
           <Settings className="size-4.5" />

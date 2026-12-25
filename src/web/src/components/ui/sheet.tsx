@@ -4,6 +4,7 @@ import * as React from "react"
 import { Drawer as SheetPrimitive } from "@base-ui/react/drawer"
 
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useHoverCapable } from "@/hooks/use-hover-capable"
@@ -65,6 +66,7 @@ function SheetContent({
   showCloseButton?: boolean
   showOverlay?: boolean
 }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const mergedRef = useOverlayPopupRef(popupRef, ref)
@@ -92,14 +94,14 @@ function SheetContent({
               render={<TooltipTrigger render={closeButton} />}
             >
               <XIcon />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{t("app.close")}</span>
             </SheetPrimitive.Close>
-            <TooltipContent>Close</TooltipContent>
+            <TooltipContent>{t("app.close")}</TooltipContent>
           </Tooltip>
         ) : (
           <SheetPrimitive.Close data-slot="sheet-close" render={closeButton}>
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{t("app.close")}</span>
           </SheetPrimitive.Close>
         )
       )}

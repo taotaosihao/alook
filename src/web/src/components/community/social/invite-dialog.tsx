@@ -33,6 +33,8 @@ import { isAbortError } from "@/lib/errors"
 import { findCachedActiveDmId } from "@/lib/community/channels/dm-cache"
 import type { Friend } from "@/lib/community/models/people"
 import { captureProductAnalytics } from "@/lib/product-analytics"
+import { translate, useT, type TranslateFn } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 const INVITE_ORIGIN =
   typeof window !== "undefined" ? window.location.origin : ""
@@ -40,29 +42,33 @@ const INVITE_FRIEND_ROW_ESTIMATE = 60
 const MAX_EXPIRY_CLOCK_SKEW_BUFFER_MS = 2 * 60 * 1000
 
 const INVITE_EXPIRY_PRESETS = [
-  { value: "30m", label: "30 minutes", ms: 30 * 60 * 1000 },
-  { value: "1h", label: "1 hour", ms: 60 * 60 * 1000 },
-  { value: "6h", label: "6 hours", ms: 6 * 60 * 60 * 1000 },
-  { value: "12h", label: "12 hours", ms: 12 * 60 * 60 * 1000 },
-  { value: "1d", label: "1 day", ms: 24 * 60 * 60 * 1000 },
-  { value: "7d", label: "7 days", ms: 7 * 24 * 60 * 60 * 1000 },
-  { value: "30d", label: "30 days", ms: MAX_INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000 - MAX_EXPIRY_CLOCK_SKEW_BUFFER_MS },
-  { value: "never", label: "Never", ms: null },
+  { value: "30m", labelKey: "people.social.minutes30", ms: 30 * 60 * 1000 },
+  { value: "1h", labelKey: "people.social.hour1", ms: 60 * 60 * 1000 },
+  { value: "6h", labelKey: "people.social.hours6", ms: 6 * 60 * 60 * 1000 },
+  { value: "12h", labelKey: "people.social.hours12", ms: 12 * 60 * 60 * 1000 },
+  { value: "1d", labelKey: "people.social.day1", ms: 24 * 60 * 60 * 1000 },
+  { value: "7d", labelKey: "people.social.days7", ms: 7 * 24 * 60 * 60 * 1000 },
+  { value: "30d", labelKey: "people.social.days30", ms: MAX_INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000 - MAX_EXPIRY_CLOCK_SKEW_BUFFER_MS },
+  { value: "never", labelKey: "people.social.never", ms: null },
 ] as const
 
 type InviteExpiryPreset = (typeof INVITE_EXPIRY_PRESETS)[number]["value"]
 
 const INVITE_MAX_USES_PRESETS = [
-  { value: "unlimited", label: "No limit", maxUses: undefined },
-  { value: "1", label: "1 use", maxUses: 1 },
-  { value: "5", label: "5 uses", maxUses: 5 },
-  { value: "10", label: "10 uses", maxUses: 10 },
-  { value: "25", label: "25 uses", maxUses: 25 },
-  { value: "50", label: "50 uses", maxUses: 50 },
-  { value: "100", label: "100 uses", maxUses: 100 },
+  { value: "unlimited", labelKey: "people.social.noLimit", maxUses: undefined },
+  { value: "1", labelKey: "people.social.usesOne", maxUses: 1 },
+  { value: "5", labelKey: "people.social.usesMany", maxUses: 5 },
+  { value: "10", labelKey: "people.social.usesMany", maxUses: 10 },
+  { value: "25", labelKey: "people.social.usesMany", maxUses: 25 },
+  { value: "50", labelKey: "people.social.usesMany", maxUses: 50 },
+  { value: "100", labelKey: "people.social.usesMany", maxUses: 100 },
 ] as const
 
 type InviteMaxUsesPreset = (typeof INVITE_MAX_USES_PRESETS)[number]["value"]
+
+function maxUsesLabel(preset: (typeof INVITE_MAX_USES_PRESETS)[number], t: TranslateFn): string {
+  return t(preset.labelKey, preset.maxUses === undefined ? undefined : { count: preset.maxUses })
+}
 
 export function buildInviteCreateOptions(
   expiryPreset: InviteExpiryPreset,
@@ -84,12 +90,14 @@ export function formatInviteLinkSummary(
   const expiryText = invite.expiresAt
     ? (() => {
         const formatted = formatExpiryTime(invite.expiresAt, nowMs)
-        return formatted === "expired" ? "Expired" : `Expires ${formatted}`
+        return formatted === "expired"
+          ? translate("people.social.expired")
+          : translate("people.social.expiresTime", { time: formatExpiryTime(invite.expiresAt, nowMs, translate) })
       })()
-    : "Never expires"
+    : translate("people.social.neverExpires")
   const usesText = invite.maxUses != null
-    ? `${invite.uses ?? 0} / ${invite.maxUses} ${invite.maxUses === 1 ? "use" : "uses"}`
-    : "Unlimited uses"
+    ? translate(invite.maxUses === 1 ? "people.social.usedOne" : "people.social.usedMany", { used: invite.uses ?? 0, max: invite.maxUses })
+    : translate("people.social.unlimitedUses")
   return `${expiryText} · ${usesText}`
 }
 
@@ -112,6 +120,7 @@ export const InviteFriendRow = memo(function InviteFriendRow({
   invited: boolean
   onInvite: (friend: Friend) => void
 }) {
+  const t = useT()
   const directJoin = isSelfBotFriendship(friend.id)
   const ready = directJoin ? friendsReady : tokenReady
   return (
@@ -133,9 +142,9 @@ export const InviteFriendRow = memo(function InviteFriendRow({
             <span className="font-mono">#{friend.discriminator} · </span>
           ) : null}
           {hasStatus(friend.statusEmoji, friend.statusText) ? (
-            `${friend.statusEmoji} ${friend.statusText}`
+            `${friend.statusEmoji} ${displayStatusText(friend.statusEmoji, friend.statusText)}`
           ) : (
-            <span className="capitalize">{friend.status}</span>
+            <span>{t(friend.status === "online" ? "machines.online" : "machines.offline")}</span>
           )}
         </div>
       </div>
@@ -146,13 +155,13 @@ export const InviteFriendRow = memo(function InviteFriendRow({
         onClick={() => onInvite(friend)}
       >
         {inviting ? (
-          <Loader2 aria-label={directJoin ? "Adding bot" : "Sending invite"} className="size-4 animate-spin" />
+          <Loader2 aria-label={directJoin ? t("people.social.addingBot") : t("people.social.sendingInvite")} className="size-4 animate-spin" />
         ) : invited ? (
-          directJoin ? "Added" : "Invited"
+          directJoin ? t("people.social.added") : t("people.social.invited")
         ) : directJoin ? (
-          "Add"
+          t("people.social.add")
         ) : (
-          "Invite"
+          t("people.social.invite")
         )}
       </Button>
     </div>
@@ -163,7 +172,7 @@ export async function awaitCommittedInvite(
   receipt: DmSendReceipt,
   onCommitted: () => void = () => { void captureProductAnalytics({ event: "human_invitation_sent" }) },
 ) {
-  if (!receipt.accepted) throw new Error("Couldn't send invite")
+  if (!receipt.accepted) throw new Error(translate("people.social.couldntSendInvite"))
   const committed = await receipt.committed
   if (!committed.ok) throw committed.error
   onCommitted()
@@ -199,6 +208,7 @@ export function InviteDialog({
   serverId: string
   serverName: string
 }) {
+  const t = useT()
   const currentUser = useCurrentUser()
   const client = useQueryClient()
   const view = useCommunityViewSource("server-invite:" + serverId, open)
@@ -258,7 +268,7 @@ export function InviteDialog({
       onSuccess: (result) => {
         try { assert() } catch { return }
         ui.setState((state) => ({ ...state, resolvedCode: result.token, editingLink: false }))
-        toast("New invite link created")
+        toast(t("people.social.newInviteLinkCreated"))
       },
     })
   }
@@ -278,7 +288,7 @@ export function InviteDialog({
         await addOwnedBot.mutateAsync({ serverId, userId: intent.userId, assertActive: intent.assert })
         intent.assert()
         ui.setState((state) => ({ ...state, invitedUserIds: new Set(state.invitedUserIds).add(intent.userId) }))
-        toast(`${intent.name} joined ${serverName}`)
+        toast(t("people.social.nameJoinedServer", { name: intent.name, server: serverName }))
         return
       }
       if (!friendsQuery.isCurrentRead() || !invitesQuery.isCurrentRead()) throw new DOMException("Invite inputs changed", "AbortError")
@@ -293,7 +303,7 @@ export function InviteDialog({
     onError: (error, intent) => {
       try { intent.assert() } catch { return }
       if (!isAbortError(error)) {
-        toast(error instanceof Error ? error.message : intent.kind === "bot-add" ? "Couldn't add bot" : "Couldn't send invite")
+        toast(error instanceof Error ? error.message : intent.kind === "bot-add" ? t("people.social.couldntAddBot") : t("people.social.couldntSendInvite"))
       }
     },
   })
@@ -309,9 +319,9 @@ export function InviteDialog({
       if (!invitesQuery.isCurrentRead()) throw new DOMException("Invite changed", "AbortError")
       await copyInviteLink(inviteUrl(token), (value) => { assert(); return navigator.clipboard.writeText(value) }, () => { assert(); void captureProductAnalytics({ event: "human_invitation_copied" }, assert) })
       assert()
-      toast("Invite link copied")
+      toast(t("people.social.inviteLinkCopied"))
     },
-    onError: (_error, intent) => { try { intent.assert(); toast("Couldn't copy — copy manually") } catch {} },
+    onError: (_error, intent) => { try { intent.assert(); toast(t("people.social.couldntCopyCopyManually")) } catch {} },
   })
   const handleOpenChange = (next: boolean) => {
     if (!next) view.retire()
@@ -366,8 +376,8 @@ export function InviteDialog({
         className="flex h-[max(75%,min(32rem,calc(100%-2rem)))] max-h-[calc(100%-2rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-120"
       >
         <PeoplePickerHeader
-          title={`Invite friends to ${serverName}`}
-          subtitle="Send a direct invite or share a link below."
+          title={t("people.social.inviteFriendsToServer", { server: serverName })}
+          subtitle={t("people.social.sendADirectInviteOrShare")}
         />
 
         <div className="px-5 pt-3 pb-2">
@@ -379,7 +389,7 @@ export function InviteDialog({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for friends"
+              placeholder={t("people.social.searchForFriends")}
               className="h-10 rounded-xl pl-9.5 text-sm"
             />
           </label>
@@ -398,8 +408,8 @@ export function InviteDialog({
                 <PeoplePickerRowsSkeleton secondaryLine actionClassName="w-16" />
               </div>
             )}
-            errorMessage="Couldn't load friends."
-            emptyMessage={friendsQuery.totalFriends === 0 ? "You don't have any friends to invite yet." : "No friends to invite — everyone you know is already here."}
+            errorMessage={t("people.social.couldntLoadFriends2")}
+            emptyMessage={friendsQuery.totalFriends === 0 ? t("people.social.youDontHaveAnyFriendsTo") : t("people.social.noFriendsToInviteEveryoneYou")}
             retrying={friendsQuery.isFetching}
             refreshFailed={friendsQuery.data !== undefined && friendsQuery.isError}
             onRetry={() => { void friendsQuery.refetch() }}
@@ -439,7 +449,7 @@ export function InviteDialog({
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <Link2 aria-hidden className="size-3.5 shrink-0" />
-            <span>Or, send a server invite link to a friend</span>
+            <span>{t("people.social.orSendAServerInviteLink")}</span>
           </div>
           {resolveError && !token ? (
             <p className="mt-2 text-xs text-destructive">{resolveError}</p>
@@ -449,16 +459,16 @@ export function InviteDialog({
                 <Input
                   readOnly
                   value={token ? inviteUrl(token) : ""}
-                  placeholder={token ? "" : "Loading…"}
+                  placeholder={token ? "" : t("todos.loadingMore")}
                   className="h-9 font-mono text-xs"
                 />
                 <Button size="sm" onClick={copyLink} disabled={!token || isGeneratingCustom}>
-                  Copy
+                  {t("people.common.copy")}
                 </Button>
               </div>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span data-slot="invite-link-summary" suppressHydrationWarning>
-                  {activeInvite ? formatInviteLinkSummary(activeInvite) : "Resolving link…"}
+                  {activeInvite ? formatInviteLinkSummary(activeInvite) : t("people.social.resolvingLink")}
                 </span>
                 <Button
                   type="button"
@@ -468,7 +478,7 @@ export function InviteDialog({
                   onClick={() => setEditingLink(!editingLink)}
                   className="-mr-1.5 gap-1 text-muted-foreground hover:text-foreground"
                 >
-                  <span>Edit link</span>
+                  <span>{t("people.social.editLink")}</span>
                   <ChevronDown
                     aria-hidden
                     className={`size-3.5 transition-transform ${editingLink ? "rotate-0" : "-rotate-90"}`}
@@ -482,40 +492,40 @@ export function InviteDialog({
                 >
                   <div className="grid grid-cols-2 items-end gap-2 sm:flex">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="text-xs text-muted-foreground">Expire after</div>
+                      <div className="text-xs text-muted-foreground">{t("people.social.expireAfter")}</div>
                       <Select
                         value={expiryPreset}
                         onValueChange={(value) => { if (value) setExpiryPreset(value as InviteExpiryPreset) }}
                       >
-                        <SelectTrigger size="sm" aria-label="Expire after" className="min-h-9 w-full text-xs sm:min-h-7">
+                        <SelectTrigger size="sm" aria-label={t("people.social.expireAfter")} className="min-h-9 w-full text-xs sm:min-h-7">
                           <SelectValue>
-                            {INVITE_EXPIRY_PRESETS.find((preset) => preset.value === expiryPreset)?.label}
+                            {t(INVITE_EXPIRY_PRESETS.find((preset) => preset.value === expiryPreset)!.labelKey)}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent alignItemWithTrigger={false}>
                           {INVITE_EXPIRY_PRESETS.map((preset) => (
                             <SelectItem key={preset.value} value={preset.value} className="min-h-9 text-xs sm:min-h-7">
-                              {preset.label}
+                              {t(preset.labelKey)}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="text-xs text-muted-foreground">Max uses</div>
+                      <div className="text-xs text-muted-foreground">{t("people.social.maxUses")}</div>
                       <Select
                         value={maxUsesPreset}
                         onValueChange={(value) => { if (value) setMaxUsesPreset(value as InviteMaxUsesPreset) }}
                       >
-                        <SelectTrigger size="sm" aria-label="Max uses" className="min-h-9 w-full text-xs sm:min-h-7">
+                        <SelectTrigger size="sm" aria-label={t("people.social.maxUses")} className="min-h-9 w-full text-xs sm:min-h-7">
                           <SelectValue>
-                            {INVITE_MAX_USES_PRESETS.find((preset) => preset.value === maxUsesPreset)?.label}
+                            {maxUsesLabel(INVITE_MAX_USES_PRESETS.find((preset) => preset.value === maxUsesPreset)!, t)}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent alignItemWithTrigger={false}>
                           {INVITE_MAX_USES_PRESETS.map((preset) => (
                             <SelectItem key={preset.value} value={preset.value} className="min-h-9 text-xs sm:min-h-7">
-                              {preset.label}
+                              {maxUsesLabel(preset, t)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -532,10 +542,10 @@ export function InviteDialog({
                       {isGeneratingCustom ? (
                         <>
                           <Loader2 aria-hidden className="size-3.5 animate-spin" />
-                          <span>Generating…</span>
+                          <span>{t("people.social.generating")}</span>
                         </>
                       ) : (
-                        "Generate"
+                        t("people.social.generate")
                       )}
                     </Button>
                   </div>

@@ -5,15 +5,17 @@ import { privacyHref } from "@/lib/community/navigation/community-route"
 import { useUiHandlers } from "@/stores/community"
 import { HomeMobileHeader } from "../home-mobile-header"
 import { BotPiiView } from "./bot-pii-view"
+import { useT } from "@/lib/i18n"
 
 export default function MePrivacyPage() {
+  const t = useT()
   const handlers = useUiHandlers()
   const { router, searchParams } = useCommunityModuleLocation()
   const requestedBotId = searchParams.get("bot")?.trim() || undefined
   const requestedFilterId = searchParams.get("filter")?.trim() || undefined
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <HomeMobileHeader title="Privacy" onBack={() => handlers.goBackMobile?.()} />
+      <HomeMobileHeader title={t("sidebar.privacy")} onBack={() => handlers.goBackMobile?.()} />
       <BotPiiView
         requestedBotId={requestedBotId}
         requestedFilterId={requestedFilterId}

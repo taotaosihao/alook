@@ -38,6 +38,7 @@ import { validateBotModel } from "./bot-form-validation"
 import { randomBotName } from "@/lib/community/bots/bot-random-name"
 import { normalizeRuntimes } from "@/lib/community/bots/machines"
 import { isPresenceOnline, requiresExplicitModel, type ReasoningEffort } from "@alook/shared"
+import { useT } from "@/lib/i18n"
 
 function draftFromBot(bot: BotSummary): AvatarDraft {
   if (isPhotoAvatarUrl(bot.image)) return { kind: "photo", file: null, previewUrl: bot.image! }
@@ -92,6 +93,7 @@ export function EditBotSheet({
   onOpenChange: (open: boolean) => void
   onOpenMachines?: (machineId?: string) => void
 }) {
+  const t = useT()
   const uiHandlers = useUiHandlers()
   const source = useCommunityViewSource("edit-bot:" + (bot?.id ?? "none"), open && !!bot)
   const client = useQueryClient()
@@ -206,7 +208,7 @@ export function EditBotSheet({
     const assert = source.capture()
     assert()
     if (!name.trim()) {
-      setNameError("Name is required")
+      setNameError(t("people.bots.nameIsRequired"))
       return
     }
     const modelError = validateBotModel(model, runtime)
@@ -247,40 +249,40 @@ export function EditBotSheet({
           try { assert() } catch { return }
           if (isAbortError(e)) return
           avatarFailed = true
-          toastApiError(e, "Bot updated, but the avatar photo failed to upload", assert)
+          toastApiError(e, t("people.bots.botUpdatedButTheAvatarPhoto"), assert)
         }
       }
       if (!avatarFailed) {
         if ((runtimeChanged || modelChanged) && result.application === "saved_not_applied") {
-          toast.success("AI agent settings saved — applies when the bot comes online.")
+          toast.success(t("people.bots.aiAgentSettingsSavedAppliesWhen"))
         } else if (runtimeChanged) {
-          toast.success(`Switched AI agent to ${runtimeLabel(runtime)}`)
+          toast.success(t("people.bots.switchedAiAgentToAgent", { agent: runtimeLabel(runtime) }))
         } else if (modelChanged) {
-          toast.success(`Model saved: ${model ?? "Default"}`)
+          toast.success(t("people.bots.modelSavedModel", { model: model ?? t("people.bots.default") }))
         } else if (reasoningEffortChanged) {
           toast.success(
             result.application === "next_turn"
-              ? "Reasoning effort saved — applies on the next reply."
-              : "Reasoning effort saved — applies when the bot comes online.",
+              ? t("people.bots.reasoningEffortSavedAppliesOnThe")
+              : t("people.bots.reasoningEffortSavedAppliesWhenThe"),
           )
         } else if (remoteMachinesChanged && !allowRemoteMachines) {
-          toast.success("Stopped this bot from working on other machines.")
+          toast.success(t("people.bots.stoppedThisBotFromWorkingOn"))
         } else {
-          toast.success("Bot updated")
+          toast.success(t("people.bots.botUpdated"))
         }
       }
       assert()
       handleOpenChange(false)
     } catch (e) {
       if (isAbortError(e)) return
-      toastApiError(e, "Update failed", assert)
+      toastApiError(e, t("people.bots.updateFailed"), assert)
     }
   }
 
   function submit() {
     if (!bot || !dirty) return
     if (!name.trim()) {
-      setNameError("Name is required")
+      setNameError(t("people.bots.nameIsRequired"))
       return
     }
     const modelError = validateBotModel(model, runtime)
@@ -314,16 +316,16 @@ export function EditBotSheet({
         open={open}
         onOpenChange={handleOpenChange}
         dirty={dirty && !isSubmitting}
-        title={`Edit ${bot?.name ?? "bot"}`}
-        description="Changes apply on the next reply."
+        title={t("people.bots.editName", { name: bot?.name ?? "bot" })}
+        description={t("people.bots.changesApplyOnTheNextReply")}
         bodyClassName="flex flex-col gap-6"
         footer={(requestClose) => (
           <>
             <Button variant="outline" onClick={requestClose}>
-              Cancel
+              {t("pins.cancel")}
             </Button>
             <Button onClick={submit} disabled={isSubmitting || !bot || !dirty || (requiresExplicitModel(runtime) && !model?.trim())}>
-              {update.isPending ? "Saving…" : "Save"}
+              {update.isPending ? t("pins.saving") : t("people.bots.save")}
             </Button>
           </>
         )}
@@ -343,7 +345,7 @@ export function EditBotSheet({
               {machineOffline ? (
                 <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                   <WifiOff aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span className="min-w-0 flex-1">Machine offline — reconnect it to switch AI agent or model.</span>
+                  <span className="min-w-0 flex-1">{t("people.bots.machineOfflineReconnectItToSwitch")}</span>
                   <Button
                     type="button"
                     variant="outline"
@@ -351,7 +353,7 @@ export function EditBotSheet({
                     className="min-h-11 shrink-0 sm:min-h-7"
                     onClick={() => handleOpenMachines(selectedMachine?.id)}
                   >
-                    Reconnect machine
+                    {t("people.bots.reconnectMachine")}
                   </Button>
                 </div>
               ) : null}
@@ -384,13 +386,13 @@ export function EditBotSheet({
       <AlertDialog open={confirmProviderSwitch} onOpenChange={setConfirmProviderSwitch}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Switch AI agent and start a fresh chat session?</AlertDialogTitle>
+            <AlertDialogTitle>{t("people.bots.switchAiAgentAndStartA")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Switching from {runtimeLabel(bot?.runtime ?? "")} to {runtimeLabel(runtime)} starts a fresh session. Your chat history and saved memory will not be deleted.
+              {t("people.bots.switchAgentDesc", { from: runtimeLabel(bot?.runtime ?? ""), to: runtimeLabel(runtime) })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("pins.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -398,7 +400,7 @@ export function EditBotSheet({
                 void performSubmit()
               }}
             >
-              Switch AI agent
+              {t("people.bots.switchAiAgent")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

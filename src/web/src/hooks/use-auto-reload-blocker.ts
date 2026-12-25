@@ -11,6 +11,7 @@ import {
 } from "@/lib/business-schema-lifecycle"
 import { isBusinessDocumentPath, isCurrentBusinessDocument } from "@/lib/service-worker/business-upgrade"
 import { WEB_BUILD_ID } from "@/lib/web-build"
+import { translateBase } from "@/lib/i18n/base"
 
 export function hasAvailableDocumentUpdate(): boolean {
   const available = businessSchemaLifecycle.get().availableBuildId
@@ -27,9 +28,9 @@ export function discoverAndToastDocumentUpdate(
 ): void {
   void discoverDocumentUpdate({ reloadIfClean: true }).then(() => {
     if (hasAvailableDocumentUpdate() && typeof notify === "function") {
-      notify("A newer version is available.", {
+      notify(translateBase("chat.block.newVersion"), {
         id: toastId,
-        action: { label: "Reload", onClick: () => { void reloadForLatestDocument() } },
+        action: { label: translateBase("app.reload"), onClick: () => { void reloadForLatestDocument() } },
       })
     }
   })

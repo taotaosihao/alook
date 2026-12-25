@@ -10,6 +10,7 @@ import {
   type QuoteChipJumpTarget,
   type QuoteChipKind,
 } from "@/lib/community/messages/message-selection-quote"
+import { translate } from "@/lib/i18n"
 
 const SVG_NS = "http://www.w3.org/2000/svg"
 
@@ -101,7 +102,7 @@ function resolveNodePreview(attrs: Record<string, unknown>): string {
   const preview = typeof attrs.preview === "string" ? formatQuotedSelectionPreview(attrs.preview) : ""
   if (preview) return preview
   const quoted = typeof attrs.quotedText === "string" ? formatQuotedSelectionPreview(attrs.quotedText) : ""
-  return quoted || "Quote"
+  return quoted || translate("chat.msg.quote")
 }
 
 function resolveJumpTarget(attrs: Record<string, unknown>): QuoteChipJumpTarget {
@@ -238,7 +239,7 @@ export function createQuoteChipExtension(options: QuoteChipExtensionOptions = {}
       const removeBtn = doc.createElement("button")
       removeBtn.type = "button"
       removeBtn.setAttribute("data-slot", "composer-quote-chip-remove")
-      removeBtn.setAttribute("aria-label", "Remove quote")
+      removeBtn.setAttribute("aria-label", translate("chat.composer.removeQuote"))
       removeBtn.className = "composer-quote-chip-remove"
       removeBtn.appendChild(createLucideSvg(doc, REMOVE_ICON_SHAPES))
 
@@ -269,10 +270,10 @@ export function createQuoteChipExtension(options: QuoteChipExtensionOptions = {}
         bodyBtn.setAttribute("data-jumpable", jumpable ? "true" : "false")
         if (jumpable) {
           const jumpLabel = target.sourceSeq !== null
-            ? `Jump to quoted message #${target.sourceSeq}: ${preview}`
-            : `Jump to quoted message: ${preview}`
+            ? translate("chat.ref.jumpQuotedPreview", { seq: target.sourceSeq, preview })
+            : translate("chat.ref.jumpQuotedText", { preview })
           bodyBtn.setAttribute("aria-label", jumpLabel)
-          bodyBtn.setAttribute("title", target.sourceSeq !== null ? `Jump to message #${target.sourceSeq}` : "Jump to quoted message")
+          bodyBtn.setAttribute("title", target.sourceSeq !== null ? translate("chat.ref.jumpSeq", { seq: target.sourceSeq }) : translate("chat.ref.jumpQuoted"))
         } else {
           bodyBtn.removeAttribute("aria-label")
           bodyBtn.setAttribute("title", preview)

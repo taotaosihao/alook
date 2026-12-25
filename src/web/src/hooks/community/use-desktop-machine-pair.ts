@@ -11,6 +11,7 @@ import {
   fetchDaemonRuntimeCapability,
   type DaemonRuntimeCapability,
 } from "@/lib/community/desktop-local-daemon"
+import { translate } from "@/lib/i18n"
 
 export type { DaemonRuntimeCapability }
 
@@ -80,7 +81,7 @@ export function useDesktopMachinePair({
 
   const runtimeCapability = capability.data ?? (capability.error ? {
     available: false,
-    reason: nativeErrorMessage(capability.error, "Alook couldn't check Node.js and npm on this computer."),
+    reason: nativeErrorMessage(capability.error, translate("people.machines.nodeCheckFailed")),
     nodeVersion: null,
   } : null)
   const checkingRuntime = enabled && capability.isPending
@@ -119,7 +120,7 @@ export function useDesktopMachinePair({
         machineId,
       })
       assert()
-      if (!result.success) throw new Error(result.message || "Couldn't connect this computer.")
+      if (!result.success) throw new Error(result.message || translate("people.machines.connectFailed"))
       return { key: machineKey }
     },
   })

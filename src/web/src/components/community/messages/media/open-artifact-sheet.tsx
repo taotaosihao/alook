@@ -62,11 +62,13 @@ import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
 import { LazyAlookDocSheetSurface } from "@/components/community/pages/alook-doc-sheet-lazy"
 import { LazyAlookSlidesSheetSurface } from "@/components/community/pages/alook-slides-sheet-lazy"
+import { useT } from "@/lib/i18n"
 
 const DEFAULT_ARTIFACT_SHEET_WIDTH = 760
 const MIN_ARTIFACT_SHEET_WIDTH = 420
 
 function DocTocPopover({ headings }: { headings: DocHeading[] }) {
+  const t = useT()
   const trigger = useRef<HTMLButtonElement>(null)
   const [tocOpen, setTocOpen] = useState(false)
   return (
@@ -79,7 +81,7 @@ function DocTocPopover({ headings }: { headings: DocHeading[] }) {
             size="icon-sm"
             ref={trigger}
             data-testid={tid.docTocTrigger}
-            tooltip="Contents"
+            tooltip={t("chat.artifact.contents")}
             className="size-11 sm:size-8"
           />
         }
@@ -88,7 +90,7 @@ function DocTocPopover({ headings }: { headings: DocHeading[] }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 p-0">
         <p className="px-4 pt-2.5 pb-2 font-brand text-lg font-bold leading-tight text-primary">
-          On this page
+          {t("chat.artifact.onThisPage")}
         </p>
         <ScrollArea className="max-h-72 rounded-t-none" contentClassName="px-2.5 pb-2.5">
           <ul className="flex flex-col gap-0.5">
@@ -162,6 +164,7 @@ function OpenArtifactSheetContainer({
 }
 
 function PageSharePopover({ pageId }: { pageId: string }) {
+  const t = useT()
   const {
     open,
     share,
@@ -190,18 +193,18 @@ function PageSharePopover({ pageId }: { pageId: string }) {
         }
       >
         <Globe className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="hidden sm:inline">Share</span>
+        <span className="hidden sm:inline">{t("chat.artifact.share")}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-3">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-foreground">Public link</p>
-              <p className="text-xs text-muted-foreground">Anyone with the link can view</p>
+              <p className="text-xs font-medium text-foreground">{t("chat.artifact.publicLink")}</p>
+              <p className="text-xs text-muted-foreground">{t("chat.artifact.publicDesc")}</p>
             </div>
             <Switch
               data-testid={tid.openArtifactShareSwitch}
-              aria-label="Public link"
+              aria-label={t("chat.artifact.publicLink")}
               checked={publicAccess}
               disabled={loading || pending}
               onCheckedChange={(checked) => void handleToggle(checked)}
@@ -209,8 +212,8 @@ function PageSharePopover({ pageId }: { pageId: string }) {
           </div>
 
           {loading && !share && (
-            <div role="status" aria-label="Loading share settings" aria-busy="true" className="flex flex-col gap-2">
-              <span className="sr-only">Loading…</span>
+            <div role="status" aria-label={t("chat.artifact.shareLoading")} aria-busy="true" className="flex flex-col gap-2">
+              <span className="sr-only">{t("todos.loadingMore")}</span>
               <Skeleton aria-hidden="true" className="h-8 w-full rounded-md" />
               <Skeleton aria-hidden="true" className="h-8 w-full rounded-md" />
             </div>
@@ -241,14 +244,14 @@ function PageSharePopover({ pageId }: { pageId: string }) {
                   onClick={() => void handleCopy()}
                 >
                   {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-                  <span>{copied ? "Copied" : "Copy link"}</span>
+                  <span>{copied ? t("machines.copied") : t("chat.common.copyLink")}</span>
                 </Button>
                 <IconButton
                   type="button"
                   size="icon-sm"
                   variant="outline"
                   data-testid={tid.openArtifactShareOpen}
-                  tooltip="Open public link"
+                  tooltip={t("chat.artifact.openPublic")}
                   onClick={() => { void openMessageExternalLink({ href: shareUrl }) }}
                 >
                   <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -273,6 +276,7 @@ export function OpenArtifactSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const t = useT()
   const [fullscreen, setFullscreen] = useState(false)
   const [openSession, setOpenSession] = useState<{ key: string | null; nonce: number }>({
     key: null,
@@ -340,7 +344,7 @@ export function OpenArtifactSheet({
             titleSlot={(title) => (
               <>
                 <SheetTitle className="truncate text-sm font-medium">{title}</SheetTitle>
-                <SheetDescription className="sr-only">Markdown document</SheetDescription>
+                <SheetDescription className="sr-only">{t("chat.artifact.markdownDoc")}</SheetDescription>
               </>
             )}
             tocTrigger={(headings) => <DocTocPopover headings={headings} />}
@@ -364,7 +368,7 @@ export function OpenArtifactSheet({
                     {title}
                   </span>
                 )}
-                <SheetDescription className="sr-only">Slide deck</SheetDescription>
+                <SheetDescription className="sr-only">{t("chat.artifact.slideDeck")}</SheetDescription>
               </>
             )}
             shareTrigger={(pageId) => <PageSharePopover pageId={pageId} />}
@@ -402,6 +406,7 @@ function OpenArtifactSheetSurface({
   onToggleFullscreen: () => void
   onClose: () => void
 }) {
+  const t = useT()
   const owner = useApplicationOwner()
   const { mode: scopedMode } = useThemeScope()
   const [retryNonce, setRetryNonce] = useState(0)
@@ -435,7 +440,7 @@ function OpenArtifactSheetSurface({
       const token = captureApplicationOwner(owner)
       const assert = () => assertApplicationOwner(token, signal)
       assert()
-      if (!page) throw new Error("No page selected")
+      if (!page) throw new Error(t("chat.artifact.none"))
       try {
         const inFlight = await consumeInFlightPrefetch(signal)
         assert()
@@ -492,14 +497,14 @@ function OpenArtifactSheetSurface({
 
   return (
     <>
-      <SheetTitle className="sr-only">{page?.title ?? "Page"}</SheetTitle>
+      <SheetTitle className="sr-only">{page?.title ?? t("chat.common.page")}</SheetTitle>
       <SheetDescription className="sr-only">{typeInfo.label}</SheetDescription>
 
       <ArtifactCornerActions
         fullscreen={fullscreen}
         onToggleFullscreen={onToggleFullscreen}
         onClose={onClose}
-        closeTooltip="Close page"
+        closeTooltip={t("chat.artifact.close")}
         leading={page && tokenQuery.data?.canManageShare ? <PageSharePopover pageId={page.id} /> : undefined}
       />
 
@@ -507,7 +512,7 @@ function OpenArtifactSheetSurface({
         {(tokenQuery.isPending || tokenQuery.isFetching) && (
           <PageLoadingOverlay
             compact
-            label={`Opening ${typeInfo.label}…`}
+            label={t("chat.artifact.opening", { type: typeInfo.label })}
             testId={tid.openArtifactStatus}
           />
         )}
@@ -526,9 +531,9 @@ function OpenArtifactSheetSurface({
               <div data-slot="empty-state-icon" className="grid size-14 place-items-center rounded-full bg-muted text-muted-foreground">
                 <Shield className="size-7" aria-hidden="true" />
               </div>
-              <p className="max-w-65 text-sm font-medium text-foreground">Blocked untrusted page</p>
+              <p className="max-w-65 text-sm font-medium text-foreground">{t("chat.artifact.blocked")}</p>
               <p className="-mt-1.5 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                For your safety, Alook can&apos;t open this link because it isn&apos;t hosted on Alook.
+                {t("chat.artifact.blockedDesc")}
               </p>
             </div>
             <Button
@@ -536,7 +541,7 @@ function OpenArtifactSheetSurface({
               variant="outline"
               onClick={onClose}
             >
-              Close
+              {t("machines.close")}
             </Button>
           </div>
         )}
@@ -546,7 +551,7 @@ function OpenArtifactSheetSurface({
             {!contentVisible && (
               <PageLoadingOverlay
                 compact
-                label={`Loading ${typeInfo.label}…`}
+                label={t("chat.artifact.loading", { type: typeInfo.label })}
                 testId={tid.publicPageLoading}
                 className="pointer-events-none absolute inset-0 z-10"
               />

@@ -9,6 +9,7 @@ import { tid } from "@/lib/community/testids"
 import { runtimeLabel } from "@/lib/community/bots/runtime-label"
 import type { BotSummary } from "@/lib/community/bots/bots"
 import { PresenceStatus } from "../presence-status"
+import { useT } from "@/lib/i18n"
 
 type BotCardData = Pick<BotSummary, "id" | "name" | "image" | "runtime" | "modelName" | "modelObservation" | "modelPending" | "lastRefreshContextAt">
   & Partial<Pick<BotSummary, "machineId" | "runtimeConfigRevision" | "reasoningEffort">>
@@ -48,6 +49,7 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
   actions?: ReactNode
   onClick?: () => void
 }) {
+  const t = useT()
   const observed = bot.machineId && bot.runtimeConfigRevision !== undefined
     ? currentModelObservation({ ...bot, machineId: bot.machineId, runtimeConfigRevision: bot.runtimeConfigRevision }, bot.modelObservation)
     : undefined
@@ -55,9 +57,9 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
   const actual = formatModelLabel(bot.runtime, observed?.model ?? null)
   const pending = !actual && (bot.modelPending || bot.modelObservation !== undefined)
   const different = actual && selected && actual !== selected
-  const label = actual ?? selected ?? "Default"
-  const title = different ? `Actual: ${observed?.model} · Selected: ${bot.modelName}`
-    : (observed?.model ?? bot.modelName ?? `Default — ${runtimeLabel(bot.runtime)} chooses the model`) + (pending ? " · Pending" : "")
+  const label = actual ?? selected ?? t("people.bots.default")
+  const title = different ? t("people.bots.actualActualSelectedSelected", { actual: observed?.model ?? "", selected: bot.modelName ?? "" })
+    : (observed?.model ?? bot.modelName ?? t("people.bots.defaultAgentChoosesTheModel", { agent: runtimeLabel(bot.runtime) })) + (pending ? ` · ${t("people.bots.pendingState")}` : "")
   const handleClick = onClick
     ? (event: MouseEvent<HTMLDivElement>) => {
         if (!shouldActivateCardClick(event)) return
@@ -92,7 +94,7 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
                   type="button"
                   data-slot="bot-card-primary-action"
                   title={bot.name}
-                  aria-label={`Chat with ${bot.name}`}
+                  aria-label={t("people.bots.chatWithName", { name: bot.name })}
                   onClick={handlePrimaryButtonClick}
                   className="min-w-0 max-w-full cursor-pointer truncate rounded-sm text-left text-base font-medium text-foreground focus-visible:outline-none"
                 >
@@ -103,7 +105,7 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
                   {bot.name}
                 </span>
               )}
-              <PresenceStatus online={online === true} known={statusKnown} label={statusLabel ?? (!statusKnown ? "Status unknown" : online ? "Online" : "Offline")} />
+              <PresenceStatus online={online === true} known={statusKnown} label={statusLabel ?? (!statusKnown ? t("people.bots.statusUnknown") : online ? t("machines.online") : t("machines.offline"))} />
               {statusAction ? (
                 <span data-bot-card-stop="" className="inline-flex shrink-0 cursor-default">
                   {statusAction}
@@ -121,12 +123,12 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
               </span>
               <span aria-hidden className={cn("shrink-0", different && "@max-md:hidden")}>·</span>
               <span data-testid={tid.botCardModel} title={title} className="flex min-w-0 items-center font-mono">
-                {different && <span className="shrink-0 whitespace-pre font-sans">{"Using "}</span>}
+                {different && <span className="shrink-0 whitespace-pre font-sans">{`${t("people.bots.usingModelPlain")} `}</span>}
                 <span className="min-w-0 truncate">{label}</span>
-                {pending && <span className="shrink-0 whitespace-pre font-sans">{" · Pending"}</span>}
+                {pending && <span className="shrink-0 whitespace-pre font-sans">{` · ${t("people.bots.pendingState")}`}</span>}
                 {different && (
                   <>
-                    <span className="shrink-0 whitespace-pre font-sans">{" · Selected "}</span>
+                    <span className="shrink-0 whitespace-pre font-sans">{` · ${t("people.bots.selectedPlain")} `}</span>
                     <span className="min-w-0 truncate">{selected}</span>
                   </>
                 )}

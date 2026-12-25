@@ -20,13 +20,15 @@ import {
 import { tid } from "@/lib/community/testids"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import { useCommunityPreviewNavigation } from "../community-preview-navigation"
 
 const ACTIVE_SESSION_ROW_WIDTHS = ["w-28", "w-24", "w-32"] as const
 
 function ActiveSessionsPopoverSkeleton() {
+  const t = useT()
   return (
-    <SkeletonGroup role="status" aria-label="Active sessions" aria-busy="true" className="flex flex-col p-2">
+    <SkeletonGroup role="status" aria-label={t("app.sessions.title")} aria-busy="true" className="flex flex-col p-2">
       <div aria-hidden="true" className="flex min-h-7 items-center px-2">
         <Skeleton className="h-3 w-12 rounded" />
       </div>
@@ -217,6 +219,7 @@ function DotMatrixNumeral({ text, total, tier, band, ascent, sparkSpec, transiti
 export function ActiveSessionsRailCounterView({ snapshot, initialOpen = false, live = false, onOpenBot, onOpenThread }: {
   snapshot: ActiveSessionsSnapshot; initialOpen?: boolean; live?: boolean; onOpenBot?: (botId: string) => void; onOpenThread?: (channelId: string) => void
 }) {
+  const t = useT()
   const isMobile = useIsMobile()
   const hoverCapable = useHoverCapable()
   const { open, pinned, transition, close, handlePointerEnter, handlePointerLeave, handleOpenChange } = useActiveSessionsMeterInteraction({
@@ -244,7 +247,7 @@ export function ActiveSessionsRailCounterView({ snapshot, initialOpen = false, l
               data-combo-band={band}
               data-open={open ? "true" : undefined}
               data-pinned={pinned && !isMobile ? "true" : undefined}
-              aria-label={`${displayCount} running`}
+              aria-label={t("app.sessions.running", { count: displayCount })}
               onFocus={preload}
               className="relative grid size-11 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 transition-colors duration-150 hover:bg-sidebar-accent/70 data-[open=true]:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-10"
             >

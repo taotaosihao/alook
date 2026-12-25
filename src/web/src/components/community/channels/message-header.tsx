@@ -5,15 +5,17 @@ import { useHydratedClient } from "@/hooks/use-hydrated-client"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 
 export type MessageHeaderTitleState = "ready" | "pending" | "unavailable"
 
 export function MessageHeaderTitlePlaceholder({ state }: { state: Exclude<MessageHeaderTitleState, "ready"> }) {
+  const t = useT()
   return <Skeleton
     data-testid={tid.messageHeaderTitleLoading}
     data-title-state={state}
     role="img"
-    aria-label={state === "pending" ? "Loading title" : "Title unavailable"}
+    aria-label={state === "pending" ? t("chat.channel.loadingTitle") : t("chat.channel.titleUnavailable")}
     className={`h-4 w-32 rounded ${state === "unavailable" ? "animate-none" : ""}`}
   />
 }
@@ -56,13 +58,14 @@ export function MessageHeader({
 
 export function MessageHeaderMobileBack({
   onNavigate,
-  label = "Back",
+  label,
   display = "viewport",
 }: {
   onNavigate: () => void
   label?: string
   display?: "viewport" | "always"
 }) {
+  const t = useT()
   const hydrated = useHydratedClient()
   return (
     <IconButton
@@ -74,7 +77,7 @@ export function MessageHeaderMobileBack({
         "-ml-3 size-11 shrink-0 text-muted-foreground hover:text-foreground focus-visible:ring-inset",
         display === "viewport" && "sm:hidden",
       )}
-      tooltip={label}
+      tooltip={label ?? t("schedule.back")}
     >
       <ChevronLeft className="size-5" />
     </IconButton>

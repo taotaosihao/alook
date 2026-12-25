@@ -436,6 +436,7 @@ describe("theme pack architecture contract", () => {
       "src/web/src/app/layout.tsx",
       "src/web/src/lib/theme/pack-registry-runtime.ts",
       "src/web/src/components/runtime/analytics-consent.tsx",
+      "src/web/src/components/runtime/analytics-preference-control.tsx",
       "src/web/src/components/home/landing-footer.tsx",
       "src/web/src/components/layout/error-content.tsx",
       "src/web/src/components/layout/not-found-content.tsx",

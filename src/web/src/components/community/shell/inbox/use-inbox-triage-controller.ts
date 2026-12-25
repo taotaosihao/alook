@@ -10,6 +10,7 @@ import { useLatestRef } from "@/hooks/use-latest-ref"
 import { useMountGeneration } from "@/hooks/use-mount-generation"
 import { getErrorMessage, toastApiError } from "@/lib/api/client"
 import { startConversationNavigationWarmup } from "@/lib/community/navigation/conversation-navigation-warmup"
+import { useT } from "@/lib/i18n"
 import { muteInboxTriage, pickOnlineWorkMachine, useInboxTriageMuted, type InboxTriageProps } from "./inbox-unread-triage"
 
 export function useInboxTriageController({
@@ -29,6 +30,7 @@ export function useInboxTriageController({
   invalidateReplyJump: () => void
   pushInboxHref: (href: string, prepare?: () => void) => void
 }): InboxTriageProps {
+  const t = useT()
   const machinesQuery = useMachines({ enabled: inboxOpen })
   const triageMachine = useMemo(() => pickOnlineWorkMachine(machinesQuery.machines), [machinesQuery.machines])
   const triageMuted = useInboxTriageMuted(viewerId)
@@ -70,7 +72,7 @@ export function useInboxTriageController({
     if (pendingViewerRef.current === launchViewerId) return
     const machine = pickOnlineWorkMachine(snapshot.machines)
     if (!machine) {
-      const message = "Your machine is offline — reconnect it and try again."
+      const message = t("app.triage.offline")
       setErrorState({ viewerId: launchViewerId, message })
       toast.error(message)
       return
@@ -114,10 +116,10 @@ export function useInboxTriageController({
         })
       } catch (err) {
         if (isStale()) return
-        if (navigated) toastApiError(err, "Failed to send inbox triage prompt")
+        if (navigated) toastApiError(err, t("app.triage.sendError"))
         else {
-          setErrorState({ viewerId: launchViewerId, message: getErrorMessage(err, "Couldn't start inbox triage. Try again.") })
-          toastApiError(err, "Couldn't start inbox triage")
+          setErrorState({ viewerId: launchViewerId, message: getErrorMessage(err, t("app.triage.startErrorRetry")) })
+          toastApiError(err, t("app.triage.startError"))
         }
       } finally {
         if (!isStale()) {
@@ -126,7 +128,7 @@ export function useInboxTriageController({
         }
       }
     })()
-  }, [beginRequest, latestRef, queryClient, setDismissedViewerId, setErrorState, setPendingViewerId])
+  }, [beginRequest, latestRef, queryClient, setDismissedViewerId, setErrorState, setPendingViewerId, t])
 
   const available = Boolean(triageMachine) && !triageMuted && dismissedViewerId !== viewerId
   const pending = pendingViewerId === viewerId

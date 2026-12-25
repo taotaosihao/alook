@@ -10,13 +10,14 @@ import {
 } from "@/lib/community/messages/channel-ref"
 import { useCommunityStore, useUiHandlers } from "@/stores/community"
 import { useMessagePaneNavigation } from "./message-pane-navigation"
+import { translate } from "@/lib/i18n"
 
 function sourceContextLabel(card: ForwardedMessageEmbed): string {
   if (card.sourceLabel) return card.sourceLabel
-  if (card.sourceKind === "dm") return "Direct Message"
-  if (card.sourceKind === "group_dm") return "Group Chat"
-  if (card.sourceKind === "thread") return "Thread"
-  return "Channel"
+  if (card.sourceKind === "dm") return translate("chat.common.directMessageTitle")
+  if (card.sourceKind === "group_dm") return translate("chat.common.groupChatTitle")
+  if (card.sourceKind === "thread") return translate("chat.common.thread")
+  return translate("chat.common.channel")
 }
 
 function ConnectedForwardedSourceLink({

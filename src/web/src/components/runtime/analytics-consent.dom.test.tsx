@@ -24,7 +24,8 @@ vi.mock("@next/third-parties/google", () => ({
   ),
 }))
 
-import { AnalyticsConsent, AnalyticsPreferenceControl } from "./analytics-consent"
+import { AnalyticsConsent } from "./analytics-consent"
+import { AnalyticsPreferenceControl } from "./analytics-preference-control"
 import { bootstrapGoogleAnalytics, startGoogleAds } from "@/lib/analytics-consent"
 import { tid } from "@/lib/community/testids"
 import { GOOGLE_ADS_TAG_ID, GOOGLE_ADS_TRACKING_ENABLED } from "@/lib/product-analytics-contract"
