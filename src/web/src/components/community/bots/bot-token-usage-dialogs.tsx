@@ -30,6 +30,7 @@ import {
   modelLogoProvider,
   pluralCount,
 } from "./bot-token-usage-ui"
+import { useT } from "@/lib/i18n"
 
 type RankedDetailRow = {
   key: string
@@ -190,6 +191,7 @@ function BotUsageDetailDialog({
   initialMetricMode?: UsageMetricMode
   onClose: () => void
 }) {
+  const t = useT()
   const rollup = useMemo(() => rollupBotUsage(bot.usage, windowDays), [bot.usage, windowDays])
   const defaultMode: UsageMetricMode = initialMetricMode ?? (!rollup.hasKnownData && rollup.hasActiveTimeData ? "active_time" : "tokens")
   const [metricMode, setMetricMode] = useScopedAtom<UsageMetricMode>(`${bot.id}:${windowDays}:${initialMetricMode ?? "auto"}`, defaultMode)
@@ -210,13 +212,13 @@ function BotUsageDetailDialog({
     )
   }, [metricMode, rollup.breakdowns])
 
-  const dialogDescription = [machineLabel, `Last ${windowDays} days`].filter(Boolean).join(" · ")
+  const dialogDescription = [machineLabel, t("people.bots.lastDaysDays", { days: windowDays })].filter(Boolean).join(" · ")
   const isActiveMode = metricMode === "active_time"
 
   return (
     <UsageDetailDialogShell
       testId={tid.botUsageDialog(bot.id)}
-      title={`${bot.name} · ${isActiveMode ? "Agent time" : "Token usage"}`}
+      title={`${bot.name} · ${isActiveMode ? t("people.bots.agentTime") : t("people.bots.tokenUsage")}`}
       description={dialogDescription}
       beforeScroll={<DetailMetricTabs value={metricMode} onChange={setMetricMode} />}
       onClose={onClose}
@@ -235,14 +237,14 @@ function BotUsageDetailDialog({
         summaryTestId={tid.botUsageDialogSummary(bot.id)}
         rawDaysByKey={rawDaysByKey}
         ariaLabel={isActiveMode
-          ? `Daily agent time for ${bot.name} over the last ${windowDays} days`
-          : `Daily token usage for ${bot.name} over the last ${windowDays} days`}
+          ? t("people.bots.dailyAgentTimeForNameOver", { name: bot.name, days: windowDays })
+          : t("people.bots.dailyTokenUsageForNameOver", { name: bot.name, days: windowDays })}
       />
 
       {sortedBreakdowns.length > 0 && (
         <div className="flex min-w-0 flex-col gap-2 border-t border-border/70 pt-3">
           <span className="text-xs font-medium text-muted-foreground">
-            By agent and model
+            {t("people.bots.byAgentAndModel")}
           </span>
           <div className="flex min-w-0 flex-col divide-y divide-dashed divide-border/70">
             {sortedBreakdowns.map((entry) => (
@@ -286,6 +288,7 @@ function MachineUsageDetailDialog({
   onSelectBot: (botId: string) => void
   onClose: () => void
 }) {
+  const t = useT()
   const rollup = useMemo(
     () => rollupCollectionUsage(group?.bots ?? [], windowDays),
     [group?.bots, windowDays],
@@ -295,12 +298,12 @@ function MachineUsageDetailDialog({
     <TokenSeriesDetailDialog
       scopeKey={group.machineId}
       testId={tid.machineTokenUsageDetail(group.machineId)}
-      title={`${machineLabel} · Token usage`}
-      description={`Last ${windowDays} days · ${pluralCount(rollup.supportedBotCount, "bot")}`}
+      title={t("people.bots.nameTokenUsage", { name: machineLabel })}
+      description={t("people.bots.lastDaysDaysBots", { days: windowDays, bots: pluralCount(rollup.supportedBotCount, "bot") })}
       windowDays={windowDays}
       series={rollup}
-      ariaLabel={`Daily token usage for ${machineLabel} over the last ${windowDays} days`}
-      listHeading="Bots on this machine"
+      ariaLabel={t("people.bots.dailyTokenUsageForNameOver", { name: machineLabel, days: windowDays })}
+      listHeading={t("people.bots.botsOnThisMachine")}
       rows={botRankDetailRows(rollup.byBot, onSelectBot)}
       onClose={onClose}
     />
@@ -333,6 +336,7 @@ export function BotUsageDetailDialogs({
   breakdowns: BreakdownUsageRollup
   windowDays: UsageWindowDays
 }) {
+  const t = useT()
   const close = () => onTargetChange(null)
   const openBot = (id: string) => onTargetChange({ kind: "bot", id })
 
@@ -371,12 +375,12 @@ export function BotUsageDetailDialogs({
         scopeKey={agent.backendId}
         testId={tid.botUsageAgentDetail(agent.backendId)}
         titleClassName="flex items-center gap-2"
-        title={<><ProviderBadgeIcon provider={agent.backendId} /><span className="truncate">{agent.label} · Token usage</span></>}
-        description={`Last ${windowDays} days · ${pluralCount(agent.modelCount, "model")} · ${pluralCount(agent.botCount, "bot")}`}
+        title={<><ProviderBadgeIcon provider={agent.backendId} /><span className="truncate">{t("people.bots.nameTokenUsage", { name: agent.label })}</span></>}
+        description={t("people.bots.lastDaysDaysModelsBots", { days: windowDays, models: pluralCount(agent.modelCount, "model"), bots: pluralCount(agent.botCount, "bot") })}
         windowDays={windowDays}
         series={agent}
-        ariaLabel={`Daily token usage for ${agent.label} over the last ${windowDays} days`}
-        listHeading="Models used"
+        ariaLabel={t("people.bots.dailyTokenUsageForNameOver", { name: agent.label, days: windowDays })}
+        listHeading={t("people.bots.modelsUsed")}
         rows={agent.byModel.map((item) => ({
           key: item.key,
           label: item.label,
@@ -399,16 +403,16 @@ export function BotUsageDetailDialogs({
         testId={tid.botUsageModelDetail(model.key)}
         titleClassName="flex items-center gap-2"
         title={<><ProviderBadgeIcon provider={modelLogoProvider(model.model, model.backendId)} /><span className="truncate">{model.label}</span></>}
-        description={`Token usage · ${model.backendLabel} · Last ${windowDays} days · ${pluralCount(model.botCount, "bot")}`}
+        description={t("people.bots.tokenUsageAgentLastDaysDays", { agent: model.backendLabel, days: windowDays, bots: pluralCount(model.botCount, "bot") })}
         headerExtra={(
           <p className="font-mono text-xs text-muted-foreground">
-            {model.pricing ? `API list rate: ${formatModelRateLine(model.pricing)}` : "No public API list rate mapped"}
+            {model.pricing ? t("people.bots.apiListRateRate", { rate: formatModelRateLine(model.pricing) }) : t("people.bots.noPublicApiListRateMapped")}
           </p>
         )}
         windowDays={windowDays}
         series={model}
-        ariaLabel={`Daily token usage for ${model.label} over the last ${windowDays} days`}
-        listHeading="Bots using this model"
+        ariaLabel={t("people.bots.dailyTokenUsageForNameOver", { name: model.label, days: windowDays })}
+        listHeading={t("people.bots.botsUsingThisModel")}
         rows={botRankDetailRows(model.byBot, openBot)}
         onClose={close}
       />

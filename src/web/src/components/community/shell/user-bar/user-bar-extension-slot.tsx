@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } f
 import { useKeyboardTransitionAttr, useNativeKeyboard, useNativeKeyboardOpen } from "@/hooks/use-native-keyboard"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import styles from "../inbox/community-inbox-popover.module.css"
 import { COMMUNITY_USER_BAR_HEIGHT_CSS } from "../shell-frame-geometry"
 import { installInboxOutsideDismissGuard, USER_BAR_INTERACTIVE_SELECTOR } from "@/hooks/community/use-inbox-outside-dismiss"
@@ -44,6 +45,7 @@ export function UserBarExtensionSlot({
   presentation = "slot",
   userBarHeightCss = COMMUNITY_USER_BAR_HEIGHT_CSS,
 }: Props) {
+  const t = useT()
   const generatedId = useId()
   const ref = useRef<HTMLDivElement>(null)
   const keyboard = useNativeKeyboard()
@@ -134,7 +136,7 @@ export function UserBarExtensionSlot({
     onInitialFocus?.()
   }, [active, interactive, presentation, focusOnOpen, onInitialFocus])
 
-  const title = active === "inbox" ? "Inbox" : "Your profile"
+  const title = active === "inbox" ? t("app.inbox") : t("app.userBar.yourProfile")
 
   return (
     <div

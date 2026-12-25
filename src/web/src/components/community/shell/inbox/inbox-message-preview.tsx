@@ -9,6 +9,7 @@ import { MESSAGE_ROW_VERTICAL_PADDING_PX } from "@/lib/community/messages/messag
 import type { InboxTodo } from "@/lib/community/models/inbox"
 import type { FileAttachment, ImagePreview, RenderMsg } from "@/lib/community/models/message"
 import type { AlookPageOpenTarget } from "@/lib/community/media/open-artifact"
+import { useT } from "@/lib/i18n"
 
 const interactivePreviewContent = "a,button,input,textarea,select,label,summary,audio[controls],video[controls],[contenteditable=true],[data-message-controls],[role=button],[role=link],[tabindex]:not([tabindex='-1'])"
 
@@ -69,6 +70,7 @@ export function InboxMessagePreview({
   paddingTop?: number
   paddingBottom?: number
 }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
   const hasQuickActions = Boolean(onToggleReaction || onReact || onCopy || onReply)
   const openMessage = onOpen && ((event: MouseEvent<HTMLDivElement>) => {
@@ -83,7 +85,7 @@ export function InboxMessagePreview({
       style={{ paddingBlock: `${first ? 8 : paddingTop}px ${paddingBottom}px` }}
       onClick={openMessage}
     >
-      {onOpen && <button type="button" className="sr-only focus:not-sr-only focus:underline" onClick={onOpen}>Open message</button>}
+      {onOpen && <button type="button" className="sr-only focus:not-sr-only focus:underline" onClick={onOpen}>{t("app.inboxCard.openMessage")}</button>}
       <Message
         m={message}
         onOpenThread={onOpenThread}
@@ -122,8 +124,9 @@ export function InboxTodoReferenceRow({
   onSelect?: (todoId: string) => void
   first?: boolean
 }) {
+  const t = useT()
   const card = todo.m.decisionCard
-  const title = card?.summary ?? card?.questions[0]?.question ?? todo.m.content ?? "Pending question"
+  const title = card?.summary ?? card?.questions[0]?.question ?? todo.m.content ?? t("app.inboxCard.pendingQuestion")
   return (
     <div style={{ paddingBlock: `${first ? 8 : MESSAGE_ROW_VERTICAL_PADDING_PX}px ${MESSAGE_ROW_VERTICAL_PADDING_PX}px` }}>
       <button
@@ -136,7 +139,7 @@ export function InboxTodoReferenceRow({
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <Badge variant="secondary" className="shrink-0 text-xs font-medium">
-            Question
+            {t("app.inboxCard.question")}
           </Badge>
           <span className="min-w-0 truncate text-sm font-medium leading-snug text-foreground" title={title}>
             {title}
@@ -144,7 +147,7 @@ export function InboxTodoReferenceRow({
         </span>
         {onSelect && (
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-            <span>Answer</span>
+            <span>{t("app.inboxCard.answer")}</span>
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </span>
         )}

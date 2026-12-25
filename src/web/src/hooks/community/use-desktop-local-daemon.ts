@@ -26,6 +26,7 @@ import {
   type LocalDaemonStateSnapshot,
 } from "@/lib/community/desktop-local-daemon"
 import { refreshLocalBridgeStatus } from "@/lib/community/notifications/desktop-local-bridge"
+import { translate } from "@/lib/i18n"
 
 const AUTO_RESTART_MAX_ATTEMPTS = 2
 export const AUTO_RESTART_COOLDOWN_MS = 30_000
@@ -157,7 +158,7 @@ export function useDesktopLocalDaemonAutoRestart({ accountId }: { accountId: str
 function errorMessage(error: unknown): string {
   if (typeof error === "string" && error.trim()) return error.trim()
   if (error instanceof Error && error.message) return error.message
-  return "Couldn't connect this computer."
+  return translate("chat.misc.connectFailed")
 }
 
 function isAlreadyInProgressMessage(message: string): boolean {
@@ -192,7 +193,7 @@ export function useDesktopLocalReconnect({
         if (!capability?.available) {
           return {
             status: "fallback",
-            reason: capability?.reason ?? "Node.js 22.12+ and npm 10+ are required to reconnect.",
+            reason: capability?.reason ?? translate("chat.misc.nodeRequired"),
           }
         }
 
@@ -216,13 +217,13 @@ export function useDesktopLocalReconnect({
         if (!result.success) {
           finish()
           if (isAlreadyInProgressMessage(result.message)) return { status: "already_in_progress" }
-          const reason = result.message || "Couldn't connect this computer."
+          const reason = result.message || translate("chat.misc.connectFailed")
           toast.error(reason)
           return { status: "fallback", reason }
         }
         finish({ keepUntilOnlineMs: LOCAL_RECONNECT_SETTLE_MS })
         void refreshLocalBridgeStatus()
-        toast.success("Reconnecting machine…")
+        toast.success(translate("chat.misc.reconnectingMachine"))
         return { status: "started" }
       } catch (error) {
         finish?.()

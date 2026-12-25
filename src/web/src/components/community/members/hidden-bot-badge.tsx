@@ -6,8 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
-
-const HIDDEN_BOT_TOOLTIP_COPY = "Hidden as human in this server. Only you see this."
+import { useT } from "@/lib/i18n"
 
 type BadgeOpenMode = "closed" | "hover" | "tap"
 
@@ -18,6 +17,7 @@ export function HiddenBotBadge({
   userId: string
   className?: string
 }) {
+  const t = useT()
   const [openMode, setOpenMode] = useState<BadgeOpenMode>("closed")
 
   const handleClick = (event: MouseEvent<HTMLSpanElement>) => {
@@ -58,10 +58,10 @@ export function HiddenBotBadge({
           }
         >
           <EyeOff aria-hidden="true" />
-          <span>Hidden</span>
+          <span>{t("people.social.hidden")}</span>
         </TooltipTrigger>
         <TooltipContent data-touch-allowed="true" side="top" sideOffset={6} className="text-xs">
-          {HIDDEN_BOT_TOOLTIP_COPY}
+          {t("people.members.hiddenAsHumanInThisServer")}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

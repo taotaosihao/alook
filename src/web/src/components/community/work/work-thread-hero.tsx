@@ -15,6 +15,7 @@ import { formatDateLabel, formatMessageTime } from "@/lib/community/format-time"
 import { cn } from "@/lib/utils"
 import { WorkRunningBars } from "./work-running-bars"
 import { WorkLiveAvatar, WorkTurnRow } from "./work-thread-view-sections"
+import { useT } from "@/lib/i18n"
 
 export function WorkThreadFramelessTitleInput({
   value,
@@ -22,7 +23,7 @@ export function WorkThreadFramelessTitleInput({
   onCommit,
   onCancel,
   className,
-  placeholder = "New thread",
+  placeholder,
   testId,
   slot,
 }: {
@@ -35,6 +36,7 @@ export function WorkThreadFramelessTitleInput({
   testId?: string
   slot?: string
 }) {
+  const t = useT()
   const settledRef = useRef(false)
   const commitOnce = () => {
     if (settledRef.current) return
@@ -51,8 +53,8 @@ export function WorkThreadFramelessTitleInput({
       variant="frameless"
       data-slot={slot}
       data-testid={testId}
-      aria-label="Rename thread"
-      placeholder={placeholder}
+      aria-label={t("chat.common.renameThread")}
+      placeholder={placeholder ?? t("chat.common.newThread")}
       value={value}
       maxLength={WORK_THREAD_TITLE_MAX_LENGTH}
       autoFocus
@@ -109,6 +111,7 @@ export function WorkThreadHero({
   onCommitRename?: () => void
   onCancelRename?: () => void
 }) {
+  const t = useT()
   const canRename = Boolean(onStartRename)
   const isEditing = Boolean(canRename && renaming && onRenameDraftChange && onCommitRename && onCancelRename)
   const StaticTitleTag = headingLevel
@@ -120,8 +123,8 @@ export function WorkThreadHero({
         data-slot="work-empty-icon"
         data-testid={iconTestId}
         disabled={disabled || !onOpenRuntimePicker}
-        aria-label={ariaLabel ?? `Agent settings (${compactRuntime})`}
-        title={iconTitle ?? (disabled ? compactRuntime : "Change model or effort")}
+        aria-label={ariaLabel ?? t("chat.work.agentSettings", { agent: compactRuntime })}
+        title={iconTitle ?? (disabled ? compactRuntime : t("chat.work.changeModel"))}
         onClick={onOpenRuntimePicker}
         className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl bg-secondary text-foreground transition-transform active:translate-y-0.5 disabled:cursor-default disabled:active:translate-y-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
@@ -147,7 +150,7 @@ export function WorkThreadHero({
             type="button"
             data-slot="work-thread-hero-title"
             data-testid="work-thread-hero-title"
-            title="Click to rename"
+            title={t("chat.work.clickRename")}
             onClick={onStartRename}
             className="min-w-0 cursor-text truncate rounded-sm px-0 py-0 text-left text-base font-semibold leading-6 tracking-tight text-foreground transition-colors hover:text-foreground/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
@@ -194,6 +197,7 @@ export function WorkDraftOptimisticStream({
   heroTitle?: string
   heroDescription?: string
 }) {
+  const t = useT()
   const workMeta = formatWorkTurnMetadata(model, effort)
   const compactRuntime = compactRuntimeLabel(runtime)
   const dateLabel = createdAt ? formatDateLabel(createdAt) : ""
@@ -227,7 +231,7 @@ export function WorkDraftOptimisticStream({
         >
           <div className="relative flex min-w-0 items-baseline gap-2">
             <MessageAuthorLine
-              authorName={author.name || "You"}
+              authorName={author.name || t("chat.common.you")}
               color="var(--foreground)"
               variant="message"
               timestamp={formatMessageTime(createdAt)}
@@ -267,7 +271,7 @@ export function WorkDraftOptimisticStream({
               className="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full bg-muted/75 px-2 font-sans text-xs font-medium leading-none whitespace-nowrap text-foreground/80 select-none dark:bg-muted/65"
             >
               <WorkRunningBars size="sm" tone="muted" align="center" className="h-2.5" />
-              <span data-slot="work-live-status-label" className="leading-none">Reading</span>
+              <span data-slot="work-live-status-label" className="leading-none">{t("chat.work.reading")}</span>
             </span>
           </div>
         </WorkTurnRow>

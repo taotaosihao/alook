@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 function AppBackground({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -27,9 +28,10 @@ function AppSurface({ className, ...props }: React.ComponentProps<"main">) {
 }
 
 function AppRail({ className, ...props }: React.ComponentProps<"nav">) {
+  const t = useT()
   return (
     <nav
-      aria-label="Navigation"
+      aria-label={t("app.ui.navigation")}
       className={cn(
         "flex h-full w-14 flex-col items-center pt-1 pb-2 gap-1",
         className,

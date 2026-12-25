@@ -26,6 +26,7 @@ import { GeneratedAvatar } from "./generated-avatar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAvatarDraftPicker, type AvatarPickerTab } from "./use-avatar-draft-picker";
 import { tid } from "@/lib/community/testids";
+import { useT } from "@/lib/i18n"
 
 interface BotAvatarPickerDialogProps {
   image: string | null;
@@ -36,6 +37,7 @@ interface BotAvatarPickerDialogProps {
  * Dual-mode generated or photo bot avatar picker. Generated choices persist as `avatar:beam:{seed}`.
  */
 export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialogProps) {
+  const t = useT()
   const isMobile = useIsMobile();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cropSource = useCreateAtom<IconCropSource | null>(null)
@@ -75,7 +77,7 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
             render={
               <button
                 type="button"
-                aria-label="Choose bot avatar"
+                aria-label={t("app.avatar.choose")}
                 data-testid={tid.botAvatarPickerTrigger}
                 className="rounded-full bg-background p-2 shadow-sm border border-border hover:border-primary/40 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
@@ -102,7 +104,7 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
             contentClassName="flex flex-col gap-4 p-4"
           >
           <DialogHeader>
-            <DialogTitle>Choose Avatar</DialogTitle>
+            <DialogTitle>{t("app.avatar.title")}</DialogTitle>
           </DialogHeader>
           <Tabs
             value={picker.tab}
@@ -111,8 +113,8 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
             }}
           >
             <TabsList className="mx-auto">
-              <TabsTrigger value="generate">Generate</TabsTrigger>
-              <TabsTrigger value="photo">Photo</TabsTrigger>
+              <TabsTrigger value="generate">{t("app.avatar.generate")}</TabsTrigger>
+              <TabsTrigger value="photo">{t("app.avatar.photo")}</TabsTrigger>
             </TabsList>
             <TabsContent value="generate">
               <div className="flex flex-col items-center gap-3 py-6">
@@ -121,7 +123,7 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
                 </span>
                 <Button type="button" variant="secondary" size="sm" onClick={picker.shuffle}>
                   <Shuffle className="size-3.5" />
-                  Shuffle
+                  {t("app.avatar.shuffle")}
                 </Button>
               </div>
             </TabsContent>
@@ -146,7 +148,7 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
                   )}
                 </button>
                 <Button type="button" variant="secondary" size="sm" onClick={pickPhoto}>
-                  {picker.photoDraft ? "Change photo" : "Upload Photo"}
+                  {picker.photoDraft ? t("settings.profile.changePhoto") : t("app.avatar.upload")}
                 </Button>
               </div>
             </TabsContent>
@@ -157,7 +159,7 @@ export function BotAvatarPickerDialog({ image, onChange }: BotAvatarPickerDialog
               onClick={picker.close}
               className="h-11 w-full rounded-xl"
             >
-              Done
+              {t("app.done")}
             </Button>
           )}
           </ScrollArea>

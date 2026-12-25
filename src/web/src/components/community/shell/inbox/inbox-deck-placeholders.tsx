@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import styles from "./community-inbox-popover.module.css"
 import { InboxWorkPendingInputSkeleton } from "./inbox-work-pending-input-skeleton"
 
@@ -99,10 +100,11 @@ export function InboxWorkThreadCardSkeleton({
   needsInput?: boolean
   showComposer?: boolean
 }) {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
-      aria-label={needsInput ? "Loading Workbench prompt" : "Loading Workbench thread"}
+      aria-label={needsInput ? t("app.inboxCard.loadingPrompt") : t("app.inboxCard.loadingThread")}
       data-slot="inbox-work-thread-card-skeleton"
       className="flex min-h-0 flex-1 flex-col"
     >
@@ -137,10 +139,11 @@ export function LazyInboxWorkThreadCard(props: ComponentProps<typeof WorkThreadC
 }
 
 export function InboxUnreadsSkeleton({ showComposer = true }: { showComposer?: boolean }) {
+  const t = useT()
   return (
     <div
       role="status"
-      aria-label="Loading unread channels"
+      aria-label={t("app.inboxCard.loadingUnread")}
       data-fanned="true"
       data-fan-depth="2"
       className={cn(styles.deckRoot, "pointer-events-none relative flex min-h-0 flex-col overflow-visible")}

@@ -9,6 +9,7 @@ import type {
   DesktopWindowActions,
 } from "@/lib/desktop-chrome/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 export type DesktopWindowControlsProps = {
   isMaximized: boolean
@@ -25,6 +26,7 @@ export function DesktopWindowControls({
   windowActions,
   className,
 }: DesktopWindowControlsProps) {
+  const t = useT()
   const maximizeRef = useRef<HTMLButtonElement | null>(null)
 
   useDesktopMaximizeRectSync({
@@ -41,7 +43,7 @@ export function DesktopWindowControls({
       <IconButton
         type="button"
         variant="ghost"
-        tooltip="Minimize"
+        tooltip={t("app.window.minimize")}
         tooltipSide="bottom"
         data-testid="desktop-window-minimize"
         data-desktop-window-control="minimize"
@@ -54,7 +56,7 @@ export function DesktopWindowControls({
         ref={maximizeRef}
         type="button"
         variant="ghost"
-        tooltip={isMaximized ? "Restore" : "Maximize"}
+        tooltip={isMaximized ? t("app.window.restore") : t("app.window.maximize")}
         tooltipSide="bottom"
         data-testid="desktop-window-maximize"
         data-desktop-window-control="maximize"
@@ -71,7 +73,7 @@ export function DesktopWindowControls({
       <IconButton
         type="button"
         variant="ghost"
-        tooltip="Close"
+        tooltip={t("app.close")}
         tooltipSide="bottom"
         data-testid="desktop-window-close"
         data-desktop-window-control="close"

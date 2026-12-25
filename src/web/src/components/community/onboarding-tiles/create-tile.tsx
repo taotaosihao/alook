@@ -5,11 +5,13 @@ import gsap from "gsap"
 import { useGSAP } from "@gsap/react"
 import { TileDefs, tileIds } from "./tile-defs"
 import { OT_EASE, comeOnline } from "./tile-motion"
+import { useT } from "@/lib/i18n"
 
 // "Create your first bot" — an empty dashed slot with a plus morphs into a live
 // avatar that comes online, recomposes into the app's real message row, and posts
 // its first message ("Hello World"), then loops back to the empty slot.
 export function CreateTile({ idPrefix = "ot-create" }: { idPrefix?: string }) {
+  const t = useT()
   const ref = useRef<SVGSVGElement>(null)
   const id = tileIds(idPrefix)
 
@@ -69,8 +71,8 @@ export function CreateTile({ idPrefix = "ot-create" }: { idPrefix?: string }) {
         </g>
         <g className="ot-say" opacity="0">
           <text x="82" y="60" fontFamily="DM Sans, sans-serif" fontSize="15" fontWeight="600" fill="var(--foreground)">Alli</text>
-          <text x="112" y="60" fontFamily="DM Sans, sans-serif" fontSize="12" fill="var(--muted-foreground)">now</text>
-          <text x="82" y="80" fontFamily="DM Sans, sans-serif" fontSize="15" fill="var(--foreground)">Hello World</text>
+          <text x="112" y="60" fontFamily="DM Sans, sans-serif" fontSize="12" fill="var(--muted-foreground)">{t("chat.tour.now")}</text>
+          <text x="82" y="80" fontFamily="DM Sans, sans-serif" fontSize="15" fill="var(--foreground)">{t("chat.tour.hello")}</text>
         </g>
       </g>
     </svg>

@@ -2,11 +2,11 @@ import { describe, it, expect, vi } from "vitest"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { PrivateCategoryRow } from "./private-category-row"
-import {
-  PRIVATE_CATEGORY_LABEL,
-  PRIVATE_CATEGORY_DESC,
-  PRIVATE_CATEGORY_LOCKED_SUFFIX,
-} from "@/lib/community/channels/category-copy"
+
+const PRIVATE_CATEGORY_LABEL = "Private category"
+const PRIVATE_CATEGORY_DESC =
+  "Channels created here are private by default — only the creator and invited members can see them."
+const PRIVATE_CATEGORY_LOCKED_SUFFIX = "Privacy can’t be changed after creation."
 
 const render = (props: Parameters<typeof PrivateCategoryRow>[0]) =>
   renderToStaticMarkup(createElement(PrivateCategoryRow, props))
@@ -33,12 +33,6 @@ describe("PrivateCategoryRow", () => {
   })
 
   it("does not claim admins can see private channels", () => {
-    expect(PRIVATE_CATEGORY_DESC.toLowerCase()).not.toContain("admin")
-  })
-
-  it("draws its copy from the shared constant", () => {
-    expect(PRIVATE_CATEGORY_DESC).toBe(
-      "Channels created here are private by default — only the creator and invited members can see them.",
-    )
+    expect(render({ isPrivate: true }).toLowerCase()).not.toContain("admin")
   })
 })

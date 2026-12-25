@@ -20,13 +20,14 @@ import { captureCommunityLiveSnapshotToken } from "@/lib/community-db/sync"
 import { communityKeys } from "@/lib/query-keys"
 import type { MachineSummary } from "./machines"
 import { runtimeLabel } from "./runtime-label"
+import { translate, type MessageKey } from "@/lib/i18n"
 
-const INSTALL_LABELS: Partial<Record<RuntimeInstallMethod, string>> = {
-  npm: "Installed via npm",
-  pnpm: "Installed via pnpm",
-  brew: "Installed via Homebrew",
-  native: "Installed natively",
-  app_managed: "Managed by its desktop app",
+const INSTALL_LABEL_KEYS: Partial<Record<RuntimeInstallMethod, MessageKey>> = {
+  npm: "people.machines.viaNpm",
+  pnpm: "people.machines.viaPnpm",
+  brew: "people.machines.viaBrew",
+  native: "people.machines.viaNative",
+  app_managed: "people.machines.managedByItsDesktopApp",
 }
 
 const MANUAL_BREW_COMMANDS: Readonly<Record<string, string>> = {
@@ -58,7 +59,8 @@ export interface RuntimeUpdateTarget {
 }
 
 export function formatInstallMethodLabel(method: RuntimeInstallMethod | null | undefined): string | null {
-  return method ? (INSTALL_LABELS[method] ?? null) : null
+  const key = method ? INSTALL_LABEL_KEYS[method] : undefined
+  return key ? translate(key) : null
 }
 
 export function formatRuntimeVersion(version: string | null | undefined): string | null {
@@ -168,11 +170,11 @@ export function useTriggerRuntimeUpdate() {
   const triggerUpdate = useCallback(async (input: RuntimeUpdateTarget): Promise<boolean> => {
     try {
       await postRuntimeUpdate(input.machineId, input.runtimeId)
-      toast.success(`Update requested for ${runtimeLabel(input.runtimeId)} — version refreshes once installed.`)
+      toast.success(translate("people.machines.updateRequested", { agent: runtimeLabel(input.runtimeId) }))
       void client.invalidateQueries({ queryKey: communityKeys.machines(), exact: true })
       return true
     } catch (error) {
-      toast.error(getErrorMessage(error, "Couldn’t start the update — check this machine is online and try again."))
+      toast.error(getErrorMessage(error, translate("people.machines.updateStartFailed")))
       return false
     }
   }, [client, postRuntimeUpdate])
@@ -185,14 +187,14 @@ export function useTriggerRuntimeUpdate() {
     const firstFailure = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
     if (succeeded > 0) void client.invalidateQueries({ queryKey: communityKeys.machines(), exact: true })
     if (!firstFailure) {
-      toast.success(`Update requested for ${succeeded} agents — versions refresh once installed.`)
+      toast.success(translate("people.machines.updatesRequested", { count: succeeded }))
       return true
     }
     if (succeeded > 0) {
-      toast.error(`Started ${succeeded} of ${runtimeIds.length} agent updates — ${runtimeIds.length - succeeded} couldn’t start.`)
+      toast.error(translate("people.machines.updatesPartial", { count: succeeded, total: runtimeIds.length, failed: runtimeIds.length - succeeded }))
       return false
     }
-    toast.error(getErrorMessage(firstFailure.reason, "Couldn’t start agent updates — check this machine is online and try again."))
+    toast.error(getErrorMessage(firstFailure.reason, translate("people.machines.updatesStartFailed")))
     return false
   }, [client, postRuntimeUpdate, triggerUpdate])
 

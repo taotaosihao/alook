@@ -23,6 +23,8 @@ import { BusinessSchemaMismatch } from "@/lib/business-schema-lifecycle"
 import { CommunityResourceError, isAbortError } from "@/lib/errors"
 import { parseRetryAfterSeconds } from "@/lib/retry-after"
 import { tid } from "@/lib/community/testids"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { useT, translate } from "@/lib/i18n";
 
 type Step = "notice" | "code"
 
@@ -41,22 +43,23 @@ async function responseError(response: Response, assertActive: () => void): Prom
     assertActive()
     const body = CommunityReadErrorSchema.parse(raw)
     switch (body.error.message) {
-      case "INVALID_OTP": return "That code is incorrect. Try again."
-      case "OTP_EXPIRED": return "That code expired. Send a new code."
-      case "TOO_MANY_ATTEMPTS": return "Too many incorrect attempts. Send a new code."
-      case "RATE_LIMITED": return "Too many requests. Try again when the timer ends."
-      case "CODE_SEND_FAILED": return "We couldn’t send the code. Try again."
-      case "ACCOUNT_DELETION_FAILED": return "Your account wasn’t deleted. Try again."
+      case "INVALID_OTP": return translate("app.settings.deletion.otpWrong")
+      case "OTP_EXPIRED": return translate("app.settings.deletion.otpExpired")
+      case "TOO_MANY_ATTEMPTS": return translate("app.settings.deletion.tooMany")
+      case "RATE_LIMITED": return translate("app.settings.deletion.rateLimited")
+      case "CODE_SEND_FAILED": return translate("app.settings.deletion.sendFailed")
+      case "ACCOUNT_DELETION_FAILED": return translate("app.settings.deletion.failed")
     }
   } catch (error) {
     assertActive()
     if (isAbortError(error) || error instanceof BusinessSchemaMismatch) throw error
     throw new CommunityResourceError(error)
   }
-  return "Something went wrong. Try again."
+  return translate("app.settings.deletion.generic")
 }
 
 export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
+  const t = useT()
   const [step, setStep] = useAtom(useCreateAtom<Step>("notice"))
   const [otp, setOtp] = useAtom(useCreateAtom(""))
   const [resendAfter, setResendAfter] = useAtom(useCreateAtom(0))
@@ -142,7 +145,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
     } catch (error) {
       if (isAbortError(error)) return
       try { source.assertActive() } catch { return }
-      setError("We couldn’t send the code. Check your connection and try again.")
+      setError(t("app.settings.deletion.sendError"))
     } finally { source.release() }
   }
   const deleteAccount = async () => {
@@ -172,7 +175,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
       cancelAccountDeletionAuthTransition(lease); transition.current = undefined
       if (isAbortError(error)) return
       try { source.assertActive() } catch { return }
-      setOtp(""); setError("Your account wasn’t deleted. Check your connection and try again.")
+      setOtp(""); setError(t("app.settings.deletion.deleteError"))
     } finally { source.release() }
   }
 
@@ -188,15 +191,15 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
               <Trash2 className="size-5" />
             </span>
             <h2 ref={titleRef} tabIndex={-1} className="text-xl font-medium tracking-tight outline-none">
-              Delete your account?
+              {t("app.settings.deletion.title")}
             </h2>
             <p className="text-sm leading-6 text-muted-foreground">
-              Your profile, messages, bots, and account data will be permanently removed.
+              {t("app.settings.deletion.desc")}
             </p>
-            <p className="text-sm font-medium">This can’t be undone.</p>
+            <p className="text-sm font-medium">{t("app.settings.deletion.noUndo")}</p>
           </div>
           <div className="rounded-xl bg-muted/60 p-4">
-            <div className="text-xs text-muted-foreground">Deletion code will be sent to</div>
+            <div className="text-xs text-muted-foreground">{t("app.settings.deletion.sentTo")}</div>
             <div className="mt-1 break-all text-sm font-medium">{email}</div>
           </div>
           {error ? (
@@ -206,7 +209,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
           ) : null}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" size="lg" onClick={onCancel} disabled={sending}>
-              Cancel
+              {t("app.cancel")}
             </Button>
             <Button
               size="lg"
@@ -215,10 +218,10 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
               data-testid={tid.accountDeletionSendCode}
             >
               {sending
-                ? "Sending code…"
+                ? t("app.settings.deletion.sendingCode")
                 : resendAfter > 0
-                  ? `Send deletion code in ${resendAfter}s`
-                  : "Send deletion code"}
+                  ? t("app.settings.deletion.sendIn", { seconds: resendAfter })
+                  : t("app.settings.deletion.send")}
             </Button>
           </div>
         </section>
@@ -229,10 +232,10 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
               <MailWarning className="size-5" />
             </span>
             <h2 ref={titleRef} tabIndex={-1} className="text-xl font-medium tracking-tight outline-none">
-              Enter deletion code
+              {t("app.settings.deletion.enter")}
             </h2>
             <p className="text-sm leading-6 text-muted-foreground">
-              We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
+              {richMessage(t("app.settings.deletion.sentDesc"), { email: <span className="font-medium text-foreground">{email}</span> })}
             </p>
           </div>
           <InputOTP
@@ -242,7 +245,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
             maxLength={6}
             autoFocus
             disabled={deleting}
-            aria-label="Deletion code"
+            aria-label={t("app.settings.deletion.code")}
             aria-invalid={!!error}
             containerClassName="justify-center sm:justify-start"
             data-testid={tid.accountDeletionOtp}
@@ -266,7 +269,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
                 onClick={() => { setError(""); setStep("notice") }}
                 disabled={deleting}
               >
-                Back
+                {t("app.back")}
               </Button>
               <Button
                 variant="ghost"
@@ -275,10 +278,10 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
                 disabled={deleting || sending || resendAfter > 0}
               >
                 {sending
-                  ? "Sending…"
+                  ? t("app.sending")
                   : resendAfter > 0
-                    ? `Resend code in ${resendAfter}s`
-                    : "Resend code"}
+                    ? t("app.settings.deletion.resendIn", { seconds: resendAfter })
+                    : t("app.settings.deletion.resend")}
               </Button>
             </div>
             <Button
@@ -288,7 +291,7 @@ export function AccountDeletionFlow({ email, onCancel, onDeleted }: Props) {
               disabled={deleting || otp.length !== 6}
               data-testid={tid.accountDeletionSubmit}
             >
-              {deleting ? "Deleting account…" : "Delete account"}
+              {deleting ? t("app.settings.deletion.deleting") : t("settings.deleteAccountTitle")}
             </Button>
           </div>
         </section>

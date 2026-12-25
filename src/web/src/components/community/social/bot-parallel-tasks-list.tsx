@@ -11,6 +11,7 @@ import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
 import { BotTaskSpinner } from "../channels/dm/bot-task-spinner"
 import { EmptyState } from "../empty-state"
+import { useT } from "@/lib/i18n"
 
 export function sortParallelTasks(tasks: readonly BotCloneSummary[]): BotCloneSummary[] {
   return [...tasks].sort((a, b) => (a.status === b.status ? 0 : a.status === "working" ? -1 : 1))
@@ -21,7 +22,7 @@ export function BotParallelTasksList({
   nowMs,
   fallbackModelProvider = null,
   fallbackModelLabel = null,
-  emptyLabel = "No parallel tasks",
+  emptyLabel,
   emptyDescription,
   compact = false,
   className,
@@ -37,6 +38,7 @@ export function BotParallelTasksList({
   className?: string
   viewportClassName?: string
 }) {
+  const t = useT()
   const orderedTasks = sortParallelTasks(tasks)
   const hasWorkingTasks = orderedTasks.some((task) => task.status === "working")
   const liveNowMs = useParallelTaskClockMs(hasWorkingTasks && nowMs === undefined)
@@ -45,7 +47,7 @@ export function BotParallelTasksList({
   return (
     <ScrollAreaRoot className={cn("min-h-0 flex-1", className)}>
       <ScrollAreaViewport
-        aria-label="Parallel tasks"
+        aria-label={t("people.common.parallelTasks")}
         className={cn(
           "size-full rounded-b-xl overflow-x-hidden overflow-y-auto overscroll-contain scroll-fade-y scroll-fade-4",
           viewportClassName,
@@ -56,7 +58,7 @@ export function BotParallelTasksList({
             <div className={compact ? "py-4" : "flex flex-1 flex-col items-center justify-center px-4 *:data-[slot=empty-state]:py-2"}>
               <EmptyState
                 icon={Activity}
-                label={emptyLabel}
+                label={emptyLabel ?? t("people.social.noParallelTasks")}
                 description={emptyDescription}
               />
             </div>
@@ -87,7 +89,7 @@ export function BotParallelTasksList({
                   >
                     <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
                       {isWorking ? (
-                        <BotTaskSpinner dataSlot="parallel-task-spinner" label="Working" />
+                        <BotTaskSpinner dataSlot="parallel-task-spinner" label={t("people.social.working")} />
                       ) : (
                         <span
                           data-slot="parallel-task-idle-dot"
@@ -145,7 +147,7 @@ export function BotParallelTasksList({
                                   {hasModel && (
                                     <span aria-hidden="true" className="shrink-0 text-muted-foreground/50">·</span>
                                   )}
-                                  <span className="shrink-0 text-muted-foreground/80">Idle</span>
+                                  <span className="shrink-0 text-muted-foreground/80">{t("people.social.idle")}</span>
                                 </>
                               )}
                               {elapsed && (

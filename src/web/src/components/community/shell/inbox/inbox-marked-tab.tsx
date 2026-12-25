@@ -25,6 +25,7 @@ import {
   resolveInboxChannelLocation,
 } from "./inbox-unread-indicator"
 import type { useCanonicalCategoriesById, useCanonicalServersById, useChannelsByIds, useDmProjection } from "@/lib/community-db/projections"
+import { useT } from "@/lib/i18n"
 import styles from "./community-inbox-popover.module.css"
 
 type InboxCardDirectory = {
@@ -67,6 +68,7 @@ function MarkedDeckCard({
   getScrollOffset?: () => number
   onScrollOffsetChange?: (scrollTop: number) => void
 }) {
+  const t = useT()
   const { viewportRef, handleScroll } = useInboxCardScrollMemory({
     active: meta.isActive && !meta.isPreviewOnly,
     getSavedOffset: getScrollOffset,
@@ -77,7 +79,7 @@ function MarkedDeckCard({
   const isGroupDmThread = !mk.serverId && Boolean(mk.parentChannelId || channel?.type === "thread")
   const isGroupDm = !mk.serverId && (isGroupDmThread || peer?.kind === "group_dm" || channel?.type === "group_dm")
   const name = isGroupDmThread
-    ? `${peer?.name ?? (mk.server || "Group chat")} · ${channel?.name ?? mk.channel}`
+    ? `${peer?.name ?? (mk.server || t("app.groupChatLower"))} · ${channel?.name ?? mk.channel}`
     : (peer?.name ?? channel?.name ?? mk.channel)
   const open = onOpenMarked ? () => onOpenMarked(mk) : undefined
   const isOtherAuthorInDm = !mk.serverId && Boolean(peer?.userId && mk.m.authorId && mk.m.authorId !== peer.userId)
@@ -125,7 +127,7 @@ function MarkedDeckCard({
             variant="secondary"
             size="icon"
             tabIndex={meta.isActive ? undefined : -1}
-            tooltip="Unmark"
+            tooltip={t("app.marked.unmark")}
             data-testid={tid.inboxUnmark(mk.m.id)}
             className="relative size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-inset"
             onClick={() => onUnmark(mk.m.id)}
@@ -201,6 +203,7 @@ export function InboxMarkedTab({
   getScrollOffset?: (cardKey?: string) => number
   onScrollOffsetChange?: (scrollTop: number, cardKey?: string) => void
 }) {
+  const t = useT()
   const [selection, setSelection] = useState<{
     key: string | null
     fallbackIndex: number
@@ -288,8 +291,8 @@ export function InboxMarkedTab({
       {!loading && !error && marked.length === 0 && (
         <InboxEmptyCard
           icon={Bookmark}
-          label="No marked messages"
-          description="Mark any message to keep it handy."
+          label={t("app.marked.empty")}
+          description={t("app.marked.emptyDesc")}
         />
       )}
       {marked.length > 0 && (

@@ -21,6 +21,7 @@ import { copyTextToClipboard } from "@/lib/clipboard"
 import { formatSelectedMessagesForCopy } from "@/lib/community/messages/format-selected-messages"
 import { isEventInDesktopSidePane } from "@/contexts/community/desktop-pane-context"
 import { useConversationFooterSlot } from "../composer/conversation-footer-shell"
+import { useT } from "@/lib/i18n"
 
 const MAX_REMEMBERED_FOLD_GROUPS = 500
 const rememberedPrivateEventGroups = new Set<string>()
@@ -154,6 +155,7 @@ export function useMessageListController({
   onUserTakeover,
   onDelete,
 }: ResolvedMessageListProps, capsuleHeight = 0, virtualizerBridge?: VirtualizerScrollBridge) {
+  const t = useT()
   const [jumpRevision, setJumpRevision] = useAtom(useCreateAtom(0))
   const [jumped, setJumped] = useAtom(useCreateAtom<string | null>(null))
   const resolvedChannelId = channelId ?? positionScope?.proof.channelId ?? null
@@ -373,15 +375,15 @@ export function useMessageListController({
       await copyTextToClipboard(text)
       toast(
         selectedMessages.length === 1
-          ? "Copied to clipboard"
-          : `Copied ${selectedMessages.length} messages`,
+          ? t("chat.common.copiedToClipboard")
+          : t("chat.msg.copiedCount", { count: selectedMessages.length }),
       )
       exitSelect()
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
-      toast.error("Couldn't copy selected messages")
+      toast.error(t("chat.msg.copySelectedFailed"))
     }
-  }, [exitSelect, resolveUserName, selectedMessages])
+  }, [exitSelect, resolveUserName, selectedMessages, t])
 
   const isLoading = (!!loading || !!initialLoadError) && messages.length === 0
   const tailPaddingEnd = messageRailTailPaddingEnd(items.at(-1), capsuleHeight)
@@ -647,10 +649,10 @@ export function useMessageListController({
       },
       (error: unknown) => {
         setDeletingPending(false)
-        setDeletingError(error instanceof Error ? error.message : "Failed to delete message")
+        setDeletingError(error instanceof Error ? error.message : t("chat.msg.deleteFailed"))
       },
     )
-  }, [deletingMessageId, deletingPending, onDelete])
+  }, [deletingMessageId, deletingPending, onDelete, t])
 
   return {
     scopeKey,

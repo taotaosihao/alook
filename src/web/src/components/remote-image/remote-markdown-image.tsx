@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Download, ImageOff } from "@/components/icons/lucide";
 import { FileDownloadButton } from "@/components/runtime/file-download-button"
 import { cn } from "@/lib/utils"
+import { useT, translate } from "@/lib/i18n"
 import { useShareImageSource } from "./share-image-context"
 import { useRemoteImageAttempt } from "./remote-image-attempt"
 
@@ -30,7 +31,7 @@ function markdownFallbackLabel(src: string, alt: string): string {
   } catch {
     // ignore malformed URL
   }
-  return "External image"
+  return translate("app.image.external")
 }
 
 function MarkdownImageAttempt({
@@ -42,6 +43,7 @@ function MarkdownImageAttempt({
   node,
   ...rest
 }: MarkdownImageProps) {
+  const t = useT()
   const sourceProps = useShareImageSource(src ?? "", "content")
   const byteBacked = sourceProps["data-share-byte-backed"] === "true"
   const unavailableFallback = sourceProps["data-share-image-fallback"] === "unavailable"
@@ -136,13 +138,13 @@ function MarkdownImageAttempt({
           data-streamdown="image-fallback"
           className="absolute inset-0 z-2 flex flex-col items-center justify-center gap-1 bg-muted px-2 text-center text-xs text-muted-foreground"
         >
-          <span>Image not available</span>
+          <span>{t("app.image.unavailable")}</span>
           <Button variant="ghost" size="sm"
             type="button"
             onClick={retry}
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Retry
+            {t("app.retry")}
           </Button>
         </div>
       )}
@@ -150,7 +152,7 @@ function MarkdownImageAttempt({
         <>
           <span className="pointer-events-none absolute inset-0 hidden rounded-lg bg-foreground/10 group-hover:block" />
           <FileDownloadButton
-            tooltip="Download image"
+            tooltip={t("app.image.download")}
             url={src}
             filename={src.split(/[?#]/)[0].split("/").pop() || alt || "image"}
             className="absolute right-2 bottom-2 flex size-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background/90 opacity-0 shadow-sm backdrop-blur-sm transition duration-200 hover:bg-background group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

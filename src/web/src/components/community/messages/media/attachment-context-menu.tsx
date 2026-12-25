@@ -12,6 +12,7 @@ import {
   isKeyboardContextMenu,
   isSecondaryContextPointer,
 } from "@/components/ui/context-menu"
+import { useT } from "@/lib/i18n"
 
 export function isAttachmentContextMenuTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-attachment-context-menu="true"]') !== null
@@ -40,6 +41,7 @@ export function AttachmentContextMenu({
   allowTouchMenu?: boolean
   disabled?: boolean
 }) {
+  const t = useT()
   const [touchInput, setTouchInput] = useState(false)
   if (!onDownload && !onSaveToMemes) return trigger
   const menuDisabled = disabled || (!allowTouchMenu && touchInput)
@@ -80,25 +82,25 @@ export function AttachmentContextMenu({
           if (touchInput) flushSync(() => setTouchInput(false))
         }}
       />
-      {!menuDisabled && <ContextMenuContent aria-label={`Attachment actions for ${attachmentName}`}>
+      {!menuDisabled && <ContextMenuContent aria-label={t("chat.media.actionsFor", { name: attachmentName })}>
         {onDownload && (
           <>
             {!allowTouchMenu && (
               <ContextMenuItem disabled={!onOpen} onClick={onOpen}>
                 <FolderOpen aria-hidden className="size-4" />
-                Open
+                {t("chat.common.open")}
               </ContextMenuItem>
             )}
             <ContextMenuItem disabled={downloading} onClick={onDownload}>
               <Download aria-hidden className="size-4" />
-              Download
+              {t("chat.common.download")}
             </ContextMenuItem>
           </>
         )}
         {onSaveToMemes && (
           <ContextMenuItem disabled={savingToMemes || savedToMemes} onClick={onSaveToMemes}>
             {savedToMemes ? <Check aria-hidden className="size-4" /> : <Heart aria-hidden className="size-4" />}
-            {savedToMemes ? "Saved to Memes" : "Save to Memes"}
+            {savedToMemes ? t("chat.media.savedMemes") : t("chat.media.saveMemes")}
           </ContextMenuItem>
         )}
       </ContextMenuContent>}

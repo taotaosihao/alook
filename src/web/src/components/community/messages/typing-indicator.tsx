@@ -3,6 +3,8 @@
 import { Badge } from "@/components/ui/badge"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
 
 export function TypingIndicator({
   names,
@@ -11,12 +13,16 @@ export function TypingIndicator({
   names: string[]
   className?: string
 }) {
+  const t = useT()
   if (names.length === 0) return null
-  const label = names.length === 1
-      ? <><span className="font-medium text-foreground">{names[0]}</span> is typing…</>
-      : names.length <= 3
-        ? <><span className="font-medium text-foreground">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span> are typing…</>
-        : <><span className="font-medium text-foreground">{names.length} people</span> are typing…</>
+  const who = names.length === 1
+    ? names[0]
+    : names.length <= 3
+      ? t("chat.msg.typingFewNames", { names: names.slice(0, -1).join(", "), last: names[names.length - 1]! })
+      : t("chat.reaction.personMany", { count: names.length })
+  const label = richMessage(t(names.length === 1 ? "chat.msg.typingOne" : "chat.msg.typingMany"), {
+    name: <span className="font-medium text-foreground">{who}</span>,
+  })
   return (
     <Badge
       variant="ghost"

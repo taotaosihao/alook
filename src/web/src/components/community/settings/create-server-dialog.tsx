@@ -15,6 +15,7 @@ import { acquireIconCropSource, type IconCropSource } from "@/lib/community/medi
 import { previewSlug } from "@/lib/community/channels/slug-preview"
 import { tid } from "@/lib/community/testids"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
+import { useT } from "@/lib/i18n"
 import { CreateDialogShell } from "./create-dialog-shell"
 import { SlugHint } from "./slug-hint"
 import { Input } from "@/components/ui/input"
@@ -74,6 +75,7 @@ export function CreateServerDialog({ onClose, onCreateServer, previewName }: {
   previewName?: string
   onCreateServer?: (name: string, icon?: File) => void
 }) {
+  const t = useT()
   const [draftName, setName] = useAtom(useCreateAtom(""))
   const name = previewName ?? draftName
   const [iconFile, setIconFile] = useAtom(useCreateAtom<File | null>(null))
@@ -138,7 +140,7 @@ export function CreateServerDialog({ onClose, onCreateServer, previewName }: {
         preview={previewName !== undefined}
         dirty={dirty}
         onClose={onClose}
-        title="Create a server"
+        title={t("app.settings.server.create")}
         footer={(
           <Button
             size="sm"
@@ -146,7 +148,7 @@ export function CreateServerDialog({ onClose, onCreateServer, previewName }: {
             disabled={!namePreview.slug}
             onClick={submit}
           >
-            Create server
+            {t("app.settings.server.createButton")}
           </Button>
         )}
       >
@@ -163,7 +165,7 @@ export function CreateServerDialog({ onClose, onCreateServer, previewName }: {
               ref={avatarRef}
               type="button"
               onClick={pickIcon}
-              aria-label="Upload server icon"
+              aria-label={t("app.settings.server.uploadIcon")}
               className="group relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl text-white ring-1 ring-border/40 outline-none transition-[box-shadow,filter] hover:brightness-105 focus-visible:ring-2 focus-visible:ring-ring [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]"
             >
               {iconPreview ? (
@@ -197,9 +199,9 @@ export function CreateServerDialog({ onClose, onCreateServer, previewName }: {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing) submit()
                 }}
-                placeholder="My community"
+                placeholder={t("app.settings.server.placeholder")}
                 autoFocus={previewName === undefined}
-                aria-label="Server name"
+                aria-label={t("app.settings.server.name")}
                 data-testid={tid.createServerName}
                 className="w-full rounded-none border-0 border-b border-transparent bg-transparent p-0 text-[26px] font-medium leading-tight tracking-tight shadow-none outline-none placeholder:font-normal placeholder:text-muted-foreground/35 focus-visible:border-ring focus-visible:ring-0"
               />

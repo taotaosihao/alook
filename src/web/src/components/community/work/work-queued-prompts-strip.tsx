@@ -7,6 +7,7 @@ import { X } from "@/components/icons/lucide"
 import { Card, CardContent } from "@/components/ui/card"
 import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 export const WorkQueuedPromptsList = memo(function WorkQueuedPromptsList({
   prompts,
@@ -19,6 +20,7 @@ export const WorkQueuedPromptsList = memo(function WorkQueuedPromptsList({
   animateEnter?: boolean
   onRemove: (queueId: string) => void
 }) {
+  const t = useT()
   if (prompts.length === 0) return null
 
   return (
@@ -34,7 +36,7 @@ export const WorkQueuedPromptsList = memo(function WorkQueuedPromptsList({
         {prompts.map((item, idx) => {
           const attachmentCount = item.attachments?.length ?? 0
           const label = item.content.trim()
-            || (attachmentCount === 1 ? "1 attachment" : `${attachmentCount} attachments`)
+            || (attachmentCount === 1 ? t("chat.work.attachmentOne") : t("chat.work.attachments", { count: attachmentCount }))
           return (
             <div
               key={item.id}
@@ -55,7 +57,7 @@ export const WorkQueuedPromptsList = memo(function WorkQueuedPromptsList({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                tooltip="Remove queued prompt"
+                tooltip={t("chat.work.removeQueued")}
                 disabled={Boolean(removingIds?.has(item.id))}
                 data-testid={`work-queued-remove-${item.id}`}
                 onClick={() => onRemove(item.id)}

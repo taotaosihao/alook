@@ -3,6 +3,7 @@
 import { ChevronLeft } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useT } from "@/lib/i18n"
 
 export function HomeMobileHeader({
   title,
@@ -15,6 +16,7 @@ export function HomeMobileHeader({
   reserveBackSlot?: boolean
   titleTestId?: string
 }) {
+  const t = useT()
   if (!onBack && !reserveBackSlot) return null
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border/40 px-4 sm:hidden">
@@ -25,7 +27,7 @@ export function HomeMobileHeader({
           size="icon-sm"
           onClick={onBack}
           className="shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="Back"
+          aria-label={t("schedule.back")}
         >
           <ChevronLeft className="size-5" />
         </Button>

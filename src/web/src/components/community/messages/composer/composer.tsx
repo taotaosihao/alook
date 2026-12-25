@@ -12,6 +12,7 @@ import { ComposerStaticShell } from "./composer-static-shell"
 import { ComposerView, ComposerSkeleton } from "./composer-view"
 import { useComposerController } from "./use-composer-controller"
 import type { ComposerHandle, ComposerProps } from "./composer-types"
+import { translate } from "@/lib/i18n"
 
 export type { SendAttachment }
 export type { ComposerHandle, ComposerMention, ComposerProps, ComposerSendMeta } from "./composer-types"
@@ -57,7 +58,7 @@ const deferredComposerShell = forwardRef<
 ) => {
   const nativeMobile = useHydratedClient() && isMobile()
   const isForumThreadBody = mode === "forumThreadBody"
-  const resolvedPlaceholder = placeholder ?? (context === "channel" ? `Message /${channel}` : `Message ${channel}`)
+  const resolvedPlaceholder = placeholder ?? (context === "channel" ? translate("chat.composer.placeholderChannel", { name: channel }) : translate("chat.composer.placeholder", { name: channel }))
 
   return (
     <div

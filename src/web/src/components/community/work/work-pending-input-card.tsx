@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
+import { useT, type MessageKey } from "@/lib/i18n"
 
 export type WorkPendingInputResponse = {
   requestId: string
@@ -35,19 +36,19 @@ type WorkPendingInputBodyProps = {
 const DENY_ID_RE = /^(deny|reject|decline|cancel|abort|no)(?:$|[_-])/i
 
 const KIND_META = {
-  plan: { Icon: ClipboardCheck, label: "Plan ready" },
-  approval: { Icon: ShieldAlert, label: "Approval needed" },
-  question: { Icon: CircleHelp, label: "Question" },
+  plan: { Icon: ClipboardCheck, labelKey: "chat.work.planReady" },
+  approval: { Icon: ShieldAlert, labelKey: "chat.work.approvalNeeded" },
+  question: { Icon: CircleHelp, labelKey: "chat.decision.question" },
 } as const
 
-const FALLBACK_OPTIONS: Record<WorkPendingInput["kind"], readonly WorkPendingInputOption[]> = {
+const FALLBACK_OPTIONS: Record<WorkPendingInput["kind"], readonly (Omit<WorkPendingInputOption, "label"> & { labelKey: MessageKey })[]> = {
   plan: [
-    { id: "approve", label: "Approve plan", style: "primary" },
-    { id: "reject", label: "Reject plan", style: "danger" },
+    { id: "approve", labelKey: "chat.work.approvePlan", style: "primary" },
+    { id: "reject", labelKey: "chat.work.rejectPlan", style: "danger" },
   ],
   approval: [
-    { id: "approve", label: "Approve", style: "primary" },
-    { id: "deny", label: "Deny", style: "danger" },
+    { id: "approve", labelKey: "chat.work.approve", style: "primary" },
+    { id: "deny", labelKey: "chat.work.deny", style: "danger" },
   ],
   question: [],
 }
@@ -77,6 +78,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
   className,
   onRespond,
 }: WorkPendingInputBodyProps) {
+  const t = useT()
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
   const [sendingActionId, setSendingActionId] = useState<string | null>(null)
@@ -108,7 +110,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
         setErrorMessage(
           error instanceof Error && error.message.trim()
             ? error.message
-            : "Couldn't send response — check your machine is online and retry.",
+            : t("chat.work.respondFailed"),
         )
       }
     } finally {
@@ -137,7 +139,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
 
   const kindMeta = KIND_META[pendingInput.kind] ?? KIND_META.question
   const effectiveOptions =
-    pendingInput.options.length > 0 ? pendingInput.options : (FALLBACK_OPTIONS[pendingInput.kind] ?? [])
+    pendingInput.options.length > 0 ? pendingInput.options : (FALLBACK_OPTIONS[pendingInput.kind] ?? []).map(({ labelKey, ...option }) => ({ ...option, label: t(labelKey) }))
 
   const normalizedTitle = pendingInput.title.trim()
   const normalizedDescription = pendingInput.description?.trim() ?? ""
@@ -162,7 +164,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
           >
             <kindMeta.Icon className="size-3" />
           </span>
-          <span className="text-xs font-semibold text-foreground">{kindMeta.label}</span>
+          <span className="text-xs font-semibold text-foreground">{t(kindMeta.labelKey)}</span>
           {pendingInput.toolName && (
             <span className="inline-flex h-5 items-center rounded bg-muted px-1.5 font-mono text-xs text-muted-foreground">
               {pendingInput.toolName}
@@ -174,7 +176,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
             {disabledHint}
           </span>
         ) : isSubmitted ? (
-          <span className="text-xs text-muted-foreground">Response sent…</span>
+          <span className="text-xs text-muted-foreground">{t("chat.work.responseSent")}</span>
         ) : null}
       </div>
 
@@ -266,8 +268,8 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
                 }
               >
                 {sendingActionId === "__question__" || (submitting && sendingActionId === null)
-                  ? "Sending…"
-                  : "Send answer"}
+                  ? t("files.sending")
+                  : t("chat.decision.sendAnswer")}
               </Button>
             </div>
           </div>
@@ -298,7 +300,7 @@ export const WorkPendingInputBody = memo(function WorkPendingInputBody({
                   : "h-11 min-h-11 px-3 text-xs sm:h-7.5 sm:min-h-0"
               }
             >
-              {sendingActionId === opt.id ? "Sending…" : opt.label}
+              {sendingActionId === opt.id ? t("files.sending") : opt.label}
             </Button>
           ))}
         </div>

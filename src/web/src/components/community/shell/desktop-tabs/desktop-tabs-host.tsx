@@ -14,6 +14,7 @@ import {
   useDmProjection,
 } from "@/lib/community-db/projections"
 import { normalizeTabRouteKey, type TabKind } from "@/lib/community/navigation/tab-route-key"
+import { useT, type MessageKey } from "@/lib/i18n"
 import { DesktopTabBar } from "./desktop-tab-bar"
 import type { DesktopTabBadgeState, DesktopTabViewItem } from "./desktop-tab-item"
 
@@ -25,13 +26,25 @@ export type DesktopTabsHostProps = {
   onBridgeChange: (bridge: DesktopTabNavigationBridge | null) => void
 }
 
-const HOME_TITLES: Record<"root" | "friends" | "machines" | "bots" | "privacy" | "schedule", string> = {
-  root: "Home",
-  friends: "Friends",
-  machines: "Machines",
-  bots: "Bots",
-  privacy: "Privacy",
-  schedule: "Schedule",
+const HOME_TITLES: Record<"root" | "friends" | "machines" | "bots" | "privacy" | "schedule", MessageKey> = {
+  root: "app.home",
+  friends: "sidebar.friends",
+  machines: "sidebar.machines",
+  bots: "app.bots",
+  privacy: "sidebar.privacy",
+  schedule: "sidebar.schedule",
+}
+
+/** Stored tab titles start as these English placeholders until the real name loads. */
+const PLACEHOLDER_TITLES: Readonly<Record<string, MessageKey>> = {
+  Server: "app.kind.server",
+  Channel: "app.kind.channel",
+  Forum: "app.kind.forum",
+  Post: "app.post",
+  Thread: "app.kind.thread",
+  "Direct Message": "app.tabs.dm",
+  "New Work Thread": "app.tabs.newWork",
+  "Work Thread": "app.tabs.work",
 }
 
 export function DesktopTabsHost({
@@ -41,6 +54,7 @@ export function DesktopTabsHost({
   onNavigate,
   onBridgeChange,
 }: DesktopTabsHostProps) {
+  const t = useT()
   const { chrome, adapter } = useDesktopWindowChrome(undefined, { ownTabChrome: true })
   const enabled = chrome.chromeMode !== "none"
 
@@ -113,7 +127,8 @@ export function DesktopTabsHost({
       const parsed = normalizeTabRouteKey(tab.routeKey)
       const active = tab.id === tabsController.state.activeTabId
       let kind: TabKind = tab.kind
-      let title = tab.cachedTitle
+      const placeholder = Object.hasOwn(PLACEHOLDER_TITLES, tab.cachedTitle) ? PLACEHOLDER_TITLES[tab.cachedTitle] : undefined
+      let title = placeholder ? t(placeholder) : tab.cachedTitle
       let subtitle: string | undefined
       let unread = false
       let mentionCount = 0
@@ -173,7 +188,7 @@ export function DesktopTabsHost({
         kind = "work"
         const liveThread = workThreadByChannelId.get(parsed.entity.channelId)
         if (liveThread) {
-          title = liveThread.title.trim() || "New thread"
+          title = liveThread.title.trim() || t("app.newThread")
           workStatus = liveThread.status
           workRuntime = liveThread.runtime
         }
@@ -185,11 +200,11 @@ export function DesktopTabsHost({
         }
       } else if (parsed?.entity.type === "work-home") {
         kind = "work"
-        title = "Work Threads"
+        title = t("app.workThreads")
       } else if (parsed?.entity.type === "home") {
         kind = "home"
         homeSection = parsed.entity.section
-        title = HOME_TITLES[parsed.entity.section]
+        title = t(HOME_TITLES[parsed.entity.section])
       }
 
       return {
@@ -217,7 +232,7 @@ export function DesktopTabsHost({
     serversById,
     tabsController.state.activeTabId,
     tabsController.state.tabs,
-    workThreadByChannelId,
+    workThreadByChannelId, t,
   ])
 
   if (!enabled) return null

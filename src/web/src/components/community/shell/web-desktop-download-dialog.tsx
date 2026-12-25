@@ -42,16 +42,24 @@ import {
   isWebDesktopDownloadPromptDismissed,
   useWebDesktopDownloadPromptDismissed,
 } from "@/lib/community/web-desktop-download-prompt"
+import { useT, type MessageKey } from "@/lib/i18n"
 import { useCommunityPreviewNavigation } from "./community-preview-navigation"
 
 const LazyPairMachineSheet = createPreloadableLazy(
   () => import("../machines/pair-machine-sheet").then((m) => m.PairMachineSheet),
 ).Component
 
+const PRIMARY_LABEL_KEYS = {
+  "Download for macOS": "app.download.macos",
+  "Download for Windows": "app.download.windows",
+  "Download for Linux": "app.download.linux",
+  "Download Desktop App": "app.download.desktop",
+} as const satisfies Record<string, MessageKey>
+
 export type WebDesktopDownloadAction = {
   href: string
   openInNewTab: boolean
-  primaryLabel: string
+  primaryLabel: keyof typeof PRIMARY_LABEL_KEYS
   specLabel: string
   platformIcon: "apple" | "linux" | "monitor"
   showAllPlatforms: boolean
@@ -136,6 +144,7 @@ export function WebDesktopDownloadDialog({
   environment: DownloadEnvironment
   installers: readonly DownloadInstaller[]
 }) {
+  const t = useT()
   const action = resolveWebDesktopDownloadAction(environment, installers)
   const primaryDelivery: DesktopDownloadDelivery = action.href.startsWith("/download") ? "download_page" : "direct_installer"
 
@@ -170,9 +179,9 @@ export function WebDesktopDownloadDialog({
           </div>
 
           <DialogHeader className="items-center gap-2 text-center">
-            <DialogTitle>Get Alook for Desktop</DialogTitle>
+            <DialogTitle>{t("app.download.title")}</DialogTitle>
             <DialogDescription className="max-w-[34ch] text-balance leading-relaxed">
-              Connect your local coding agents in one click and keep bots running seamlessly.
+              {t("app.download.desc")}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -199,7 +208,7 @@ export function WebDesktopDownloadDialog({
             }
           >
             <Download className="size-4" aria-hidden="true" />
-            {action.primaryLabel}
+            {t(PRIMARY_LABEL_KEYS[action.primaryLabel])}
           </Button>
           <Button
             variant="outline"
@@ -208,7 +217,7 @@ export function WebDesktopDownloadDialog({
             data-testid={tid.webDesktopDownloadContinue}
             onClick={onDismiss}
           >
-            Continue in browser
+            {t("app.download.continue")}
           </Button>
           {action.showAllPlatforms ? (
             <a
@@ -223,7 +232,7 @@ export function WebDesktopDownloadDialog({
               }}
               className="mt-1 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              All platforms
+              {t("app.download.all")}
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </a>
           ) : null}
@@ -244,6 +253,7 @@ export function WebMobileWelcomeDialog({
   onJustChat: () => void
   onOpenChangeComplete?: (open: boolean) => void
 }) {
+  const t = useT()
   return (
     <Dialog
       open={open}
@@ -270,9 +280,9 @@ export function WebMobileWelcomeDialog({
           </div>
 
           <DialogHeader className="items-center gap-1.5 text-center">
-            <DialogTitle>Welcome to Alook</DialogTitle>
+            <DialogTitle>{t("app.welcome.title")}</DialogTitle>
             <DialogDescription className="max-w-[30ch] text-balance leading-relaxed">
-              How do you want to start?
+              {t("app.welcome.desc")}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -292,10 +302,10 @@ export function WebMobileWelcomeDialog({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-sm font-medium leading-tight text-foreground">
-                I want to have bots
+                {t("app.welcome.bots")}
               </span>
               <span className="truncate text-xs leading-snug text-muted-foreground">
-                Connect a computer to run agents
+                {t("app.welcome.botsDesc")}
               </span>
             </span>
             <ChevronRight
@@ -318,10 +328,10 @@ export function WebMobileWelcomeDialog({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-sm font-medium leading-tight text-foreground">
-                I just want to chat
+                {t("app.welcome.chat")}
               </span>
               <span className="truncate text-xs leading-snug text-muted-foreground">
-                Explore channels and DMs first
+                {t("app.welcome.chatDesc")}
               </span>
             </span>
             <ChevronRight

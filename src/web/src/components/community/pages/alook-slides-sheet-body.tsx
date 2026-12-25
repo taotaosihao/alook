@@ -23,15 +23,30 @@ import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
 import { SlideStage, SlideThumb } from "./alook-slides-stage"
 import styles from "./alook-slides.module.css"
+import { useT, type MessageKey } from "@/lib/i18n"
 
-const THEME_META: Record<SlideTheme, { label: string; bg: string; accent: string }> = {
-  "alook-light": { label: "Alook Light", bg: "#faf6ee", accent: "#3d67a8" },
-  "alook-dark": { label: "Alook Dark", bg: "#0d0d0d", accent: "#5b7cff" },
-  paper: { label: "Paper", bg: "#faf6ee", accent: "#5e5446" },
-  swiss: { label: "Swiss", bg: "#ffffff", accent: "#141414" },
-  editorial: { label: "Editorial", bg: "#f7f2e7", accent: "#c84b31" },
-  noir: { label: "Noir", bg: "#12141a", accent: "#9aa1b0" },
+const THEME_META: Record<SlideTheme, { labelKey: MessageKey; bg: string; accent: string }> = {
+  "alook-light": { labelKey: "chat.page.themeLight", bg: "#faf6ee", accent: "#3d67a8" },
+  "alook-dark": { labelKey: "chat.page.themeDark", bg: "#0d0d0d", accent: "#5b7cff" },
+  paper: { labelKey: "chat.page.themePaper", bg: "#faf6ee", accent: "#5e5446" },
+  swiss: { labelKey: "chat.page.themeSwiss", bg: "#ffffff", accent: "#141414" },
+  editorial: { labelKey: "chat.page.themeEditorial", bg: "#f7f2e7", accent: "#c84b31" },
+  noir: { labelKey: "chat.page.themeNoir", bg: "#12141a", accent: "#9aa1b0" },
 }
+
+const CHOICE_LABEL_KEYS = {
+  "layout:cover": "chat.page.layoutCover",
+  "layout:default": "chat.page.layoutDefault",
+  "layout:split": "chat.page.layoutSplit",
+  "layout:two-col": "chat.page.layoutTwoCol",
+  "layout:quote": "chat.page.layoutQuote",
+  "font:serif": "chat.page.fontSerif",
+  "font:sans": "chat.page.fontSans",
+  "font:mono": "chat.page.fontMono",
+  "tone:surface": "chat.page.toneSurface",
+  "tone:tinted": "chat.page.toneTinted",
+  "tone:inverted": "chat.page.toneInverted",
+} as const satisfies Record<string, MessageKey>
 
 export function AlookSlidesSheetSurface({
   openNonce: _openNonce, page, sourceMessageId, open, fullscreen, onToggleFullscreen, onClose, titleSlot, shareTrigger,
@@ -40,6 +55,7 @@ export function AlookSlidesSheetSurface({
   onToggleFullscreen: () => void; onClose: () => void
   titleSlot: (title: string, srOnly?: boolean) => React.ReactNode; shareTrigger: (pageId: string) => React.ReactNode
 }) {
+  const t = useT()
   const [savedDoc, setSavedDoc] = useState<AlookDocPayload | null>(null)
   const [editing, setEditing] = useState(false)
   const [draftMarkdown, setDraftMarkdown] = useState("")
@@ -67,7 +83,7 @@ export function AlookSlidesSheetSurface({
   useDesktopPaneGuard(isDirty, saving || uploadingImg)
   const embedded = Boolean(useDesktopPaneItem())
   const SideTag = embedded ? "div" : "aside"
-  const displayTitle = doc?.title ?? page?.title ?? "Slides"
+  const displayTitle = doc?.title ?? page?.title ?? t("chat.common.slides")
   const assetBaseUrl = useMemo(() => {
     if (!page) return "/api/community/pages/none/assets"
     const base = `/api/community/pages/${encodeURIComponent(page.id)}/assets`
@@ -110,28 +126,28 @@ export function AlookSlidesSheetSurface({
         sourceMessageId,
       })
       setSavedDoc(updated); setDraftMarkdown(updated.markdown); setUseCustomTheme(Boolean(updated.themeCss)); setEditing(false)
-      toast.success("Slides saved")
+      toast.success(t("chat.page.slidesSaved"))
     } catch (error) {
-      if (error instanceof AlookDocConflictError) { setConflict(error.current ?? null); toast.error("Slides were updated elsewhere") }
-      else toast.error(error instanceof Error ? error.message : "Could not save slides")
+      if (error instanceof AlookDocConflictError) { setConflict(error.current ?? null); toast.error(t("chat.page.slidesConflict")) }
+      else toast.error(error instanceof Error ? error.message : t("chat.page.slidesSaveFailed"))
     } finally { setSaving(false) }
-  }, [doc, draftMarkdown, page, saving, sourceMessageId, useCustomTheme])
+  }, [doc, draftMarkdown, page, saving, sourceMessageId, useCustomTheme, t])
 
   const handleImageUpload = useCallback(async (file: File) => {
     if (!page || uploadingImg) return
     setUploadingImg(true)
     try {
       const res = await uploadPageAsset(page.id, file, { sourceMessageId })
-      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\[\]\r\n]+/g, " ").trim().slice(0, 60) || "Slide image"
+      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\[\]\r\n]+/g, " ").trim().slice(0, 60) || t("chat.page.slideImage")
       updateCurrentSlide({ body: `${currentSlide.body.trim()}\n\n![${alt}](${res.path})`.trim() })
-      toast.success("Image added")
+      toast.success(t("chat.page.imageAdded"))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not upload image")
+      toast.error(error instanceof Error ? error.message : t("chat.page.imageFailed"))
     } finally { setUploadingImg(false) }
-  }, [currentSlide.body, page, sourceMessageId, updateCurrentSlide, uploadingImg])
+  }, [currentSlide.body, page, sourceMessageId, updateCurrentSlide, uploadingImg, t])
 
   const handleAddSlide = () => {
-    commitDeck((p) => { const n = [...p.slides]; n.splice(safeIdx + 1, 0, { layout: "default", tone: "surface", clicks: false, body: "## New slide\n\nAdd key points here." }); return { ...p, slides: n } })
+    commitDeck((p) => { const n = [...p.slides]; n.splice(safeIdx + 1, 0, { layout: "default", tone: "surface", clicks: false, body: t("chat.page.newSlide") }); return { ...p, slides: n } })
     setSlideIdx(safeIdx + 1)
   }
   const handleMoveSlide = (dir: -1 | 1) => {
@@ -168,7 +184,7 @@ export function AlookSlidesSheetSurface({
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-1 text-foreground shadow-sm">
-            <Button type="button" variant={showGrid ? "secondary" : "ghost"} size="sm" data-testid={tid.slidesGridTrigger} onClick={() => setShowGrid((v) => !v)} className="hidden h-8 px-2 text-xs font-medium sm:inline-flex">Grid</Button>
+            <Button type="button" variant={showGrid ? "secondary" : "ghost"} size="sm" data-testid={tid.slidesGridTrigger} onClick={() => setShowGrid((v) => !v)} className="hidden h-8 px-2 text-xs font-medium sm:inline-flex">{t("chat.page.grid")}</Button>
             <Button type="button" variant={showMd ? "secondary" : "ghost"} size="sm" data-testid={tid.slidesMdTrigger} onClick={() => setShowMd((v) => !v)} className="h-8 gap-1 px-2 text-xs font-medium">
               <Code2Icon className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">MD</span>
             </Button>
@@ -177,81 +193,81 @@ export function AlookSlidesSheetSurface({
               <>
                 <Popover>
                   <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" data-testid={tid.slidesLayoutTrigger} className="h-8 gap-1 px-2 text-xs font-medium" />}>
-                    <ListFilter className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">Layout</span>
+                    <ListFilter className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">{t("chat.page.layout")}</span>
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-56 p-3">
-                    <p className="mb-2 text-xs font-medium text-foreground">Slide layout</p>
+                    <p className="mb-2 text-xs font-medium text-foreground">{t("chat.page.slideLayout")}</p>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {SLIDE_LAYOUTS.map((l) => <Button key={l} type="button" size="sm" variant={currentSlide.layout === l ? "default" : "outline"} onClick={() => updateCurrentSlide({ layout: l })} className="h-8 text-xs capitalize">{l}</Button>)}
+                      {SLIDE_LAYOUTS.map((l) => <Button key={l} type="button" size="sm" variant={currentSlide.layout === l ? "default" : "outline"} onClick={() => updateCurrentSlide({ layout: l })} className="h-8 text-xs capitalize">{t(CHOICE_LABEL_KEYS[`layout:${l}`])}</Button>)}
                     </div>
                     <label className="mt-3 flex items-center justify-between gap-2 text-xs text-foreground">
-                      <span>Step-by-step clicks</span>
+                      <span>{t("chat.page.steps")}</span>
                       <input type="checkbox" checked={currentSlide.clicks} onChange={(e) => updateCurrentSlide({ clicks: e.target.checked })} />
                     </label>
                   </PopoverContent>
                 </Popover>
 
                 <Popover>
-                  <PopoverTrigger render={<IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesImageTrigger} tooltip="Add image" className="size-8" />}>
+                  <PopoverTrigger render={<IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesImageTrigger} tooltip={t("chat.page.addImage")} className="size-8" />}>
                     <ImagePlus className="size-4" aria-hidden="true" />
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-60 p-3">
-                    <p className="mb-2 text-xs font-medium text-foreground">Slide image</p>
+                    <p className="mb-2 text-xs font-medium text-foreground">{t("chat.page.slideImage")}</p>
                     <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImageUpload(f); e.target.value = "" }} />
-                    <Button type="button" size="sm" variant="secondary" disabled={uploadingImg} onClick={() => fileInputRef.current?.click()} className="w-full text-xs">{uploadingImg ? "Uploading…" : "Upload image (≤ 5 MiB)"}</Button>
-                    <p className="mt-2 text-xs text-muted-foreground">Or drag and drop onto the slide.</p>
+                    <Button type="button" size="sm" variant="secondary" disabled={uploadingImg} onClick={() => fileInputRef.current?.click()} className="w-full text-xs">{uploadingImg ? t("chat.page.uploading") : t("chat.page.uploadImage")}</Button>
+                    <p className="mt-2 text-xs text-muted-foreground">{t("chat.page.dropSlide")}</p>
                   </PopoverContent>
                 </Popover>
               </>
             )}
 
             <Popover>
-              <PopoverTrigger render={<button type="button" aria-label="Deck and slide style" data-testid={tid.slidesStyleTrigger} onClick={() => { if (!editing && doc?.canEdit) handleEnterEdit() }} className="inline-flex size-8 items-center justify-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1" />}>
+              <PopoverTrigger render={<button type="button" aria-label={t("chat.page.styleAria")} data-testid={tid.slidesStyleTrigger} onClick={() => { if (!editing && doc?.canEdit) handleEnterEdit() }} className="inline-flex size-8 items-center justify-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1" />}>
                 <span className="size-4 rounded-full border border-border" style={{ background: currentSlide.accent ?? deck.accent ?? "#3D67A8" }} />
               </PopoverTrigger>
               <PopoverContent align="end" className="w-64 p-3">
                 <div className="flex flex-col gap-3">
                   <div>
-                    <p className="mb-1.5 text-xs font-medium text-foreground">Deck theme</p>
+                    <p className="mb-1.5 text-xs font-medium text-foreground">{t("chat.page.deckTheme")}</p>
                     {doc?.themeCss && (
                       <Button type="button" size="sm" variant={activeThemeCss ? "default" : "outline"} aria-pressed={Boolean(activeThemeCss)} onClick={() => setUseCustomTheme(true)} className="mb-1.5 h-7 w-full justify-between px-2.5 text-xs">
-                        <span>Custom</span>
+                        <span>{t("chat.page.custom")}</span>
                         <span className={cn("font-mono text-xs", activeThemeCss ? "opacity-80" : "text-muted-foreground")}>theme.css</span>
                       </Button>
                     )}
                     <div className="grid grid-cols-2 gap-1.5">
-                      {SLIDE_THEMES.map((t) => {
-                        const selected = !activeThemeCss && deck.theme === t
-                        const meta = THEME_META[t]
+                      {SLIDE_THEMES.map((theme) => {
+                        const selected = !activeThemeCss && deck.theme === theme
+                        const meta = THEME_META[theme]
                         return (
-                          <Button key={t} type="button" size="sm" variant={selected ? "default" : "outline"} aria-pressed={selected} onClick={() => { setUseCustomTheme(false); commitDeck((p) => ({ ...p, theme: t, font: p.font === defaultSlideFontForTheme(p.theme) ? defaultSlideFontForTheme(t) : p.font })) }} className="h-7 justify-start gap-1.5 px-2 text-xs">
+                          <Button key={theme} type="button" size="sm" variant={selected ? "default" : "outline"} aria-pressed={selected} onClick={() => { setUseCustomTheme(false); commitDeck((p) => ({ ...p, theme, font: p.font === defaultSlideFontForTheme(p.theme) ? defaultSlideFontForTheme(theme) : p.font })) }} className="h-7 justify-start gap-1.5 px-2 text-xs">
                             <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-border/70" style={{ background: `linear-gradient(135deg, ${meta.bg} 55%, ${meta.accent} 55%)` }} />
-                            <span className="truncate">{meta.label}</span>
+                            <span className="truncate">{t(meta.labelKey)}</span>
                           </Button>
                         )
                       })}
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1.5 text-xs font-medium text-foreground">Font</p>
+                    <p className="mb-1.5 text-xs font-medium text-foreground">{t("chat.page.font")}</p>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {SLIDE_FONTS.map((f) => <Button key={f} type="button" size="sm" variant={deck.font === f ? "default" : "outline"} onClick={() => commitDeck((p) => ({ ...p, font: f }))} className="h-7 text-xs capitalize">{f}</Button>)}
+                      {SLIDE_FONTS.map((f) => <Button key={f} type="button" size="sm" variant={deck.font === f ? "default" : "outline"} onClick={() => commitDeck((p) => ({ ...p, font: f }))} className="h-7 text-xs capitalize">{t(CHOICE_LABEL_KEYS[`font:${f}`])}</Button>)}
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1.5 text-xs font-medium text-foreground">Accent</p>
+                    <p className="mb-1.5 text-xs font-medium text-foreground">{t("chat.page.accent")}</p>
                     <div className="flex items-center gap-1.5">
-                      {SLIDE_ACCENT_SWATCHES.map((hex) => <button key={hex} type="button" aria-label={`Accent ${hex}`} onClick={() => commitDeck((p) => ({ ...p, accent: hex }))} className={cn("size-6 rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", deck.accent?.toLowerCase() === hex.toLowerCase() ? "ring-2 ring-ring" : "border-border")} style={{ background: hex }} />)}
+                      {SLIDE_ACCENT_SWATCHES.map((hex) => <button key={hex} type="button" aria-label={t("chat.page.accentHex", { hex })} onClick={() => commitDeck((p) => ({ ...p, accent: hex }))} className={cn("size-6 rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", deck.accent?.toLowerCase() === hex.toLowerCase() ? "ring-2 ring-ring" : "border-border")} style={{ background: hex }} />)}
                     </div>
                     <div className="mt-2 flex gap-1.5">
-                      <input type="text" value={customHex} onChange={(e) => setCustomHex(e.target.value)} placeholder="#3D67A8" aria-label="Custom slide accent hex" className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-xs" />
-                      <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { const valid = normalizeSlideHexColor(customHex); if (valid) updateCurrentSlide({ accent: valid }) }}>Slide</Button>
+                      <input type="text" value={customHex} onChange={(e) => setCustomHex(e.target.value)} placeholder="#3D67A8" aria-label={t("chat.page.accentCustom")} className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-xs" />
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { const valid = normalizeSlideHexColor(customHex); if (valid) updateCurrentSlide({ accent: valid }) }}>{t("chat.page.slide")}</Button>
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1.5 text-xs font-medium text-foreground">Slide tone</p>
+                    <p className="mb-1.5 text-xs font-medium text-foreground">{t("chat.page.slideTone")}</p>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {SLIDE_TONES.map((tone) => <Button key={tone} type="button" size="sm" variant={currentSlide.tone === tone ? "default" : "outline"} onClick={() => updateCurrentSlide({ tone })} className="h-7 text-xs capitalize">{tone}</Button>)}
+                      {SLIDE_TONES.map((tone) => <Button key={tone} type="button" size="sm" variant={currentSlide.tone === tone ? "default" : "outline"} onClick={() => updateCurrentSlide({ tone })} className="h-7 text-xs capitalize">{t(CHOICE_LABEL_KEYS[`tone:${tone}`])}</Button>)}
                     </div>
                   </div>
                 </div>
@@ -261,30 +277,30 @@ export function AlookSlidesSheetSurface({
             {!editing ? (
               <>
                 <Button type="button" variant="ghost" size="sm" data-testid={tid.slidesEditButton} onClick={handleEnterEdit} className="h-8 gap-1 px-2 text-xs font-medium">
-                  <Pencil className="size-3.5" aria-hidden="true" /><span>Edit</span>
+                  <Pencil className="size-3.5" aria-hidden="true" /><span>{t("chat.common.edit")}</span>
                 </Button>
                 {page && doc?.canManageShare && shareTrigger(page.id)}
               </>
             ) : (
               <>
-                <Button type="button" variant="ghost" size="sm" disabled={saving} data-testid={tid.slidesCancelButton} onClick={() => { setEditing(false); setConflict(null) }} className="h-8 px-2 text-xs font-medium">Cancel</Button>
-                <Button type="button" variant="default" size="sm" disabled={saving || !isDirty} data-testid={tid.slidesSaveButton} onClick={() => { void performSave() }} className="h-8 px-2.5 text-xs font-medium">{saving ? "Saving…" : "Save"}</Button>
+                <Button type="button" variant="ghost" size="sm" disabled={saving} data-testid={tid.slidesCancelButton} onClick={() => { setEditing(false); setConflict(null) }} className="h-8 px-2 text-xs font-medium">{t("todos.cancel")}</Button>
+                <Button type="button" variant="default" size="sm" disabled={saving || !isDirty} data-testid={tid.slidesSaveButton} onClick={() => { void performSave() }} className="h-8 px-2.5 text-xs font-medium">{saving ? t("todos.saving") : t("chat.common.save")}</Button>
               </>
             )}
 
-            <ArtifactWindowButtons fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} onClose={onClose} closeTooltip="Close slides" compactClose />
+            <ArtifactWindowButtons fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} onClose={onClose} closeTooltip={t("chat.page.closeSlides")} compactClose />
           </div>
         </header>
       ) : (
         <>
           <div className="sr-only">{titleSlot(displayTitle, true)}</div>
-          <ArtifactCornerActions fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} onClose={onClose} closeTooltip="Close slides" />
+          <ArtifactCornerActions fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} onClose={onClose} closeTooltip={t("chat.page.closeSlides")} />
         </>
       )}
 
       {conflict && editing && (
         <ArtifactConflictBanner
-          message="These slides changed on the server while you were editing."
+          message={t("chat.page.slidesChanged")}
           saving={saving}
           onReload={() => {
             if (!doc) return
@@ -295,20 +311,20 @@ export function AlookSlidesSheetSurface({
         />
       )}
 
-      {docQuery.isPending && !doc && <PageLoadingOverlay compact label="Opening Slides…" testId={tid.openArtifactStatus} />}
+      {docQuery.isPending && !doc && <PageLoadingOverlay compact label={t("chat.page.openingSlides")} testId={tid.openArtifactStatus} />}
       {errorInfo && <ArtifactErrorState error={errorInfo} onRetry={() => { void docQuery.refetch() }} onClose={onClose} />}
 
       {doc && (
         <div className={styles.workspace}>
           {editing && !showGrid && (
-            <SideTag className={`${styles.filmstrip} text-foreground`} aria-label="Slides list">
+            <SideTag className={`${styles.filmstrip} text-foreground`} aria-label={t("chat.page.slidesList")}>
               <div className="flex items-center justify-between border-b border-border px-2.5 py-2">
-                <span className="text-xs font-medium text-muted-foreground">Slides</span>
+                <span className="text-xs font-medium text-muted-foreground">{t("chat.common.slides")}</span>
                 <div className="flex items-center gap-0.5">
-                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip="Move up" disabled={safeIdx === 0} onClick={() => handleMoveSlide(-1)} className="size-6"><ArrowUp className="size-3" /></IconButton>
-                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip="Move down" disabled={safeIdx >= deck.slides.length - 1} onClick={() => handleMoveSlide(1)} className="size-6"><ArrowDown className="size-3" /></IconButton>
-                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip="Add slide" onClick={handleAddSlide} className="size-6"><Plus className="size-3" /></IconButton>
-                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip="Delete slide" disabled={deck.slides.length <= 1} onClick={handleDeleteSlide} className="size-6"><Trash2 className="size-3" /></IconButton>
+                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip={t("chat.page.moveUp")} disabled={safeIdx === 0} onClick={() => handleMoveSlide(-1)} className="size-6"><ArrowUp className="size-3" /></IconButton>
+                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip={t("chat.page.moveDown")} disabled={safeIdx >= deck.slides.length - 1} onClick={() => handleMoveSlide(1)} className="size-6"><ArrowDown className="size-3" /></IconButton>
+                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip={t("chat.page.addSlide")} onClick={handleAddSlide} className="size-6"><Plus className="size-3" /></IconButton>
+                  <IconButton type="button" variant="ghost" size="icon-sm" tooltip={t("chat.page.deleteSlide")} disabled={deck.slides.length <= 1} onClick={handleDeleteSlide} className="size-6"><Trash2 className="size-3" /></IconButton>
                 </div>
               </div>
               <ScrollArea className="min-h-0 flex-1">
@@ -331,7 +347,7 @@ export function AlookSlidesSheetSurface({
                   {deck.slides.map((s, idx) => (
                     <button key={idx} type="button" onClick={() => { setSlideIdx(idx); setClickStep(0); setShowGrid(false) }} className={cn("flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", idx === safeIdx ? "ring-2 ring-primary" : "hover:bg-accent/40")}>
                       <SlideThumb slide={s} deckAccent={deck.accent} assetBaseUrl={assetBaseUrl} width={220} />
-                      <span className="font-mono text-xs text-muted-foreground">Slide {idx + 1}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{t("chat.page.slide")}{" "}{idx + 1}</span>
                     </button>
                   ))}
                 </div>
@@ -341,13 +357,13 @@ export function AlookSlidesSheetSurface({
             )}
 
             {!showGrid && (
-              <nav className={`${styles.navPill} text-foreground`} aria-label="Slide navigation">
-                <IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesPrev} tooltip="Previous slide" disabled={safeIdx === 0 && clickStep === 0} onClick={goPrev} className="size-7 shrink-0 rounded-full"><ChevronLeft className="size-4" /></IconButton>
+              <nav className={`${styles.navPill} text-foreground`} aria-label={t("chat.page.slideNav")}>
+                <IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesPrev} tooltip={t("chat.page.prevSlide")} disabled={safeIdx === 0 && clickStep === 0} onClick={goPrev} className="size-7 shrink-0 rounded-full"><ChevronLeft className="size-4" /></IconButton>
                 <div className="hidden min-w-0 items-center gap-1.5 overflow-hidden px-1.5 py-1.5 sm:flex">
-                  {deck.slides.map((_, idx) => <button key={idx} type="button" aria-label={`Slide ${idx + 1}`} data-active={idx === safeIdx ? "true" : "false"} onClick={() => { setSlideIdx(idx); setClickStep(0) }} className={styles.dotBtn} />)}
+                  {deck.slides.map((_, idx) => <button key={idx} type="button" aria-label={t("chat.page.slideNumber", { number: idx + 1 })} data-active={idx === safeIdx ? "true" : "false"} onClick={() => { setSlideIdx(idx); setClickStep(0) }} className={styles.dotBtn} />)}
                 </div>
                 <span className={cn("shrink-0 whitespace-nowrap px-1 font-mono text-xs tabular-nums text-muted-foreground", showHeader && "sm:hidden")}>{counterLabel}</span>
-                <IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesNext} tooltip="Next slide" disabled={safeIdx === deck.slides.length - 1 && (editing || clickStep >= maxClicks)} onClick={goNext} className="size-7 shrink-0 rounded-full"><ChevronRight className="size-4" /></IconButton>
+                <IconButton type="button" variant="ghost" size="icon-sm" data-testid={tid.slidesNext} tooltip={t("chat.page.nextSlide")} disabled={safeIdx === deck.slides.length - 1 && (editing || clickStep >= maxClicks)} onClick={goNext} className="size-7 shrink-0 rounded-full"><ChevronRight className="size-4" /></IconButton>
               </nav>
             )}
           </div>
@@ -356,9 +372,9 @@ export function AlookSlidesSheetSurface({
             <SideTag className="flex w-72 shrink-0 flex-col border-l border-border bg-card sm:w-80">
               <div className="flex items-center justify-between border-b border-border px-3 py-2">
                 <span className="font-mono text-xs font-medium text-foreground">slides.md</span>
-                <IconButton type="button" variant="ghost" size="icon-sm" tooltip="Close Markdown" onClick={() => setShowMd(false)} className="size-6"><XIcon className="size-3.5" /></IconButton>
+                <IconButton type="button" variant="ghost" size="icon-sm" tooltip={t("chat.page.closeMarkdown")} onClick={() => setShowMd(false)} className="size-6"><XIcon className="size-3.5" /></IconButton>
               </div>
-              <textarea value={activeMarkdown} readOnly={!editing} onChange={(e) => { if (editing) setDraftMarkdown(e.target.value) }} aria-label="Slides Markdown source" className="min-h-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-foreground outline-none" />
+              <textarea value={activeMarkdown} readOnly={!editing} onChange={(e) => { if (editing) setDraftMarkdown(e.target.value) }} aria-label={t("chat.page.slidesSource")} className="min-h-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-foreground outline-none" />
             </SideTag>
           )}
         </div>

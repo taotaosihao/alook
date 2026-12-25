@@ -1,15 +1,45 @@
 "use client"
 
 import { memo } from "react"
-import { botErrorActivityHref, formatBotErrorFixPrompt, formatBotErrorTitle, type BotErrorEmbed } from "@alook/shared"
+import { botErrorActivityHref, formatBotErrorFixPrompt, formatBotErrorTitle as formatSharedBotErrorTitle, type BotErrorEmbed } from "@alook/shared"
 import { Check, ChevronRight, CircleAlert, Copy } from "@/components/icons/lucide"
 import { IconButton } from "@/components/ui/icon-button"
 import { useTransientState } from "@/hooks/use-transient-state"
 import { useUiHandlers } from "@/stores/community"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { currentDateLocale, translate, useT, type MessageKey } from "@/lib/i18n"
 
-export { formatBotErrorTitle }
+const ERROR_TITLES: Record<string, MessageKey> = {
+  abnormal_exit: "chat.botError.abnormalExit",
+  runtime_not_available: "chat.botError.runtimeUnavailable",
+  incompatible_configuration: "chat.botError.incompatible",
+  handshake_timeout: "chat.botError.handshake",
+  reset_required: "chat.botError.resetRequired",
+  provider_overloaded: "chat.botError.overloaded",
+  server_overloaded: "chat.botError.overloaded",
+  rate_limited: "chat.botError.rateLimited",
+  model_not_found: "chat.botError.modelMissing",
+  usage_limit_exceeded: "chat.botError.usageLimit",
+  unauthorized: "chat.botError.unauthorized",
+  prompt_failed: "chat.botError.promptFailed",
+  native_execution_failed: "chat.botError.executionFailed",
+  http_connection_failed: "chat.botError.connectionFailed",
+  response_too_many_failed_attempts: "chat.botError.tooManyAttempts",
+  missing_outcome: "chat.botError.missingOutcome",
+  turn_completed_before_command_acceptance: "chat.botError.earlyEnd",
+  duplicate_conflict: "chat.botError.duplicate",
+  enospc: "chat.botError.diskFull",
+  exit: "chat.botError.exit",
+  failed_to_start: "chat.botError.failedToStart",
+  error: "chat.botError.requestFailed",
+}
+
+export function formatBotErrorTitle(code: string): string {
+  const lower = code.trim().toLowerCase()
+  const key = ERROR_TITLES[lower] ?? ERROR_TITLES[lower.slice(lower.lastIndexOf(".") + 1)]
+  return key ? translate(key) : formatSharedBotErrorTitle(code)
+}
 
 const COPY_FEEDBACK_MS = 1800
 
@@ -23,7 +53,7 @@ function formatErrorClock(iso: string): { short: string; full: string } {
   const s = String(date.getSeconds()).padStart(2, "0")
   return {
     short: `${h}:${m}:${s}`,
-    full: date.toLocaleString(),
+    full: date.toLocaleString(currentDateLocale()),
   }
 }
 
@@ -40,6 +70,7 @@ export function BotErrorCard({
   onOpenActivity,
   className,
 }: BotErrorCardProps) {
+  const t = useT()
   const uiHandlers = useUiHandlers()
   const [copied, setCopied] = useTransientState<boolean>(COPY_FEEDBACK_MS)
   const href = botErrorActivityHref(card.botId)
@@ -84,7 +115,7 @@ export function BotErrorCard({
         <button
           type="button"
           data-testid={tid.botErrorCardOpen}
-          aria-label={`${title} — open Bot Activity`}
+          aria-label={t("chat.botError.openActivity", { title })}
           onClick={handleOpen}
           className="absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         />
@@ -113,8 +144,8 @@ export function BotErrorCard({
                   size="icon-xs"
                   data-testid={tid.botErrorCardCopy}
                   data-copied={copied ? "true" : undefined}
-                  tooltip={copied ? "Copied" : "Copy fix prompt"}
-                  aria-label="Copy fix prompt"
+                  tooltip={copied ? t("machines.copied") : t("machines.copyFixPrompt")}
+                  aria-label={t("machines.copyFixPrompt")}
                   onClick={() => void handleCopy()}
                   className="pointer-events-auto relative z-20 size-6 rounded-md text-muted-foreground/75 hover:bg-accent hover:text-foreground"
                 >
@@ -144,7 +175,7 @@ export function BotErrorCard({
             {showModel ? (
               <span className="max-w-full truncate font-mono">{card.model}</span>
             ) : !readOnly ? (
-              <span>View activity</span>
+              <span>{t("chat.botError.viewActivity")}</span>
             ) : null}
           </div>
           <time
@@ -168,6 +199,15 @@ function foldGutterStyle(avatarSize: number): { width: number } | undefined {
   return avatarSize !== 40 && avatarSize !== 32 ? { width: avatarSize } : undefined
 }
 
+function foldLabelKey(one: boolean, expanded: boolean, collapseAll: boolean): MessageKey {
+  if (expanded) {
+    if (collapseAll) return one ? "chat.botError.hideOne" : "chat.botError.hideMany"
+    return one ? "chat.botError.hideEarlierOne" : "chat.botError.hideEarlierMany"
+  }
+  if (collapseAll) return one ? "chat.botError.one" : "chat.botError.many"
+  return one ? "chat.botError.earlierOne" : "chat.botError.earlierMany"
+}
+
 export const BotErrorFoldRow = memo(function BotErrorFoldRow({
   count,
   expanded,
@@ -189,11 +229,8 @@ export const BotErrorFoldRow = memo(function BotErrorFoldRow({
   onToggle?: () => void
   onToggleGroup?: (groupId: string, memberIds?: readonly string[]) => void
 }) {
-  const noun = count === 1 ? "error" : "errors"
-  const qualifier = collapseAll ? "" : " earlier"
-  const label = expanded
-    ? `Hide ${count}${qualifier} ${noun}`
-    : `${count}${qualifier} ${noun}`
+  const t = useT()
+  const label = t(foldLabelKey(count === 1, expanded, collapseAll), { count })
 
   return (
     <div

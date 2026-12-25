@@ -16,6 +16,7 @@ import { useTypingNamesForScope, useTypingUsersForScope } from "@/stores/communi
 import { useFollowedWorkingBotsInChannel } from "@/hooks/community/use-channel-following-bots"
 import { allocateComposerAccessoryRail } from "./composer-accessory-rail-layout"
 import { TypingIndicator } from "../typing-indicator"
+import { useT } from "@/lib/i18n"
 
 const EMPTY_TYPING_NAMES: string[] = []
 
@@ -99,6 +100,7 @@ function ComposerAccessoryRailView({
   onJumpToMyLastMessage,
   trailingAccessory,
 }: ComposerAccessoryRailProps & { resolvedTypingNames: string[] }) {
+  const t = useT()
   const hasTyping = resolvedTypingNames.length > 0
   const hasScroll = scrollError || scrollMode === "jump" || (scrollCount ?? 0) > 0
   const hasMyLastMessage = Boolean(myLastMessageDirection && onJumpToMyLastMessage)
@@ -158,7 +160,7 @@ function ComposerAccessoryRailView({
                       size="sm"
                       data-testid={tid.scrollToMyLastMessage}
                       data-direction={myLastMessageDirection}
-                      aria-label="Jump to my last message"
+                      aria-label={t("chat.composer.jumpMine")}
                       onClick={onJumpToMyLastMessage}
                       className="alook-fade-in pointer-events-auto h-full min-w-11 max-w-full gap-1.5 rounded-full bg-popover px-2.5 text-xs font-medium text-foreground shadow-(--e2) hover:bg-muted"
                     />
@@ -167,9 +169,9 @@ function ComposerAccessoryRailView({
                   {myLastMessageDirection === "above"
                     ? <ArrowUp aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />
                     : <ArrowDown aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />}
-                  <span className="truncate">My last</span>
+                  <span className="truncate">{t("chat.composer.myLast")}</span>
                 </TooltipTrigger>
-                <TooltipContent>Jump to my last message</TooltipContent>
+                <TooltipContent>{t("chat.composer.jumpMine")}</TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -221,6 +223,7 @@ function SelectionToolbar({
   onForward?: () => void
   onShare: () => void
 }) {
+  const t = useT()
   const forwardDisabled = selectedCount === 0 || selectedCount > MAX_FORWARDED_MESSAGES
   return (
     <div
@@ -228,7 +231,7 @@ function SelectionToolbar({
       className="alook-float-up-enter pointer-events-auto flex min-h-11 w-fit min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border/60 bg-card py-1.5 pl-3 pr-1.5 shadow-(--e2) dark:border-white/15 dark:bg-popover"
     >
       <span className="min-w-0 flex-1 truncate pr-1 text-xs text-muted-foreground sm:text-sm">
-        {selectedCount} selected
+        {t("chat.composer.selected", { count: selectedCount })}
       </span>
       <Tooltip>
         <TooltipTrigger
@@ -237,14 +240,14 @@ function SelectionToolbar({
               size="sm"
               variant="ghost"
               onClick={onCancel}
-              aria-label="Cancel message selection"
+              aria-label={t("chat.composer.cancelSelectionAria")}
               className="relative h-8 w-11 shrink-0 rounded-full px-0 text-foreground after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] sm:w-auto sm:px-2.5 sm:after:hidden"
             />
           }
         >
-          <X className="text-foreground" /> <span className="hidden text-foreground sm:inline">Cancel</span>
+          <X className="text-foreground" /> <span className="hidden text-foreground sm:inline">{t("todos.cancel")}</span>
         </TooltipTrigger>
-        <TooltipContent>Cancel selection</TooltipContent>
+        <TooltipContent>{t("chat.composer.cancelSelection")}</TooltipContent>
       </Tooltip>
       {onCopy && (
         <Button
@@ -252,11 +255,11 @@ function SelectionToolbar({
           variant="secondary"
           disabled={selectedCount === 0}
           onClick={onCopy}
-          aria-label={`Copy ${selectedCount} selected messages`}
+          aria-label={t("chat.composer.copySelected", { count: selectedCount })}
           className="relative h-8 shrink-0 rounded-full px-3 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] sm:after:hidden"
         >
           <Copy />
-          <span className="hidden sm:inline">Copy</span>
+          <span className="hidden sm:inline">{t("chat.common.copy")}</span>
         </Button>
       )}
       {onForward && (
@@ -268,25 +271,25 @@ function SelectionToolbar({
           onClick={onForward}
           aria-label={
             selectedCount > MAX_FORWARDED_MESSAGES
-              ? `Forward up to ${MAX_FORWARDED_MESSAGES} messages at a time`
-              : `Forward ${selectedCount} selected messages`
+              ? t("chat.composer.forwardLimit", { count: MAX_FORWARDED_MESSAGES })
+              : t("chat.composer.forwardSelected", { count: selectedCount })
           }
           className="relative h-8 shrink-0 rounded-full px-3 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] sm:after:hidden"
         >
           <Forward className="size-4" />
-          <span>Forward</span>
+          <span>{t("chat.forward.forward")}</span>
         </Button>
       )}
       <Button
         size="sm"
         disabled={selectedCount === 0}
         onClick={onShare}
-        aria-label={`Share ${selectedCount} selected messages as image`}
+        aria-label={t("chat.composer.shareSelected", { count: selectedCount })}
         className="relative h-8 shrink-0 rounded-full px-3 after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] sm:after:hidden"
       >
         <ImageIcon />
-        <span className="sm:hidden">Image</span>
-        <span className="hidden sm:inline">Share image</span>
+        <span className="sm:hidden">{t("chat.common.image")}</span>
+        <span className="hidden sm:inline">{t("chat.composer.shareImage")}</span>
       </Button>
     </div>
   )
@@ -303,10 +306,11 @@ function ScrollControl({
   onClick: () => void
   error: boolean
 }) {
+  const t = useT()
   const knownCount = count !== undefined && count > 0
   const aria = mode === "jump"
-    ? knownCount ? `Jump to present, ${count} unread below` : "Jump to present"
-    : `Scroll to bottom, ${count} more below`
+    ? knownCount ? t("chat.composer.jumpPresentUnread", { count }) : t("chat.composer.jumpPresent")
+    : t("chat.composer.scrollBottom", { count: String(count) })
   return (
     <Button
       type="button"
@@ -314,14 +318,14 @@ function ScrollControl({
       size="sm"
       data-testid={tid.scrollToPresent}
       onClick={onClick}
-      aria-label={error ? "Could not load recent messages. Retry" : aria}
+      aria-label={error ? t("chat.composer.recentFailed") : aria}
       className={cn(
         "pointer-events-auto h-full min-w-11 gap-1.5 justify-self-center rounded-full bg-popover text-xs font-medium shadow-(--e2) hover:bg-muted",
         mode === "jump" && !error ? "px-2" : "pl-2 pr-3",
       )}
     >
       <ArrowDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
-      {error ? <span>Could not load. Retry</span>
+      {error ? <span>{t("chat.composer.loadFailedRetry")}</span>
         : mode === "scroll" && knownCount ? <NumberTicker value={count} /> : null}
     </Button>
   )

@@ -1,5 +1,6 @@
 import { MAX_SERVER_RAIL_FOLDERS, serverRailTopOrder, type ServerRailCommand, type ServerRailEntry } from "@alook/shared"
 import type { CommunityFolder } from "@/lib/community/models/navigation"
+import { type TranslateFn, type MessageKey } from "@/lib/i18n"
 
 export type RailEntity = ServerRailEntry
 export type RailContainer = { kind: "root"; id: "root" } | { kind: "folder-content"; id: string }
@@ -228,9 +229,21 @@ export function railOperationAvailability(state: RailState, source: RailEntity |
     combine: !!source && railInstructionIsAvailable(state, { operation: "combine", source, target }),
   }
 }
-export function railMoveAnnouncement(instruction: RailInstruction, names: { servers: ReadonlyMap<string, string>; folders: ReadonlyMap<string, string> }): string {
-  const source = instruction.source.kind === "server" ? names.servers.get(instruction.source.id) ?? "Server" : names.folders.get(instruction.source.id) ?? "Group"
-  if (instruction.operation === "append") return `${source} moved to the end of ${instruction.target.kind === "root" ? "the server list" : names.folders.get(instruction.target.id) ?? "group"}`
-  const target = instruction.target.kind === "server" ? names.servers.get(instruction.target.id) ?? "server" : names.folders.get(instruction.target.id) ?? "group"
-  return instruction.operation === "combine" ? `${source} moved into ${target}` : `${source} moved ${instruction.operation === "reorder-before" ? "before" : "after"} ${target}`
+export function railMoveAnnouncement(instruction: RailInstruction, names: { servers: ReadonlyMap<string, string>; folders: ReadonlyMap<string, string> }, t: TranslateFn): string {
+  const source = instruction.source.kind === "server" ? names.servers.get(instruction.source.id) ?? t("app.rail.server") : names.folders.get(instruction.source.id) ?? t("app.rail.group")
+  if (instruction.operation === "append") return instruction.target.kind === "root" ? t("app.rail.movedToListEnd", { source }) : t("app.rail.movedToEnd", { source, target: names.folders.get(instruction.target.id) ?? t("app.rail.groupLower") })
+  const target = instruction.target.kind === "server" ? names.servers.get(instruction.target.id) ?? t("app.rail.serverLower") : names.folders.get(instruction.target.id) ?? t("app.rail.groupLower")
+  return t(instruction.operation === "combine" ? "app.rail.movedInto" : instruction.operation === "reorder-before" ? "app.rail.movedBefore" : "app.rail.movedAfter", { source, target })
+}
+const RAIL_REJECTION_KEYS: Readonly<Record<string, MessageKey>> = {
+  "folder limit reached": "app.rail.folderLimit",
+  "folders cannot combine": "app.rail.noCombine",
+  "folders cannot nest": "app.rail.noNest",
+  "server is already in target folder": "app.rail.alreadyInFolder",
+  "source equals target": "app.rail.sameTarget",
+  "instruction exceeds command budget": "app.rail.tooMany",
+}
+export function railRejectionAnnouncement(reason: string, t: TranslateFn): string {
+  const key = RAIL_REJECTION_KEYS[reason]
+  return key ? t(key) : reason
 }

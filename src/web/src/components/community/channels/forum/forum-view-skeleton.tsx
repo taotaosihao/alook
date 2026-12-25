@@ -6,6 +6,7 @@ import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { ScrollAreaContent, ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from "@/components/ui/scroll-area"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 export const FORUM_TOOLBAR_CONTAINER_CLASS = "@container/forum-toolbar min-w-0 shrink-0 overflow-hidden border-b border-border"
 export const FORUM_TOOLBAR_CLASS = "flex min-w-0 flex-col gap-2 px-4 py-2 @min-[560px]/forum-toolbar:flex-row @min-[560px]/forum-toolbar:items-center"
@@ -15,6 +16,7 @@ export const FORUM_SEARCH_FIELD_CLASS = "relative min-w-0 flex-1 @min-[560px]/fo
 const POST_ROW_CLASS = "px-4 py-0"
 
 export function ForumPostSkeleton({ postId, grouped = true }: { postId?: string; grouped?: boolean }) {
+  const t = useT()
   const Container = grouped ? SkeletonGroup : "div"
   return (
     <Container
@@ -22,7 +24,7 @@ export function ForumPostSkeleton({ postId, grouped = true }: { postId?: string;
       data-testid={postId === undefined ? undefined : tid.forumThreadCard(postId)}
       role="status"
       aria-busy="true"
-      aria-label="Loading post"
+      aria-label={t("chat.channel.loadingPost")}
       className={cn("flex flex-col", POST_ROW_CLASS)}
     >
       <div className="flex min-h-8 items-center"><Skeleton className="h-4 w-2/3 rounded" /></div>

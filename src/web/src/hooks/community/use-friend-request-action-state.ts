@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react"
 import { useMutationState, useQueryClient } from "@tanstack/react-query"
 import { isAbortError } from "@/lib/errors"
+import { useT } from "@/lib/i18n"
 
 export type FriendRequestAction = "accept" | "reject"
 type FriendRequestRow = { id: string; userId?: string }
@@ -10,6 +11,7 @@ export type ActionableFriendRequest<T> = { row: T; action?: FriendRequestAction;
 const key = ["community", "friend-request"] as const
 
 export function useFriendRequestActionState<T extends FriendRequestRow>({ rows, onAccept, onReject }: { rows: readonly T[]; onAccept?: (id: string) => Promise<unknown>; onReject?: (id: string) => Promise<unknown> }) {
+  const t = useT()
   const queryClient = useQueryClient()
   const commands = useMutationState({ filters: { mutationKey: key }, select: (mutation) => ({ id: (mutation.state.variables as { friendshipId?: string } | undefined)?.friendshipId, action: mutation.options.mutationKey?.[2] as FriendRequestAction, status: mutation.state.status, error: mutation.state.error, at: mutation.state.submittedAt, mutationId: mutation.mutationId }) })
   const items = useMemo<Array<ActionableFriendRequest<T>>>(() => {
@@ -25,9 +27,9 @@ export function useFriendRequestActionState<T extends FriendRequestRow>({ rows, 
       const command = latestById.get(row.id)
       if (!command || command.status === "success" || isAbortError(command.error)) return { row }
       const status = command.status === "pending" ? "pending" : command.status === "error" ? "error" : undefined
-      return { row, action: command.action, status, ...(status === "error" ? { error: `Couldn’t ${command.action} this request. Try again.` } : {}) }
+      return { row, action: command.action, status, ...(status === "error" ? { error: t(command.action === "accept" ? "people.social.acceptFailed" : "people.social.rejectFailed") } : {}) }
     })
-  }, [commands, rows])
+  }, [commands, rows, t])
   const run = useCallback((item: ActionableFriendRequest<T>, action: FriendRequestAction, retry: boolean) => {
     const pending = queryClient.getMutationCache().find({ mutationKey: key, exact: false, status: "pending", predicate: (mutation) => (mutation.state.variables as { friendshipId?: string } | undefined)?.friendshipId === item.row.id })
     if (pending) return pending.continue().then(() => undefined, () => undefined)

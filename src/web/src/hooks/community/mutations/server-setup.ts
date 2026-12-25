@@ -7,6 +7,7 @@ import { communityKeys } from "@/lib/query-keys"
 import { useCommunityCommandMutation } from "../use-community-command-mutation"
 import { useCommunityMutationOrigin } from "../community-origin"
 import type { ApprovalDecisionInput } from "./bot-creation"
+import { translate } from "@/lib/i18n"
 
 export function useServerSetupDecision() {
   const origin = useCommunityMutationOrigin()
@@ -22,7 +23,7 @@ export function useServerSetupDecision() {
       )
       const serverSetup = ServerSetupPayloadSchema.parse(data.serverSetup)
       if (serverSetup.requestId !== requestId) {
-        throw new Error("The request changed. Reload this conversation before trying again.")
+        throw new Error(translate("people.errors.requestChanged"))
       }
       origin.assert(original)
       await completeCommunityPublication(client, () =>

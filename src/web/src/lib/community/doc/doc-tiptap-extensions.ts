@@ -2,6 +2,7 @@ import { Extension, Node, mergeAttributes } from "@tiptap/react"
 import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { isSafeDocUrl, type DocCalloutVariant } from "@alook/shared/doc-markdown-ast"
+import { translate } from "@/lib/i18n"
 
 export const DocCallout = Node.create({
   name: "callout",
@@ -30,7 +31,7 @@ export const DocCallout = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     const variant = HTMLAttributes["data-doc-callout"]
-    const label = variant === "tip" ? "Tip" : variant === "warning" ? "Warning" : "Note"
+    const label = translate(variant === "tip" ? "chat.page.tip" : variant === "warning" ? "chat.page.warning" : "chat.page.note")
     return [
       "aside",
       mergeAttributes(HTMLAttributes),
@@ -228,7 +229,7 @@ export const DocPlaceholder = Extension.create<{ placeholder: string }>({
   name: "docPlaceholder",
 
   addOptions() {
-    return { placeholder: "Write Markdown or type / for blocks…" }
+    return { placeholder: translate("chat.page.docPlaceholder") }
   },
 
   addProseMirrorPlugins() {

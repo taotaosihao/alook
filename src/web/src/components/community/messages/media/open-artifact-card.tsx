@@ -21,6 +21,7 @@ import { preloadAlookDocSheetSurface } from "@/components/community/pages/alook-
 import { preloadAlookSlidesSheetSurface } from "@/components/community/pages/alook-slides-sheet-lazy"
 import { LazyOpenArtifactSheet, preloadOpenArtifactSheet } from "./open-artifact-lazy"
 import styles from "./open-artifact-card.module.css"
+import { useT } from "@/lib/i18n"
 
 function PageFallbackSvg() {
   return (
@@ -108,6 +109,7 @@ export function OpenArtifactCard({
   onPrefetch?: () => void
   disabled?: boolean
 }) {
+  const t = useT()
   const typeInfo = describePageType(page.type)
   const isDoc = typeInfo.kind === "docs"
   const isSlides = typeInfo.kind === "slides"
@@ -158,7 +160,7 @@ export function OpenArtifactCard({
         if (openPane && onOpen) {
           openPane({
             key: `page:${page.id}`,
-            title: page.title || "Page",
+            title: page.title || t("chat.common.page"),
             icon: isSlides ? "slides" : isDoc ? "doc" : "page",
             body: close => <LazyOpenArtifactSheet page={target} open loadControl={{ active: true, dismiss: close }}
               onOpenChange={next => { if (!next) close() }} />,
@@ -217,7 +219,7 @@ export function OpenArtifactCard({
           </span>
           {" "}
           <span className={styles.openCue}>
-            <span>Open</span>
+            <span>{t("chat.common.open")}</span>
             <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
           </span>
         </span>

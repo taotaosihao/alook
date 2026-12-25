@@ -12,6 +12,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import { useWorkSidebarDropZone } from "@/hooks/community/use-work-threads-dnd"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 const PINNED_ZONE_TARGET = { kind: "pinned-zone" } as const
 const SCRATCH_ZONE_TARGET = { kind: "scratch-zone" } as const
@@ -24,20 +25,21 @@ export const WorkingSectionHeaderRow = memo(function WorkingSectionHeaderRow({
   count: number
   waitingCount: number
 }) {
+  const t = useT()
   return (
     <div
       data-testid="work-working-shelf"
       data-slot="dm-sidebar-contacts-header"
       className="flex min-h-7 items-center justify-between px-2 py-0.5 text-xs font-semibold text-muted-foreground/80 select-none"
     >
-      <span>Working</span>
+      <span>{t("chat.work.working")}</span>
       <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums">
         {waitingCount > 0 && (
           <>
             <span
               data-testid="work-working-shelf-waiting-count"
               className="inline-flex items-center gap-0.5 text-warning"
-              aria-label={`${waitingCount} waiting for input`}
+              aria-label={t("chat.work.waitingCount", { count: waitingCount })}
             >
               <CircleHelp className="size-3" aria-hidden="true" />
               <span>{waitingCount}</span>
@@ -58,16 +60,17 @@ export const ProjectsSectionHeaderRow = memo(function ProjectsSectionHeaderRow({
   hasTopGap: boolean
   onOpenAddProject: () => void
 }) {
+  const t = useT()
   return (
     <div className={cn("pb-0.5", hasTopGap && "pt-1 sm:pt-2")}>
       <div data-slot="dm-sidebar-contacts-header" className="flex min-h-6.5 items-center justify-between px-2 py-0 text-xs font-semibold text-muted-foreground/80 select-none sm:min-h-7 sm:py-0.5">
-        <span>Folders</span>
+        <span>{t("chat.work.folders")}</span>
         <IconButton
           type="button"
           variant="ghost"
           size="icon-xs"
           data-testid="work-add-project-button"
-          tooltip="Add folder"
+          tooltip={t("chat.work.addFolder")}
           className="-mr-1.25 size-6 rounded-md text-muted-foreground hover:text-foreground"
           onClick={onOpenAddProject}
         >
@@ -85,6 +88,7 @@ export const PinnedSectionHeaderRow = memo(function PinnedSectionHeaderRow({
   count: number
   hasTopGap: boolean
 }) {
+  const t = useT()
   const { connectDropZone, isOver } = useWorkSidebarDropZone({ target: PINNED_ZONE_TARGET })
   return (
     <div className={cn("pb-0.5", hasTopGap && "pt-1 sm:pt-2")}>
@@ -99,7 +103,7 @@ export const PinnedSectionHeaderRow = memo(function PinnedSectionHeaderRow({
           isOver && "bg-primary/5 ring-1 ring-primary/50",
         )}
       >
-        <span>Pinned</span>
+        <span>{t("sidebar.pinned")}</span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground/65">{count}</span>
       </div>
     </div>
@@ -107,6 +111,7 @@ export const PinnedSectionHeaderRow = memo(function PinnedSectionHeaderRow({
 })
 
 export const PinnedDropZoneRow = memo(function PinnedDropZoneRow({ hasTopGap }: { hasTopGap: boolean }) {
+  const t = useT()
   const { connectDropZone, isOver } = useWorkSidebarDropZone({ target: PINNED_ZONE_TARGET })
   return (
     <div className={cn("pb-0.5", hasTopGap && "pt-1 sm:pt-2")}>
@@ -123,7 +128,7 @@ export const PinnedDropZoneRow = memo(function PinnedDropZoneRow({ hasTopGap }: 
         )}
       >
         <Pin className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>Drop to pin</span>
+        <span>{t("chat.work.dropPin")}</span>
       </div>
     </div>
   )
@@ -140,6 +145,7 @@ export const ScratchSectionHeaderRow = memo(function ScratchSectionHeaderRow({
   createDisabled: boolean
   onNewThread: () => void
 }) {
+  const t = useT()
   const { connectDropZone, isOver } = useWorkSidebarDropZone({ target: SCRATCH_ZONE_TARGET })
   return (
     <div className={cn("pb-0.5", hasTopGap && "pt-1 sm:pt-2")}>
@@ -154,13 +160,13 @@ export const ScratchSectionHeaderRow = memo(function ScratchSectionHeaderRow({
           isOver && "bg-primary/5 ring-1 ring-primary/50",
         )}
       >
-        <span>Ideas</span>
+        <span>{t("chat.work.ideas")}</span>
         <IconButton
           type="button"
           variant="ghost"
           size="icon-xs"
           data-testid="work-new-scratch-button"
-          tooltip={hasDefaultMachine ? "New idea" : "Connect a machine first"}
+          tooltip={hasDefaultMachine ? t("chat.work.newIdea") : t("chat.work.connectFirst")}
           tooltipWhenDisabled
           disabled={createDisabled}
           className="-mr-1.25 size-6 rounded-md text-muted-foreground hover:text-foreground"
@@ -184,6 +190,7 @@ export const ArchivedSectionHeaderRow = memo(function ArchivedSectionHeaderRow({
   hasTopGap: boolean
   onToggleOpen: () => void
 }) {
+  const t = useT()
   const { connectDropZone, isOver } = useWorkSidebarDropZone({ target: ARCHIVED_ZONE_TARGET })
   return (
     <div className={cn(hasTopGap && "pt-1 pb-0.5 sm:pt-2")}>
@@ -212,7 +219,7 @@ export const ArchivedSectionHeaderRow = memo(function ArchivedSectionHeaderRow({
                 open && "rotate-90",
               )}
             />
-            <span>Archived</span>
+            <span>{t("chat.common.archived")}</span>
           </span>
           <span className="font-mono text-xs tabular-nums text-muted-foreground/65">{count}</span>
         </button>
@@ -222,6 +229,7 @@ export const ArchivedSectionHeaderRow = memo(function ArchivedSectionHeaderRow({
 })
 
 export const ArchivedDropZoneRow = memo(function ArchivedDropZoneRow({ hasTopGap }: { hasTopGap: boolean }) {
+  const t = useT()
   const { connectDropZone, isOver } = useWorkSidebarDropZone({ target: ARCHIVED_ZONE_TARGET })
   return (
     <div className={cn("pb-0.5", hasTopGap && "pt-1 sm:pt-2")}>
@@ -238,7 +246,7 @@ export const ArchivedDropZoneRow = memo(function ArchivedDropZoneRow({ hasTopGap
         )}
       >
         <Archive className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>Drop to archive</span>
+        <span>{t("chat.work.dropArchive")}</span>
       </div>
     </div>
   )

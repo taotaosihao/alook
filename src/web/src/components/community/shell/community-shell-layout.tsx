@@ -56,6 +56,7 @@ import {
   useShellThemeScope,
   useSyncShellActiveSidebarSeam,
 } from "@/lib/theme/theme-scope"
+import { useT } from "@/lib/i18n"
 import styles from "./community-shell-layout.module.css"
 
 const SHELL_SURFACE_CLASS = "rounded-tl-xl rounded-tr-none rounded-br-none rounded-bl-none ring-0 border-l border-t border-border/40 shadow-none"
@@ -135,6 +136,7 @@ export function CommunityShellLayout({
   shellThemeScope = null,
   serverThemeScope = null,
 }: CommunityShellLayoutProps) {
+  const t = useT()
   const preview = useCommunityPreviewNavigation()
   const hydratedClient = useHydratedClient()
   const defaultShellScope = useShellThemeScope()
@@ -759,7 +761,7 @@ export function CommunityShellLayout({
           href="#community-main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-90 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:ring-2 focus:ring-ring focus:outline-none"
         >
-          Skip to main content
+          {t("app.shell.skipToMain")}
         </a>
       )}
       {!focused && (!isMobileDetail || preserveHiddenMobileModules) && (

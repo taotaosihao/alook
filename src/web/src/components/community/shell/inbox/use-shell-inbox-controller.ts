@@ -69,6 +69,7 @@ import { useDeferredPostPaintJump } from "@/hooks/community/use-deferred-post-pa
 import { useLatestRef } from "@/hooks/use-latest-ref"
 import type { FileAttachment, ImagePreview } from "@/lib/community/models/message"
 import type { AlookPageOpenTarget } from "@/lib/community/media/open-artifact"
+import { useT } from "@/lib/i18n"
 
 
 const EMPTY_WORK_THREADS: UnreadWorkThread[] = []
@@ -156,6 +157,7 @@ export function useShellInboxController({
   onPreviewAttachment,
   onOpenPage,
 }: Options) {
+  const t = useT()
   const activeHref = (navigationPending ? pendingHref : null) ?? publishedHref
   const pushInboxHref = useCallback((href: string, prepare?: () => void) => {
     if (!href.startsWith("/c/me/friends") && href !== activeHref) startAnalyticsTimer("nav", "inbox.jump", { surface: "inbox" })
@@ -548,7 +550,7 @@ export function useShellInboxController({
     if (result.thread && !result.localDispatched) {
       patchWorkThreadCacheSafe(queryClient, result.thread, { source: "server" })
     }
-    toast("Reply sent")
+    toast(t("app.reply.sent"))
     captureWorkbenchFirstHumanMessage(queryClient, viewerId)
     const registry = getCommunityDbRegistry(queryClient)
     const scope = registry?.collections.attentionScopes.get(channelId)
@@ -557,7 +559,7 @@ export function useShellInboxController({
     }
     scheduleAccountAttentionReconcile(queryClient)
     return result
-  }, [queryClient, viewerId])
+  }, [queryClient, viewerId, t])
 
   const respondWorkThreadInput = useCallback(async (channelId: string, payload: InboxWorkThreadRespondPayload) => {
     const [{ respondWorkInputLocalFirst }, { markWorkPendingInputResponded, patchWorkLiveTurnMeta }] = await Promise.all([
@@ -572,7 +574,7 @@ export function useShellInboxController({
       },
       viewerId,
     )
-    toast("Response sent")
+    toast(t("app.workCard.responseSent"))
     captureWorkbenchFirstHumanMessage(queryClient, viewerId)
     markWorkPendingInputResponded(channelId, payload.requestId)
     patchWorkLiveTurnMeta(channelId, payload.turnId, { pendingInput: null, sessionPhase: "running" })
@@ -597,7 +599,7 @@ export function useShellInboxController({
     })
     scheduleAccountAttentionReconcile(queryClient)
     return result
-  }, [queryClient, viewerId])
+  }, [queryClient, viewerId, t])
 
   const openTodo = useCallback((todo: InboxTodo) => {
     const seq = todo.m.seq
@@ -627,9 +629,9 @@ export function useShellInboxController({
       messageId: todo.messageId,
       content,
       nonce,
-      toastMessage: "Reply sent",
+      toastMessage: t("app.reply.sent"),
     })
-  ), [submitInboxDecisionCard])
+  ), [submitInboxDecisionCard, t])
 
   const submitUnreadDecisionCard = useCallback((channelId: string, messageId: string, content: string, nonce: string) => (
     submitInboxDecisionCard.mutateAsync({

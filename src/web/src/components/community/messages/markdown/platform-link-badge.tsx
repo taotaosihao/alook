@@ -35,6 +35,7 @@ import { OpenAILogo } from "@/components/brand/provider-logo"
 import { AlookLogoMark } from "../../../brand/alook-logo-mark"
 import { sanitizeMessageLinkHref } from "@/lib/external-link"
 import { MessageExternalLink } from "./message-external-link"
+import { useT } from "@/lib/i18n"
 
 const ICONS = {
   github: SiGithub,
@@ -77,14 +78,15 @@ export function PlatformLinkBadge({
   node: _node,
   ...props
 }: PlatformLinkBadgeProps) {
+  const t = useT()
   const href = sanitizeMessageLinkHref(rawHref)
   const platform = matchPlatformLink(href)
   const visibleLabel = typeof children === "string" ? children.trim() : ""
   if (!platform) {
     const fallbackLabel = href
       ? visibleLabel && visibleLabel !== href
-        ? `${visibleLabel} — Link: ${href}`
-        : `Link: ${href}`
+        ? t("chat.ref.linkNamed", { label: visibleLabel, href })
+        : t("chat.ref.link", { href })
       : (visibleLabel || undefined)
     return (
       <MessageExternalLink

@@ -18,6 +18,7 @@ import { completeCommunityPublication, publishCommunityMessageFields } from "@/l
 import { communityKeys } from "@/lib/query-keys"
 import { useCommunityCommandMutation } from "../use-community-command-mutation"
 import { useCommunityMutationOrigin } from "../community-origin"
+import { translate } from "@/lib/i18n"
 
 const BotTriggerDecisionResponseSchema = z.object({
   botTrigger: BotTriggerRequestPayloadSchema,
@@ -82,7 +83,7 @@ export function useBotTriggerDecision() {
       )
       const parsed = BotTriggerDecisionResponseSchema.parse(raw)
       if (parsed.botTrigger.requestId !== requestId) {
-        throw new Error("The request changed. Reload this conversation before trying again.")
+        throw new Error(translate("people.errors.requestChanged"))
       }
       origin.assert(original)
       await completeCommunityPublication(client, () =>

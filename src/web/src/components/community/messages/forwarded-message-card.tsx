@@ -12,14 +12,16 @@ import type { Attachment } from "@/lib/community/models/message"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
 import { useUiHandlers, type ForwardedMessagesPreviewTarget } from "@/stores/community"
+import { useT, translate } from "@/lib/i18n"
 
 function useForwardedPane() {
+  const t = useT()
   const open = useOpenDesktopPane()
   return (target: ForwardedMessagesPreviewTarget, fallback: (target: ForwardedMessagesPreviewTarget) => void) => {
     if (!open || !target.messageId) return fallback(target)
     open({
       key: `message:forwarded:${target.messageId}`,
-      title: "Forwarded messages",
+      title: t("chat.forward.messages"),
       icon: "forwarded",
       forwarded: target,
     })
@@ -36,9 +38,9 @@ function formatAttachmentFallbackText(item: ForwardedMessageItem): string {
   const attachments = item.attachments
   if (!attachments || attachments.length === 0) return ""
   if (attachments.length === 1) {
-    return attachments[0]!.contentType.toLowerCase().startsWith("image/") ? "Image" : "Attachment"
+    return attachments[0]!.contentType.toLowerCase().startsWith("image/") ? translate("chat.common.image") : translate("chat.common.attachment")
   }
-  return `${attachments.length} attachments`
+  return translate("chat.work.attachments", { count: attachments.length })
 }
 
 function formatPageFallbackText(item: ForwardedMessageItem): string {
@@ -47,7 +49,7 @@ function formatPageFallbackText(item: ForwardedMessageItem): string {
   if (pages.length === 1) {
     return describePageType(pages[0]!.type).label
   }
-  return `${pages.length} pages`
+  return translate("chat.forward.pages", { count: pages.length })
 }
 
 function ForwardedCompactItemRow({ item }: { item: ForwardedMessageItem }) {
@@ -184,6 +186,7 @@ export function ForwardedMessageCard({
   onOpenForwarded?: (target: ForwardedMessagesPreviewTarget) => void
   className?: string
 }) {
+  const t = useT()
   const open = useForwardedPane()
   const hasCommunityDb = useOptionalCommunityDbRegistry() !== null
   const isBundle = card.items.length > 1
@@ -193,8 +196,8 @@ export function ForwardedMessageCard({
     : card.items
   const hiddenCount = card.items.length - visibleItems.length
   const ariaLabel = isBundle
-    ? `View ${card.items.length} forwarded messages`
-    : "View forwarded message"
+    ? t("chat.forward.viewMany", { count: card.items.length })
+    : t("chat.forward.viewOne")
 
   const previewTarget: ForwardedMessagesPreviewTarget = {
     ...(messageId ? { messageId } : {}),
@@ -214,7 +217,7 @@ export function ForwardedMessageCard({
       ))}
       {hiddenCount > 0 && (
         <p className="pt-0.5 text-xs font-medium text-muted-foreground">
-          +{hiddenCount} more messages
+          {t("chat.forward.moreMessages", { count: hiddenCount })}
         </p>
       )}
     </div>

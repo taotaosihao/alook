@@ -9,15 +9,17 @@ import { navigateToChannelRefTarget } from "@/lib/community/messages/channel-ref
 import { useCommunityStore, useUiHandlers } from "@/stores/community"
 import { tid } from "@/lib/community/testids"
 import { useMessagePaneNavigation } from "../message-pane-navigation"
+import { useT, type MessageKey } from "@/lib/i18n"
 
-const STATUS_LABELS: Record<Exclude<ChannelRefTargetState, "ready">, string> = {
-  loading: "Loading link…",
-  missing: "Link unavailable",
-  forbidden: "No access to this channel",
-  error: "Couldn’t load link. Click to retry",
+const STATUS_LABELS: Record<Exclude<ChannelRefTargetState, "ready">, MessageKey> = {
+  loading: "chat.ref.loading",
+  missing: "chat.ref.unavailable",
+  forbidden: "chat.ref.noAccess",
+  error: "chat.ref.failed",
 }
 
 export function ChannelRefPill({ children }: { children?: React.ReactNode }) {
+  const t = useT()
   const ref = String(children ?? "")
   const currentServerId = useCommunityStore((s) => s.currentServerId)
   const currentChannelId = useCommunityStore((s) => s.currentChannelId)
@@ -28,7 +30,7 @@ export function ChannelRefPill({ children }: { children?: React.ReactNode }) {
   const resolution = useChannelRefTarget(ref)
   const { target, state, messageSeq } = resolution
   if (!target || state !== "ready") return (
-    <ChannelPill muted showIcon={false} state={state} statusLabel={STATUS_LABELS[state === "ready" ? "loading" : state]}
+    <ChannelPill muted showIcon={false} state={state} statusLabel={t(STATUS_LABELS[state === "ready" ? "loading" : state])}
       canonicalText={ref}
       onClick={!shareMode && state === "error" ? () => { void resolution.retry() } : undefined}>
       {ref}

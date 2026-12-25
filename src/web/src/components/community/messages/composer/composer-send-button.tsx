@@ -3,12 +3,13 @@ import { LoaderCircle } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { SendStrokeRoundedIcon } from "../../../icons/send-stroke-rounded-icon"
+import { useT } from "@/lib/i18n"
 
 export function ComposerSendButton({
   type = "button",
   size = "default",
   testId,
-  ariaLabel = "Send message",
+  ariaLabel,
   disabled = false,
   sending = false,
   className,
@@ -24,6 +25,7 @@ export function ComposerSendButton({
   className?: string
   onClick?: MouseEventHandler<HTMLButtonElement>
 } & Omit<ComponentProps<typeof Button>, "size" | "type" | "children" | "onClick" | "disabled" | "className">) {
+  const t = useT()
   const isSmall = size === "sm"
   return (
     <Button
@@ -37,7 +39,7 @@ export function ComposerSendButton({
         isSmall ? "absolute inset-y-0 right-1 my-auto size-7" : "absolute right-2 bottom-2 size-8",
         className,
       )}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t("chat.composer.send")}
       disabled={disabled}
       onClick={onClick}
     >

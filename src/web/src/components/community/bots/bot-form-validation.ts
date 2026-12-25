@@ -1,4 +1,5 @@
 import { BOT_MODEL_NAME_MAX_LENGTH, requiresExplicitModel } from "@alook/shared"
+import { translate } from "@/lib/i18n"
 
 export interface BotCreateRequiredFields {
   name: string
@@ -23,13 +24,13 @@ export function validateBotCreateFields({
   const errors: BotCreateFieldErrors = {}
 
   if (!name.trim()) {
-    errors.name = "Name is required"
+    errors.name = translate("people.bots.nameIsRequired")
   }
   if (!machineId) {
-    errors.machineId = "Pick a machine"
+    errors.machineId = translate("people.bots.pickAMachine")
   }
   if (!runtime) {
-    errors.runtime = "Pick an AI agent"
+    errors.runtime = translate("people.bots.pickAnAiAgent")
   }
   errors.model = validateBotModel(model, runtime)
 
@@ -41,9 +42,9 @@ export function hasBotCreateFieldErrors(errors: BotCreateFieldErrors): boolean {
 }
 
 export function validateBotModel(model: string | null, runtime?: string): string | undefined {
-  if (requiresExplicitModel(runtime) && !model?.trim()) return "Choose a model before saving"
+  if (requiresExplicitModel(runtime) && !model?.trim()) return translate("people.bots.chooseAModelBeforeSaving")
   if (model === null) return undefined
-  if (model.trim().length === 0) return "Enter a model name"
-  if (model.length > BOT_MODEL_NAME_MAX_LENGTH) return `Model name must be ${BOT_MODEL_NAME_MAX_LENGTH} characters or fewer`
+  if (model.trim().length === 0) return translate("people.bots.enterAModelName")
+  if (model.length > BOT_MODEL_NAME_MAX_LENGTH) return translate("people.bots.modelNameMustBeCountCharacters", { count: BOT_MODEL_NAME_MAX_LENGTH })
   return undefined
 }

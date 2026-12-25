@@ -32,6 +32,7 @@ import {
   dmHref,
   resolveCommunityModulePlan,
 } from "@/lib/community/navigation/community-route"
+import { useT } from "@/lib/i18n"
 
 type ForwardTargetKind = "dm" | "group_dm" | "channel" | "thread"
 
@@ -222,6 +223,7 @@ export function useForwardPicker({
   query: string
   activeScope: "recent" | "dms" | string
 }) {
+  const t = useT()
   const currentUser = useCurrentUser()
   const accountId = currentUser.id
   const registry = useOptionalCommunityDbRegistry()
@@ -299,10 +301,10 @@ export function useForwardPicker({
           kind: isGroup ? "group_dm" : "dm",
           label: dm.name,
           subtitle: isGroup
-            ? `${dm.memberCount ?? dm.memberPreviews?.length ?? 2} members`
+            ? t("chat.forward.memberCount", { count: dm.memberCount ?? dm.memberPreviews?.length ?? 2 })
             : dm.discriminator
               ? `@${dm.name}#${dm.discriminator}`
-              : "Direct Message",
+              : t("chat.common.directMessageTitle"),
           href: dmHref(dm.id),
           pinnedAt: dm.pinnedAt ?? null,
           canWrite: true,
@@ -314,7 +316,7 @@ export function useForwardPicker({
           visitedRank: recentChannelRank.get(dm.id),
         }
       })
-  }, [blockedUserIds, dms, recentChannelRank])
+  }, [blockedUserIds, dms, recentChannelRank, t])
 
   const { topLevelChannelsByServer, allSearchableChannelTargets } = useMemo(() => {
     const topByServer = new Map<string, ForwardTarget[]>()
@@ -375,7 +377,7 @@ export function useForwardPicker({
 
       const server = serversById.get(row.serverId)
       const railServer = railServers.find((entry) => entry.id === row.serverId)
-      const serverName = server?.name ?? railServer?.name ?? "Server"
+      const serverName = server?.name ?? railServer?.name ?? t("chat.forward.server")
       const serverInitial = railServer?.initial ?? serverName.slice(0, 1).toUpperCase()
       const serverIcon = server?.icon ?? railServer?.icon ?? null
       const parentChannel = row.parentChannelId ? channelById.get(row.parentChannelId) : undefined
@@ -433,7 +435,7 @@ export function useForwardPicker({
           ? (parentChannel.type === "forum" ? "forum" : "text")
           : undefined,
         canWrite: allowed,
-        readOnlyReason: allowed ? undefined : "Read-only",
+        readOnlyReason: allowed ? undefined : t("chat.common.readOnly"),
         activityAt: row.lastMessageAt ?? row.createdAt ?? "",
         visitedRank: recentChannelRank.get(row.id),
       }
@@ -449,14 +451,14 @@ export function useForwardPicker({
       topLevelChannelsByServer: topByServer,
       allSearchableChannelTargets: allSearchable,
     }
-  }, [accountId, directory.directory, railServers, recentChannelRank, registry, roleByServerId, serversById])
+  }, [accountId, directory.directory, railServers, recentChannelRank, registry, roleByServerId, serversById, t])
 
   const activeChannelGroups = useMemo<ForwardChannelCategoryGroup[]>(() => {
     if (!activeServerId) return []
 
     const server = serversById.get(activeServerId)
     const railServer = railServers.find((entry) => entry.id === activeServerId)
-    const serverName = activeServerDetail?.name ?? server?.name ?? railServer?.name ?? "Server"
+    const serverName = activeServerDetail?.name ?? server?.name ?? railServer?.name ?? t("chat.forward.server")
     const serverInitial = railServer?.initial ?? serverName.slice(0, 1).toUpperCase()
     const serverIcon = activeServerDetail?.icon ?? server?.icon ?? railServer?.icon ?? null
     const role = roleByServerId.get(activeServerId) ?? (server?.isOwner ? "owner" : "member")
@@ -524,7 +526,7 @@ export function useForwardPicker({
             parentChannelName: channel.name,
             parentChannelType: parentType,
             canWrite: allowed,
-            readOnlyReason: allowed ? undefined : "Read-only",
+            readOnlyReason: allowed ? undefined : t("chat.common.readOnly"),
             activityAt: thread.activityAt,
             visitedRank: recentChannelRank.get(thread.id),
           }
@@ -570,7 +572,7 @@ export function useForwardPicker({
           position: channelIndex,
           isPrivate,
           canWrite: allowed,
-          readOnlyReason: allowed ? undefined : "Read-only",
+          readOnlyReason: allowed ? undefined : t("chat.common.readOnly"),
           activityAt: cachedChannel?.lastMessageAt ?? cachedChannel?.createdAt ?? "",
           visitedRank: recentChannelRank.get(channel.id),
         }
@@ -606,6 +608,7 @@ export function useForwardPicker({
     roleByServerId,
     serversById,
     topLevelChannelsByServer,
+    t,
   ])
 
   const activeChannels = useMemo<ForwardTarget[]>(() => {

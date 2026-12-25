@@ -1,8 +1,19 @@
+import { currentDateLocale, translate, type TranslateFn } from "@/lib/i18n/translate"
 
 
-const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
-const DATE_FMT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
-const FULL_FMT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
+const TIME_FMT = { hour: "numeric", minute: "2-digit" } as const
+const DATE_FMT = { month: "short", day: "numeric", year: "numeric" } as const
+const FULL_FMT = { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" } as const
+
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function format(d: Date, options: Intl.DateTimeFormatOptions): string {
+  const locale = currentDateLocale()
+  const key = `${locale ?? ""}:${JSON.stringify(options)}`
+  let formatter = formatters.get(key)
+  if (!formatter) formatters.set(key, formatter = new Intl.DateTimeFormat(locale, options))
+  return formatter.format(d)
+}
 
 function isToday(d: Date) {
   const now = new Date()
@@ -19,17 +30,17 @@ export function formatMessageTime(iso: string | undefined): string {
   if (!iso) return ""
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  if (isToday(d)) return TIME_FMT.format(d)
-  if (isYesterday(d)) return `Yesterday ${TIME_FMT.format(d)}`
-  return FULL_FMT.format(d)
+  if (isToday(d)) return format(d, TIME_FMT)
+  if (isYesterday(d)) return translate("app.time.yesterdayAt", { time: format(d, TIME_FMT) })
+  return format(d, FULL_FMT)
 }
 
 export function formatDateLabel(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  if (isToday(d)) return "Today"
-  if (isYesterday(d)) return "Yesterday"
-  return DATE_FMT.format(d)
+  if (isToday(d)) return translate("app.time.today")
+  if (isYesterday(d)) return translate("app.time.yesterday")
+  return format(d, DATE_FMT)
 }
 
 export function formatRelativeTime(iso: string): string {
@@ -37,32 +48,35 @@ export function formatRelativeTime(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso
   const diffMs = Date.now() - d.getTime()
   const mins = Math.floor(diffMs / 60_000)
-  if (mins < 1) return "now"
-  if (mins < 60) return `${mins}m ago`
+  if (mins < 1) return translate("app.time.now")
+  if (mins < 60) return translate("app.time.minutesAgo", { count: mins })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h ago`
+  if (hours < 24) return translate("app.time.hoursAgo", { count: hours })
   const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d ago`
-  return DATE_FMT.format(d)
+  if (days < 7) return translate("app.time.daysAgo", { count: days })
+  return format(d, DATE_FMT)
 }
 
 /**
  * Format a future expiration timestamp (e.g., server invite expiry) as a
  * human-readable remaining duration ("in 30m", "in 7d", "in 30d") or
- * "expired" once past.
+ * "expired" once past. Pass `t` for display text; callers that compare the
+ * result leave it out.
  */
-export function formatExpiryTime(iso: string, nowMs = Date.now()): string {
+export function formatExpiryTime(iso: string, nowMs = Date.now(), t?: TranslateFn): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   const diffMs = d.getTime() - nowMs
-  if (diffMs <= 0) return "expired"
+  if (diffMs <= 0) return t ? t("app.time.expired") : "expired"
   const mins = Math.ceil(diffMs / 60_000)
-  if (mins < 60) return mins <= 1 ? "in <1m" : `in ${mins}m`
+  if (mins < 60) return mins <= 1
+    ? (t ? t("app.time.inUnderMinute") : "in <1m")
+    : (t ? t("app.time.inMinutes", { count: mins }) : `in ${mins}m`)
   const hours = Math.round(diffMs / 3_600_000)
-  if (hours < 24) return `in ${hours}h`
+  if (hours < 24) return t ? t("app.time.inHours", { count: hours }) : `in ${hours}h`
   const days = Math.round(diffMs / 86_400_000)
-  if (days <= 30) return `in ${days}d`
-  return `on ${DATE_FMT.format(d)}`
+  if (days <= 30) return t ? t("app.time.inDays", { count: days }) : `in ${days}d`
+  return t ? t("app.time.onDate", { date: format(d, DATE_FMT) }) : `on ${format(d, DATE_FMT)}`
 }
 
 // How long the agent has been awake since it last refreshed its context (nap /
@@ -74,12 +88,12 @@ export function formatAwakeDuration(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ""
   const mins = Math.floor((Date.now() - d.getTime()) / 60_000)
-  if (mins < 1) return "Awake <1m"
-  if (mins < 60) return `Awake ${mins}m`
+  if (mins < 1) return translate("app.time.awakeUnderMinute")
+  if (mins < 60) return translate("app.time.awakeMinutes", { count: mins })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `Awake ${hours}h`
+  if (hours < 24) return translate("app.time.awakeHours", { count: hours })
   const days = Math.floor(hours / 24)
-  return `Awake ${days}d`
+  return translate("app.time.awakeDays", { count: days })
 }
 
 export function dateKey(iso: string | undefined): string {

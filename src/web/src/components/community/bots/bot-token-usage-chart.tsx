@@ -30,6 +30,7 @@ import {
   pluralCount,
 } from "./bot-token-usage-ui"
 import { BotUsageDetailDialogs, type UsageDetailTarget } from "./bot-token-usage-dialogs"
+import { useT, type MessageKey } from "@/lib/i18n"
 
 const LEADERBOARD_PAGE_SIZE = 5
 
@@ -37,15 +38,15 @@ type BoardTab = "bot" | "machine" | "agent" | "model"
 
 const BOARD_TABS: ReadonlyArray<{
   value: BoardTab
-  label: string
-  columnLabel: string
-  countUnit: string
+  labelKey: MessageKey
+  columnLabelKey: MessageKey
+  countKey: MessageKey
   icon: typeof BotIcon
 }> = [
-  { value: "bot", label: "By bot", columnLabel: "Bot", countUnit: "bots", icon: BotIcon },
-  { value: "machine", label: "By machine", columnLabel: "Machine", countUnit: "machines", icon: Monitor },
-  { value: "agent", label: "By agent", columnLabel: "Agent", countUnit: "agents", icon: Terminal },
-  { value: "model", label: "By model", columnLabel: "Model", countUnit: "models", icon: Brain },
+  { value: "bot", labelKey: "people.bots.byBot", columnLabelKey: "people.common.bot", countKey: "people.bots.pageCountBots", icon: BotIcon },
+  { value: "machine", labelKey: "people.bots.byMachine", columnLabelKey: "people.common.machine", countKey: "people.bots.pageCountMachines", icon: Monitor },
+  { value: "agent", labelKey: "people.bots.byAgent", columnLabelKey: "people.bots.agent", countKey: "people.bots.pageCountAgents", icon: Terminal },
+  { value: "model", labelKey: "people.bots.byModel", columnLabelKey: "people.common.model", countKey: "people.bots.pageCountModels", icon: Brain },
 ]
 
 export { BotTokenUsageSkeleton } from "./bot-token-usage-skeleton"
@@ -61,6 +62,7 @@ export function BotTokenUsagePanel({
   windowDays: UsageWindowDays
   onWindowDaysChange: (days: UsageWindowDays) => void
 }) {
+  const t = useT()
   const allBots = useMemo(() => groups.flatMap((group) => group.bots), [groups])
   const rollup = useMemo(() => rollupCollectionUsage(allBots, windowDays), [allBots, windowDays])
   const machines = useMemo(
@@ -109,9 +111,9 @@ export function BotTokenUsagePanel({
         className="flex flex-col items-center justify-center gap-2 p-8 text-center"
       >
         <BarChart3 className="size-5 text-muted-foreground" />
-        <h2 className="text-balance text-base font-semibold text-foreground">No usage yet</h2>
+        <h2 className="text-balance text-base font-semibold text-foreground">{t("people.bots.noUsageYet")}</h2>
         <p className="max-w-sm text-pretty text-xs text-muted-foreground">
-          Usage shows up here once your bots start chatting.
+          {t("people.bots.usageShowsUpHereOnceYour")}
         </p>
       </Card>
     )
@@ -141,7 +143,7 @@ export function BotTokenUsagePanel({
         <div className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-balance text-base font-semibold leading-snug tracking-tight text-foreground">
-              Total usage
+              {t("people.bots.totalUsage")}
             </h2>
             <span className="text-xs text-muted-foreground">
               {pluralCount(machines.length, "machine")} · {pluralCount(rollup.supportedBotCount, "bot")}
@@ -161,7 +163,7 @@ export function BotTokenUsagePanel({
                   data-testid={tid.botUsageOverviewPeriod(days)}
                   className="min-h-11 px-3 text-xs sm:min-h-7 sm:px-2.5"
                 >
-                  {days}d
+                  {t("people.bots.daysd", { days })}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -176,7 +178,7 @@ export function BotTokenUsagePanel({
           heightClass="h-24"
           barTestId={tid.botUsageOverviewDay}
           summaryTestId={tid.botUsageOverviewSummary}
-          ariaLabel={`Total token usage over the last ${windowDays} days`}
+          ariaLabel={t("people.bots.totalTokenUsageOverTheLast", { days: windowDays })}
         />
       </Card>
 
@@ -184,10 +186,10 @@ export function BotTokenUsagePanel({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-balance text-base font-semibold leading-snug tracking-tight text-foreground">
-              Top usage
+              {t("people.bots.topUsage")}
             </h2>
             <span className="text-xs text-muted-foreground">
-              Last {windowDays} days · Select a row for daily details
+              {t("people.bots.lastDaysDaysSelectARow", { days: windowDays })}
             </span>
           </div>
 
@@ -202,10 +204,10 @@ export function BotTokenUsagePanel({
             className="w-full sm:w-auto"
           >
             <TabsList className="grid h-auto w-full shrink-0 grid-cols-4 p-0.5 sm:inline-flex sm:w-auto">
-              {BOARD_TABS.map(({ value, label, icon: Icon }) => (
+              {BOARD_TABS.map(({ value, labelKey, icon: Icon }) => (
                 <TabsTrigger key={value} value={value} className="min-h-10 gap-1.5 px-1.5 text-xs sm:min-h-8 sm:px-2.5">
                   <Icon aria-hidden="true" className="hidden size-3.5 sm:inline-block" />
-                  {label}
+                  {t(labelKey)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -230,24 +232,24 @@ export function BotTokenUsagePanel({
             </span>
             <p className="text-sm font-medium text-foreground">
               {boardTab === "bot"
-                ? "No agent time recorded yet"
+                ? t("people.bots.noAgentTimeRecordedYet")
                 : boardTab === "agent"
-                  ? "No agent breakdown recorded yet"
-                  : "No model breakdown recorded yet"}
+                  ? t("people.bots.noAgentBreakdownRecordedYet")
+                  : t("people.bots.noModelBreakdownRecordedYet")}
             </p>
             <p className="max-w-sm text-pretty text-xs text-muted-foreground">
               {boardTab === "bot"
-                ? "Agent time counts active work across your bots and their background tasks."
-                : "New usage will be grouped by AI agent and model once your machines are updated."}
+                ? t("people.bots.agentTimeCountsActiveWorkAcross")
+                : t("people.bots.newUsageWillBeGroupedBy")}
             </p>
           </div>
         ) : (
         <div className="flex flex-col">
           <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-dashed border-border pb-2 text-xs font-medium text-muted-foreground sm:grid-cols-[2.5rem_minmax(0,1fr)_auto_6.5rem]">
-            <span>Rank</span>
-            <span>{activeBoardMeta.columnLabel}</span>
-            <span className="hidden text-right sm:block">Share</span>
-            <span className="text-right">{isBotActiveTimeBoard ? "Agent time" : "Tokens"}</span>
+            <span>{t("people.bots.rank")}</span>
+            <span>{t(activeBoardMeta.columnLabelKey)}</span>
+            <span className="hidden text-right sm:block">{t("people.bots.share")}</span>
+            <span className="text-right">{isBotActiveTimeBoard ? t("people.bots.agentTime") : t("people.bots.tokens")}</span>
           </div>
 
           <div className="-mx-2 flex flex-col divide-y divide-dashed divide-border/70">
@@ -274,7 +276,7 @@ export function BotTokenUsagePanel({
                 const group = groupById.get(item.machineId)
                 const hasStatus = group?.machine?.status !== undefined
                 const online = isPresenceOnline(group?.machine?.status)
-                const statusLabel = hasStatus ? (online ? "Online" : "Offline") : null
+                const statusLabel = hasStatus ? (online ? t("machines.online") : t("machines.offline")) : null
                 return (
                   <LeaderboardRowButton
                     key={item.machineId}
@@ -334,7 +336,7 @@ export function BotTokenUsagePanel({
                   total={item.total}
                   peak={breakdowns.byModel[0]?.total ?? 0}
                   cost={item.estimatedCost}
-                  unpricedLabel={item.pricing ? undefined : "Unpriced"}
+                  unpricedLabel={item.pricing ? undefined : t("people.bots.unpriced")}
                   onClick={() => setDetailTarget({ kind: "model", modelKey: item.key })}
                 />
               ))
@@ -342,7 +344,7 @@ export function BotTokenUsagePanel({
           </div>
           {(boardTab === "agent" || boardTab === "model") && breakdowns.unattributedTotal > 0 && (
             <p className="mt-2 border-t border-dashed border-border/70 pt-2 text-xs text-muted-foreground">
-              {formatCompactTokens(breakdowns.unattributedTotal)} tokens from earlier days have no agent/model breakdown.
+              {t("people.bots.countTokensFromEarlierDaysHave", { count: formatCompactTokens(breakdowns.unattributedTotal) })}
             </p>
           )}
         </div>
@@ -351,9 +353,9 @@ export function BotTokenUsagePanel({
         {totalPages > 1 && (
           <div className="flex items-center justify-between gap-2 border-t border-dashed border-border pt-4">
             <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-              Page {safePage} / {totalPages}
+              {t("people.bots.pagePageTotal", { page: safePage, total: totalPages })}
               <span className="hidden sm:inline">
-                {" "}· {activeRowsCount} {activeBoardMeta.countUnit}
+                {" "}{t(activeBoardMeta.countKey, { count: activeRowsCount })}
               </span>
             </span>
             <div className="flex items-center gap-2">
@@ -365,7 +367,7 @@ export function BotTokenUsagePanel({
                 className="min-h-11 gap-1 px-3 text-xs sm:min-h-8 sm:px-2.5"
               >
                 <ChevronLeft className="size-3.5" />
-                Prev
+                {t("people.bots.prev")}
               </Button>
               <Button
                 variant="outline"
@@ -374,7 +376,7 @@ export function BotTokenUsagePanel({
                 onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                 className="min-h-11 gap-1 px-3 text-xs sm:min-h-8 sm:px-2.5"
               >
-                Next
+                {t("people.bots.next")}
                 <ChevronRight className="size-3.5" />
               </Button>
             </div>

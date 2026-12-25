@@ -8,8 +8,7 @@ import {
 } from "@alook/shared/safe-redirect"
 import { toast } from "sonner"
 import { isCommunityRoutePath } from "@/lib/native-app-routes"
-
-export const EXTERNAL_LINK_OPEN_ERROR = "Couldn't open link in your browser"
+import { translate } from "@/lib/i18n"
 
 export type ExternalOpenUrl = (url: string) => Promise<void>
 export type ExternalOpenWindow = (url: string, target: string, features: string) => Window | null
@@ -125,7 +124,7 @@ export function openExternalLink(
     onError?: () => void
   } = {},
 ): Promise<void> {
-  const onError = options.onError ?? (() => toast.error(EXTERNAL_LINK_OPEN_ERROR))
+  const onError = options.onError ?? (() => toast.error(translate("chat.common.openLinkFailed")))
   if (!isAllowedExternalLinkUrl(href)) {
     onError()
     return Promise.resolve()

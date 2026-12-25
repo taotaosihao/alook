@@ -52,6 +52,7 @@ import {
   type WorkSidebarDropTarget,
   type WorkSidebarRowVariant,
 } from "@/lib/community/work/work-threads-sidebar-dnd"
+import { useT } from "@/lib/i18n"
 
 export {
   ArchivedDropZoneRow,
@@ -155,6 +156,7 @@ function ThreadRowInner({
   onActivate: () => void
   onToggleArchive: (thread: WorkThreadSummary) => void
 }) {
+  const t = useT()
   const isRunning = thread.status === "running"
   const isWaitingInput = thread.status === "waiting_input"
   const isFailed = thread.status === "failed"
@@ -162,9 +164,9 @@ function ThreadRowInner({
   const isArchived = Boolean(thread.archivedAt)
   const showUnreadDot = unread && !active && !isRunning && !isWaitingInput && !isArchived
   const trailingLabel = isWaitingInput
-    ? "Input"
+    ? t("chat.work.input")
     : isRunning
-      ? "now"
+      ? t("chat.tour.now")
       : formatRelativeWorkTime(thread.lastMessageAt ?? thread.updatedAt)
 
   const rowTestId =
@@ -189,7 +191,7 @@ function ThreadRowInner({
         <Input
           ref={renameInputRef}
           value={renameDraft}
-          aria-label="Rename thread"
+          aria-label={t("chat.common.renameThread")}
           data-testid={`work-thread-rename-input-${thread.channelId}`}
           maxLength={WORK_THREAD_TITLE_MAX_LENGTH}
           autoFocus
@@ -243,11 +245,11 @@ function ThreadRowInner({
       >
         <span className="flex size-3.5 shrink-0 items-center justify-center">
           {isWaitingInput ? (
-            <CircleHelp className="size-3.5 text-warning" aria-label="Needs input" />
+            <CircleHelp className="size-3.5 text-warning" aria-label={t("chat.work.needsInput")} />
           ) : isRunning ? (
             <WorkRunningBars size="sm" />
           ) : isFailed ? (
-            <AlertCircle className="size-3.5 text-destructive" aria-label="Failed" />
+            <AlertCircle className="size-3.5 text-destructive" aria-label={t("chat.work.failed")} />
           ) : (
             <ProviderLogo provider={thread.runtime} className="size-3.5 opacity-75" />
           )}
@@ -261,7 +263,7 @@ function ThreadRowInner({
                 : "font-medium text-foreground/85",
             )}
           >
-            {thread.title || "New thread"}
+            {thread.title || t("chat.common.newThread")}
           </div>
           {contextLabel ? (
             <div className="mt-0.5 truncate font-mono text-xs leading-snug text-muted-foreground/75">
@@ -277,12 +279,12 @@ function ThreadRowInner({
           {showUnreadDot && (
             <span
               data-testid={variant === "canonical" ? `work-thread-unread-${thread.channelId}` : undefined}
-              aria-label="Unread completion"
+              aria-label={t("chat.work.unreadDone")}
               className="size-2 shrink-0 rounded-full bg-primary"
             />
           )}
           {isPinned && variant === "canonical" && (
-            <Pin className="size-3 shrink-0 text-muted-foreground/70" aria-label="Pinned" />
+            <Pin className="size-3 shrink-0 text-muted-foreground/70" aria-label={t("sidebar.pinned")} />
           )}
           <span
             data-testid={isWaitingInput && variant === "canonical" ? `work-thread-waiting-badge-${thread.channelId}` : undefined}
@@ -305,7 +307,7 @@ function ThreadRowInner({
         type="button"
         variant="ghost"
         size="icon-xs"
-        tooltip={isArchived ? "Unarchive thread" : "Archive thread"}
+        tooltip={isArchived ? t("chat.common.unarchiveThread") : t("chat.common.archiveThread")}
         data-testid={variant === "canonical" ? `work-thread-archive-action-${thread.channelId}` : undefined}
         onClick={() => onToggleArchive(thread)}
         className="pointer-events-none absolute right-0.5 size-7 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 sm:right-1.5 sm:size-5"
@@ -330,6 +332,7 @@ function ArchivedThreadRow({
   onToggleArchive,
   onDelete,
 }: ThreadRowProps) {
+  const t = useT()
   const [menuActivated, setMenuActivated] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState("")
@@ -410,16 +413,16 @@ function ArchivedThreadRow({
           <OpenInNewTabMenuItem href={workThreadHref(thread.channelId)} />
           <ContextMenuItem onClick={startRename}>
             <Pencil className="size-4" />
-            <span>Rename</span>
+            <span>{t("chat.common.rename")}</span>
           </ContextMenuItem>
           <ContextMenuItem onClick={() => onToggleArchive(thread)}>
             <ArchiveRestore className="size-4" />
-            <span>Unarchive thread</span>
+            <span>{t("chat.common.unarchiveThread")}</span>
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onClick={() => onDelete(thread.channelId)}>
             <Trash2 className="size-4" />
-            <span>Delete thread</span>
+            <span>{t("chat.common.deleteThread")}</span>
           </ContextMenuItem>
         </ContextMenuContent>
       )}
@@ -443,6 +446,7 @@ function ActiveThreadRow({
   onToggleArchive,
   onDelete,
 }: ThreadRowProps) {
+  const t = useT()
   const isPinned = Boolean(thread.pinnedAt)
   const [menuActivated, setMenuActivated] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -490,13 +494,13 @@ function ActiveThreadRow({
     () => ({
       kind: "thread",
       channelId: thread.channelId,
-      title: thread.title || "New thread",
+      title: thread.title || t("chat.common.newThread"),
       projectId: thread.projectId,
       sourceVariant: variant,
       pinned: isPinned,
       archived: false,
     }),
-    [isPinned, thread.channelId, thread.projectId, thread.title, variant],
+    [isPinned, thread.channelId, thread.projectId, thread.title, variant, t],
   )
   const dragItemKey = workSidebarDragItemKey(dragItem)
   const resolveCanonicalDropTarget = useCallback(
@@ -609,20 +613,20 @@ function ActiveThreadRow({
             <OpenInNewTabMenuItem href={workThreadHref(thread.channelId)} />
             <ContextMenuItem onClick={startRename}>
               <Pencil className="size-4" />
-              <span>Rename</span>
+              <span>{t("chat.common.rename")}</span>
             </ContextMenuItem>
             <ContextMenuItem onClick={() => onTogglePin(thread)}>
               {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-              <span>{isPinned ? "Unpin thread" : "Pin thread"}</span>
+              <span>{isPinned ? t("chat.common.unpinThread") : t("chat.common.pinThread")}</span>
             </ContextMenuItem>
             <ContextMenuItem onClick={() => onToggleArchive(thread)}>
               <Archive className="size-4" />
-              <span>Archive thread</span>
+              <span>{t("chat.common.archiveThread")}</span>
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem variant="destructive" onClick={() => onDelete(thread.channelId)}>
               <Trash2 className="size-4" />
-              <span>Delete thread</span>
+              <span>{t("chat.common.deleteThread")}</span>
             </ContextMenuItem>
           </ContextMenuContent>
         )}
@@ -647,6 +651,7 @@ export const DraftThreadRow = memo(function DraftThreadRow({
   projectId?: string
   onSelect: (id: string) => void
 }) {
+  const t = useT()
   const handleActivate = useCallback(() => {
     onSelect(WORK_DRAFT_CHANNEL_ID)
   }, [onSelect])
@@ -670,7 +675,7 @@ export const DraftThreadRow = memo(function DraftThreadRow({
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-xs leading-snug font-semibold text-foreground">
-          New thread
+          {t("chat.common.newThread")}
         </div>
       </div>
     </CommunityNavigationLink>
@@ -708,6 +713,7 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
   onNewThread: (project: WorkProjectSummary) => void
   onDeleteProject: (projectId: string) => void
 }) {
+  const t = useT()
   const [menuActivated, setMenuActivated] = useState(false)
   const activateMenu = menuActivated ? undefined : () => setMenuActivated(true)
   const machineOnline = machine ? isPresenceOnline(machine.status) : true
@@ -819,7 +825,7 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="inline-flex shrink-0 items-center" aria-label={`${machine.displayName} (${machineOnline ? "online" : "offline"})`} />
+                    <span className="inline-flex shrink-0 items-center" aria-label={t(machineOnline ? "chat.work.machineOnline" : "chat.work.machineOffline", { name: machine.displayName })} />
                   }
                 >
                   <WorkMachineLabel
@@ -829,7 +835,7 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
                     className="shrink-0"
                   />
                 </TooltipTrigger>
-                <TooltipContent>{machine.displayName} · {machineOnline ? "Online" : "Offline"}</TooltipContent>
+                <TooltipContent>{machine.displayName} · {machineOnline ? t("machines.online") : t("machines.offline")}</TooltipContent>
               </Tooltip>
             )}
             <div className="flex shrink-0 items-center justify-end">
@@ -838,23 +844,23 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
                   <span
                     data-testid={`work-project-waiting-${project.id}`}
                     className="inline-flex items-center gap-0.5 font-mono text-xs font-medium tabular-nums text-warning"
-                    aria-label={`${waitingCount} waiting for input`}
+                    aria-label={t("chat.work.waitingCount", { count: waitingCount })}
                   >
                     <CircleHelp className="size-3 shrink-0" aria-hidden="true" />
                     <span>{waitingCount}</span>
                   </span>
                 )}
                 {runningCount > 0 && collapsed && (
-                  <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-(--status-online)" aria-label={`${runningCount} running`}>
+                  <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-(--status-online)" aria-label={t("chat.work.runningCount", { count: runningCount })}>
                     <WorkRunningBars size="sm" />
                     <span>{runningCount}</span>
                   </span>
                 )}
                 {waitingCount === 0 && runningCount === 0 && unreadCount > 0 && collapsed && (
-                  <span className="size-2 shrink-0 rounded-full bg-primary" aria-label={`${unreadCount} unread`} />
+                  <span className="size-2 shrink-0 rounded-full bg-primary" aria-label={t("chat.work.unreadCount", { count: unreadCount })} />
                 )}
                 {waitingCount === 0 && runningCount === 0 && unreadCount === 0 && failedCount > 0 && collapsed && (
-                  <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-label={`${failedCount} failed`} />
+                  <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-label={t("chat.work.failedCount", { count: failedCount })} />
                 )}
                 {threadCount > 0 && (
                   <span className="font-mono text-xs tabular-nums text-muted-foreground/65">{threadCount}</span>
@@ -864,7 +870,7 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                tooltip={`New thread in ${project.name}`}
+                tooltip={t("chat.work.newThreadIn", { name: project.name })}
                 disabled={createDisabled}
                 className="-mr-1 hidden size-7 shrink-0 text-muted-foreground group-focus-within:inline-flex group-hover:inline-flex hover:text-foreground sm:-mr-0.75 sm:size-5"
                 onClick={() => onNewThread(project)}
@@ -878,11 +884,11 @@ export const ProjectHeaderRow = memo(function ProjectHeaderRow({
           <ContextMenuContent className="w-44">
             <ContextMenuItem onClick={() => onNewThread(project)}>
               <Plus className="size-4" />
-              <span>New thread</span>
+              <span>{t("chat.common.newThread")}</span>
             </ContextMenuItem>
             <ContextMenuItem variant="destructive" onClick={() => onDeleteProject(project.id)}>
               <Trash2 className="size-4" />
-              <span>Remove folder</span>
+              <span>{t("chat.work.removeFolder")}</span>
             </ContextMenuItem>
           </ContextMenuContent>
         )}

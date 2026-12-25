@@ -20,15 +20,16 @@ import { captureCommunityLiveSnapshotToken, assertCommunityLiveSnapshotTokenCurr
 import { communityRequestOptions } from "@/lib/community/account-cache-lifecycle"
 import { ApiError, isAbortError } from "@/lib/errors"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
+import { translate, useT } from "@/lib/i18n"
 
 export function resolveInviteCardPresentation(
   perspective: MessagePerspective,
   alreadyMember: boolean,
 ): { eyebrow: string; action: "join" | "open" | null } {
-  if (perspective === "sender") return { eyebrow: "Invite sent", action: null }
-  if (perspective === "neutral") return { eyebrow: "Server invite", action: null }
+  if (perspective === "sender") return { eyebrow: translate("people.social.inviteSent"), action: null }
+  if (perspective === "neutral") return { eyebrow: translate("people.social.serverInvite"), action: null }
   return {
-    eyebrow: alreadyMember ? "Server invite" : "Invited to join",
+    eyebrow: alreadyMember ? translate("people.social.serverInvite") : translate("people.social.invitedToJoin"),
     action: alreadyMember ? "open" : "join",
   }
 }
@@ -40,6 +41,7 @@ export function CommunityInviteCard({
   token: string
   perspective: MessagePerspective
 }) {
+  const t = useT()
   const router = useCommunityRouter()
   const client = useQueryClient()
   const view = useCommunityViewSource("invite-card:" + token)
@@ -101,13 +103,13 @@ export function CommunityInviteCard({
     try {
       const result = await joinServer.mutateAsync({ inviteCode: token })
       assert()
-      toast("Joined server")
+      toast(t("people.social.joinedServer"))
       router.push(`/c/channels/${result.serverId}`)
     } catch (err) {
       try { assert() } catch { return }
       if (isAbortError(err)) return
       const msg =
-        err instanceof Error ? err.message : "Couldn't join the server — try again"
+        err instanceof Error ? err.message : t("people.social.couldntJoinTheServerTryAgain")
       toast(msg)
     }
   }
@@ -148,8 +150,8 @@ export function CommunityInviteCard({
         data-testid={tid.inviteCard(token)}
         data-perspective={perspective}
       >
-        <span>{rejected ? "This invite has expired or is no longer valid." : "Couldn't load invite."}</span>
-        {!rejected && <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => { void query.refetch() }}>{query.isFetching ? "Retrying…" : "Retry"}</Button>}
+        <span>{rejected ? t("people.social.thisInviteHasExpiredOrIs") : t("people.social.couldntLoadInvite")}</span>
+        {!rejected && <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => { void query.refetch() }}>{query.isFetching ? t("people.common.retrying") : t("pins.retry")}</Button>}
       </div>
     )
   }
@@ -176,7 +178,7 @@ export function CommunityInviteCard({
         <div className="truncate text-xs text-muted-foreground">
           {data.memberCount} {data.memberCount === 1 ? "member" : "members"}
         </div>
-        {isError && <div className="text-xs text-muted-foreground">{rejected ? "This invite has expired or is no longer valid." : "Couldn't refresh invite."}</div>}
+        {isError && <div className="text-xs text-muted-foreground">{rejected ? t("people.social.thisInviteHasExpiredOrIs") : t("people.social.couldntRefreshInvite")}</div>}
       </div>
       {presentation.action === "open" && alreadyMemberServerId ? (
         <Button
@@ -187,7 +189,7 @@ export function CommunityInviteCard({
             router.push(`/c/channels/${alreadyMemberServerId}`)
           }}
         >
-          Go to Server
+          {t("people.social.goToServer")}
         </Button>
       ) : presentation.action === "join" ? (
         <Button
@@ -196,10 +198,10 @@ export function CommunityInviteCard({
           onClick={onJoin}
           disabled={!currentInfo || joinServer.isPending}
         >
-          {joinServer.isPending ? "Joining…" : "Join"}
+          {joinServer.isPending ? t("people.social.joining") : t("people.social.join")}
         </Button>
       ) : null}
-      {isError && <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => { void query.refetch() }}>{query.isFetching ? "Retrying…" : "Retry"}</Button>}
+      {isError && <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => { void query.refetch() }}>{query.isFetching ? t("people.common.retrying") : t("pins.retry")}</Button>}
     </div>
   )
 }

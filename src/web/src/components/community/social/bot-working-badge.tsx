@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils"
 import { FollowingBotsWorkingIndicator } from "../channels/channel-following-bots"
 import { BotParallelTasksList } from "./bot-parallel-tasks-list"
 import styles from "./bot-working-badge.module.css"
+import { useT } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 export type BotWorkingBadgeViewProps = {
   botId: string
@@ -33,7 +35,7 @@ export function BotWorkingBadgeView({
   authorName,
   isWorking,
   statusEmoji,
-  statusLabel = "Working",
+  statusLabel,
   tasks,
   ownedByViewer,
   fallbackModelProvider = null,
@@ -45,15 +47,17 @@ export function BotWorkingBadgeView({
   align = "start",
   className,
 }: BotWorkingBadgeViewProps) {
+  const t = useT()
   if (!isWorking) return null
 
   const emoji = statusEmoji?.trim() || null
-  const label = statusLabel.trim() || "Working"
+  const label = displayStatusText(emoji, statusLabel?.trim()) || t("people.social.working")
   const activeTaskCount = ownedByViewer
     ? tasks.reduce((count, task) => (task.status === "working" ? count + 1 : count), 0)
     : 0
   const interactive = allowInteractive && ownedByViewer && activeTaskCount > 0
   const showActiveCount = ownedByViewer && activeTaskCount > 0
+  const parallelLabel = t(activeTaskCount === 1 ? "people.social.parallelOne" : "people.social.parallelMany", { label, count: activeTaskCount })
 
   const badgeClasses = cn(
     "inline-flex max-w-full shrink-0 self-center items-center gap-1 rounded-full bg-transparent whitespace-nowrap select-none",
@@ -87,11 +91,11 @@ export function BotWorkingBadgeView({
         aria-label={
           compact
             ? showActiveCount
-              ? `${label} ${activeTaskCount} parallel ${activeTaskCount === 1 ? "task" : "tasks"}`
+              ? parallelLabel
               : label
             : showActiveCount
-              ? `${authorName}: ${label} ${activeTaskCount} parallel ${activeTaskCount === 1 ? "task" : "tasks"}`
-              : `${authorName}: ${label}`
+              ? t("people.social.authorStatus", { name: authorName, status: parallelLabel })
+              : t("people.social.authorStatus", { name: authorName, status: label })
         }
         className={badgeClasses}
       >
@@ -134,7 +138,7 @@ export function BotWorkingBadgeView({
             data-slot="bot-working-badge"
             data-interactive="true"
             data-testid={tid.botWorkingHeaderBadge(botId)}
-            aria-label={`${authorName}: ${label} ${activeTaskCount} parallel ${activeTaskCount === 1 ? "task" : "tasks"}`}
+            aria-label={t("people.social.authorStatus", { name: authorName, status: parallelLabel })}
             className={badgeClasses}
             onPointerDown={(event) => { event.stopPropagation() }}
             onClick={(event) => { event.stopPropagation() }}
@@ -163,7 +167,7 @@ export function BotWorkingBadgeView({
         <header className="flex min-h-10 shrink-0 items-center gap-2 px-4 pt-2 pb-1">
           <FollowingBotsWorkingIndicator active={activeTaskCount > 0} size="sm" />
           <h2 className="truncate text-xs font-semibold leading-normal tracking-tight text-foreground">
-            Parallel tasks
+            {t("people.common.parallelTasks")}
           </h2>
           <span className="shrink-0 text-xs leading-normal text-muted-foreground tabular-nums">
             {tasks.length}

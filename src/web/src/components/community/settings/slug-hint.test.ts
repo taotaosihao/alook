@@ -1,28 +1,28 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, it, expect } from "vitest"
 import { SlugHint } from "./slug-hint"
 
-type PEl<C> = { props: { children: C } }
+const render = (props: Parameters<typeof SlugHint>[0]) => renderToStaticMarkup(createElement(SlugHint, props))
 
 describe("SlugHint", () => {
   it("renders nothing when neither invalid nor changed", () => {
-    expect(SlugHint({ slug: "general", invalid: false, changed: false })).toBeNull()
+    expect(render({ slug: "general", invalid: false, changed: false })).toBe("")
   })
 
   it("renders the invalid message when invalid", () => {
-    const el = SlugHint({ slug: "", invalid: true, changed: false }) as PEl<string>
-    expect(el.props.children).toContain("space, / or #")
+    expect(render({ slug: "", invalid: true, changed: false })).toContain("space, / or #")
   })
 
   it("renders 'Will be saved as <slug>' when changed", () => {
-    const el = SlugHint({ slug: "My-Home", invalid: false, changed: true }) as PEl<
-      [string, PEl<string>]
-    >
-    expect(el.props.children[0]).toBe("Will be saved as ")
-    expect(el.props.children[1].props.children).toBe("My-Home")
+    const html = render({ slug: "My-Home", invalid: false, changed: true })
+    expect(html.replace(/<[^>]+>/g, "")).toBe("Will be saved as My-Home")
+    expect(html).toMatch(/<span[^>]*>My-Home<\/span>/)
   })
 
   it("invalid takes precedence over changed when both are set", () => {
-    const el = SlugHint({ slug: "x", invalid: true, changed: true }) as PEl<string>
-    expect(el.props.children).toContain("space, / or #")
+    const html = render({ slug: "x", invalid: true, changed: true })
+    expect(html).toContain("space, / or #")
+    expect(html).not.toContain("Will be saved as")
   })
 })

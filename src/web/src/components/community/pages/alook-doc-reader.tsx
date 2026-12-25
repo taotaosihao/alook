@@ -17,10 +17,12 @@ import {
 } from "@alook/shared/doc-markdown-ast"
 import { tid } from "@/lib/community/testids"
 import styles from "./alook-doc-editorial.module.css"
+import { currentDateLocale, translate, useT } from "@/lib/i18n"
 
 const INITIAL_DOC_BLOCK_BATCH = 28
 
 function CodeBlockView({ language, code }: { language: string; code: string }) {
+  const t = useT()
   const [copied, setCopied] = useState(false)
 
   const handleCopy = useCallback(() => {
@@ -38,10 +40,10 @@ function CodeBlockView({ language, code }: { language: string; code: string }) {
           type="button"
           className={styles.codeCopy}
           onClick={handleCopy}
-          aria-label="Copy code"
+          aria-label={t("chat.common.copyCode")}
         >
           {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />}
-          <span>{copied ? "Copied" : "Copy"}</span>
+          <span>{copied ? t("machines.copied") : t("chat.common.copy")}</span>
         </button>
       </div>
       <pre>
@@ -134,7 +136,7 @@ function renderDocBlocks(
         return <blockquote key={key}>{renderDocBlocks(node.content, seenHeadings, key)}</blockquote>
       case "callout": {
         const variant = node.attrs?.variant === "tip" || node.attrs?.variant === "warning" ? node.attrs.variant : "note"
-        const label = variant === "tip" ? "Tip" : variant === "warning" ? "Warning" : "Note"
+        const label = variant === "tip" ? translate("chat.page.tip") : variant === "warning" ? translate("chat.page.warning") : translate("chat.page.note")
         return (
           <aside key={key} className={styles.callout} data-variant={variant}>
             <div className={styles.calloutLabel}>{label}</div>
@@ -234,10 +236,10 @@ function renderDocBlocks(
 }
 
 function formatDocUpdatedMeta(updatedAt?: string): string {
-  if (!updatedAt) return "Markdown doc"
+  if (!updatedAt) return translate("chat.page.markdownDoc")
   const parsed = new Date(updatedAt)
-  if (!Number.isFinite(parsed.getTime())) return "Markdown doc"
-  return `Updated ${parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
+  if (!Number.isFinite(parsed.getTime())) return translate("chat.page.markdownDoc")
+  return translate("chat.page.updated", { date: parsed.toLocaleDateString(currentDateLocale(), { month: "short", day: "numeric", year: "numeric" }) })
 }
 
 function scrollToDocHeading(id: string): void {
@@ -264,6 +266,7 @@ export function AlookDocReader({
   headerless?: boolean
   headings?: DocHeading[]
 }) {
+  const t = useT()
   const parsed = useMemo(() => {
     if (externalDoc) {
       return {
@@ -322,14 +325,14 @@ export function AlookDocReader({
           </div>
           <div className={`${styles.prose} ${styles.readerProse}`}>
             {markdown.trim() ? renderedBlocks : (
-              <p className="text-muted-foreground">Empty document.</p>
+              <p className="text-muted-foreground">{t("chat.page.empty")}</p>
             )}
           </div>
         </article>
 
         {hasToc && (
-          <nav className={styles.tocRail} aria-label="On this page">
-            <p className={styles.tocHeading}>On this page</p>
+          <nav className={styles.tocRail} aria-label={t("chat.artifact.onThisPage")}>
+            <p className={styles.tocHeading}>{t("chat.artifact.onThisPage")}</p>
             <ul className={styles.tocList}>
               {parsed.headings.map((heading) => (
                 <li key={heading.id}>

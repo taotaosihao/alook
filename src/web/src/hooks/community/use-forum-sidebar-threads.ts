@@ -37,6 +37,7 @@ type CommunityFreshQueryProof,
 type CommunityForumSidebarChannel,
 type CommunityForumSidebarOpener,
 } from "@/lib/community-db/sync"
+import { translate } from "@/lib/i18n"
 import { supportsSidebarThreads, forumSidebarActivityAt, forumSidebarCandidates, resolveSidebarThreadTitle, viewerNotifyChannelIds, compareForumSidebarThreads as compareThreads,
   type ForumSidebarThread } from "@/lib/community/channels/forum-sidebar"
 export type { ForumSidebarThread } from "@/lib/community/channels/forum-sidebar"
@@ -97,7 +98,7 @@ function projectForumSidebarThreads(data: SidebarThreadEnvelope) {
         parentType,
         channel.name,
         openerById.get(channel.parentMessageId)?.content,
-        parentType === "text" ? "" : "Post",
+        parentType === "text" ? "" : translate("chat.channel.post"),
       ),
       activityAt: channel.activityAt,
       expiresAt: channel.expiresAt,

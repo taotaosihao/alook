@@ -16,6 +16,7 @@ import { ReasoningEffortField } from "./reasoning-effort-field"
 import type {
   ReasoningEffort,
 } from "@alook/shared"
+import { useT } from "@/lib/i18n"
 
 const ignoreReasoningEffortChange = () => {}
 
@@ -60,6 +61,7 @@ export function BotRuntimeFields({
   disableUnhealthyOptions?: boolean
   onOpenMachines?: () => void
 }) {
+  const t = useT()
   const selectedRuntime = options.find((option) => option.id === runtime) ?? null
 
   function selectRuntime(next: string) {
@@ -72,14 +74,14 @@ export function BotRuntimeFields({
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label className="text-xs text-muted-foreground">AI agent</Label>
+        <Label className="text-xs text-muted-foreground">{t("people.bots.kindAgent")}</Label>
         {options.length === 0 ? (
           <div
             data-slot="bot-runtime-empty"
             className="flex flex-col items-start gap-2.5 rounded-lg border border-border/50 bg-muted/30 p-3"
           >
             <p className="text-xs leading-relaxed text-muted-foreground">
-              No AI agents found on this machine yet. Install Claude Code, Codex, or Gemini CLI, then restart Alook on this machine.
+              {t("people.bots.noAiAgentsFoundOnThis")}
             </p>
             {onOpenMachines ? (
               <Button
@@ -89,7 +91,7 @@ export function BotRuntimeFields({
                 className="min-h-11 sm:min-h-8"
                 onClick={onOpenMachines}
               >
-                Open Machines
+                {t("people.bots.openMachines")}
               </Button>
             ) : null}
           </div>
@@ -99,7 +101,7 @@ export function BotRuntimeFields({
             name={radioName}
             onValueChange={(value) => selectRuntime(value as string)}
             className="flex flex-col gap-2"
-            aria-label="AI agent"
+            aria-label={t("people.bots.kindAgent")}
             data-testid={tid.botProviderPicker}
           >
             {options.map((option) => {
@@ -130,7 +132,7 @@ export function BotRuntimeFields({
                   <ProviderLogo provider={option.id} className="size-4 shrink-0" />
                   <span className="text-sm">{runtimeLabel(option.id)}</span>
                   {option.unhealthy && (
-                    <span className="ml-auto text-xs text-muted-foreground">unavailable</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{t("people.bots.unavailable")}</span>
                   )}
                 </FieldLabel>
               )

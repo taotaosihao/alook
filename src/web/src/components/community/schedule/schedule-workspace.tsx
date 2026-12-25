@@ -35,6 +35,9 @@ import type {
 } from "./schedule-types"
 import { ScheduleWeekView } from "./schedule-week-view"
 import styles from "./schedule.module.css"
+import { useT, currentDateLocale } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { zhCN } from "react-day-picker/locale/zh-CN"
 
 function ScheduleDesktopNavTray({
   view,
@@ -49,9 +52,10 @@ function ScheduleDesktopNavTray({
   navigateDate: (next: Date) => void
   jumpToToday: () => void
 }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
-  const prevLabel = view === "week" ? "Previous week" : "Previous range"
-  const nextLabel = view === "week" ? "Next week" : "Next range"
+  const prevLabel = view === "week" ? t("people.schedule.previousWeek") : t("people.schedule.previousRange")
+  const nextLabel = view === "week" ? t("people.schedule.nextWeek") : t("people.schedule.nextRange")
   const prevButton = (
     <button
       type="button"
@@ -85,7 +89,7 @@ function ScheduleDesktopNavTray({
         className={styles.todayKey}
         onClick={jumpToToday}
       >
-        Today
+        {t("people.common.today")}
       </button>
       {hoverCapable ? (
         <Tooltip>
@@ -146,6 +150,7 @@ export function ScheduleWorkspace({
   askingBot?: boolean
   onOpenBots?: () => void
 }) {
+  const t = useT()
   const [datePopoverOpen, setDatePopoverOpen] = useState(false)
   const [dateDirection, setDateDirection] = useState<-1 | 0 | 1>(0)
   const [viewDirection, setViewDirection] = useState<-1 | 0 | 1>(0)
@@ -177,10 +182,7 @@ export function ScheduleWorkspace({
   const weekDays = useMemo(() => getWeekDays(anchorDate), [anchorDate])
   const weekKey = weekDays[0] ? localDayKey(weekDays[0]) : localDayKey(anchorDate)
   const rangeKey = localDayKey(anchorDate)
-  const headingParts = useMemo(
-    () => formatMonthHeadingParts(weekDays, anchorDate),
-    [weekDays, anchorDate],
-  )
+  const headingParts = formatMonthHeadingParts(weekDays, anchorDate)
   const monthHeadingKey = `${headingParts.month}-${headingParts.year}`
 
   const filteredOccurrences = useMemo(() => {
@@ -200,13 +202,13 @@ export function ScheduleWorkspace({
 
   const botSelectItems = useMemo(
     () => [
-      { value: ALL_BOTS_VALUE, label: "All bots" },
+      { value: ALL_BOTS_VALUE, label: t("people.schedule.allBots") },
       ...bots.map((bot) => ({
         value: bot.id,
         label: bot.name,
       })),
     ],
-    [bots],
+    [bots, t],
   )
 
   const jumpToToday = () => navigateDate(new Date())
@@ -214,12 +216,10 @@ export function ScheduleWorkspace({
   const monthLabel = isMobile ? headingParts.monthShort : headingParts.month
   const stepDays = view === "week" ? 7 : 14
   const taskCountLabel = refreshing
-    ? "Updating…"
+    ? t("machines.updating")
     : filteredOccurrences.length === 0
-      ? "No tasks"
-      : filteredOccurrences.length === 1
-        ? "1 task"
-        : `${filteredOccurrences.length} tasks`
+      ? t("people.schedule.noTasks")
+      : t(filteredOccurrences.length === 1 ? "people.schedule.taskOne" : "people.schedule.taskMany", { count: filteredOccurrences.length })
   const viewMotionClass = viewDirection > 0
     ? styles.slideFromRightSoft
     : viewDirection < 0
@@ -239,7 +239,7 @@ export function ScheduleWorkspace({
       className="@container flex min-h-0 flex-1 flex-col bg-background"
     >
       <h1 id="schedule-heading" className="sr-only">
-        Schedule
+        {t("sidebar.schedule")}
       </h1>
 
       <header className="relative shrink-0 border-b border-border/55 bg-background px-4 py-2.5 sm:px-6 sm:py-3">
@@ -252,7 +252,7 @@ export function ScheduleWorkspace({
                   variant="ghost"
                   size="icon-sm"
                   className="shrink-0 text-muted-foreground hover:text-foreground sm:hidden"
-                  aria-label="Back"
+                  aria-label={t("schedule.back")}
                   onClick={onBack}
                 >
                   <ChevronLeft className="size-5" />
@@ -265,7 +265,7 @@ export function ScheduleWorkspace({
                     <button
                       type="button"
                       data-open={datePopoverOpen || undefined}
-                      aria-label={`Jump to date, ${monthLabel} ${headingParts.year}`}
+                      aria-label={t("people.schedule.jumpToDateMonthYear", { month: monthLabel, year: headingParts.year })}
                       className={cn(
                         styles.monthTrigger,
                         "min-w-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
@@ -280,12 +280,15 @@ export function ScheduleWorkspace({
                       "truncate text-lg leading-tight font-semibold tracking-tight text-foreground sm:text-xl",
                     )}
                   >
-                    <span className="sm:hidden">{headingParts.monthShort}</span>
-                    <span className="hidden sm:inline">{headingParts.month}</span>
-                    {" "}
-                    <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
-                      {headingParts.year}
-                    </span>
+                    {richMessage(t("people.schedule.monthYear"), {
+                      month: (
+                        <>
+                          <span className="sm:hidden">{headingParts.monthShort}</span>
+                          <span className="hidden sm:inline">{headingParts.month}</span>
+                        </>
+                      ),
+                      year: <span className="ml-1.5 font-normal text-muted-foreground tabular-nums first:ml-0">{headingParts.year}</span>,
+                    })}
                   </span>
                   <span className={styles.monthChevron} aria-hidden>
                     <ChevronDown className="size-3.5" />
@@ -295,6 +298,7 @@ export function ScheduleWorkspace({
                   <Calendar
                     mode="single"
                     weekStartsOn={1}
+                    locale={currentDateLocale() ? zhCN : undefined}
                     selected={anchorDate}
                     onSelect={(picked) => {
                       if (picked) {
@@ -317,7 +321,7 @@ export function ScheduleWorkspace({
               <button
                 type="button"
                 className={styles.navStep}
-                aria-label={view === "week" ? "Previous week" : "Previous range"}
+                aria-label={view === "week" ? t("people.schedule.previousWeek") : t("people.schedule.previousRange")}
                 onClick={() => navigateDate(addLocalDays(anchorDate, -stepDays))}
               >
                 <ChevronLeft className="size-4" />
@@ -327,12 +331,12 @@ export function ScheduleWorkspace({
                 className={styles.todayKey}
                 onClick={jumpToToday}
               >
-                Today
+                {t("people.common.today")}
               </button>
               <button
                 type="button"
                 className={styles.navStep}
-                aria-label={view === "week" ? "Next week" : "Next range"}
+                aria-label={view === "week" ? t("people.schedule.nextWeek") : t("people.schedule.nextRange")}
                 onClick={() => navigateDate(addLocalDays(anchorDate, stepDays))}
               >
                 <ChevronRight className="size-4" />
@@ -358,7 +362,7 @@ export function ScheduleWorkspace({
                 }}
               >
                 <SelectTrigger
-                  aria-label="Filter by bot"
+                  aria-label={t("people.schedule.filterByBot")}
                   className={cn(styles.filterPill, "w-36 sm:w-40")}
                 >
                   <SelectValue>
@@ -371,13 +375,13 @@ export function ScheduleWorkspace({
                     ) : (
                       <span className="flex min-w-0 items-center gap-1.5 text-foreground/85">
                         <Bot className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="truncate">All bots</span>
+                        <span className="truncate">{t("people.schedule.allBots")}</span>
                       </span>
                     )}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_BOTS_VALUE}>All bots</SelectItem>
+                  <SelectItem value={ALL_BOTS_VALUE}>{t("people.schedule.allBots")}</SelectItem>
                   {bots.map((bot) => (
                     <SelectItem key={bot.id} value={bot.id}>
                       <span className="flex min-w-0 items-center gap-2">
@@ -398,9 +402,9 @@ export function ScheduleWorkspace({
               }}
               className="shrink-0"
             >
-              <TabsList aria-label="Schedule view">
-                <TabsTrigger value="week">Week</TabsTrigger>
-                <TabsTrigger value="agenda">Agenda</TabsTrigger>
+              <TabsList aria-label={t("people.schedule.scheduleView")}>
+                <TabsTrigger value="week">{t("people.schedule.week")}</TabsTrigger>
+                <TabsTrigger value="agenda">{t("people.schedule.agenda")}</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -409,7 +413,7 @@ export function ScheduleWorkspace({
         {refreshing ? (
           <div
             role="progressbar"
-            aria-label="Loading schedule range"
+            aria-label={t("people.schedule.loadingScheduleRange")}
             className={cn(styles.loadingRail, styles.contentFadeIn)}
           >
             <div className={styles.loadingRailBar} />

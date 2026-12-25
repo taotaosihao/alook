@@ -5,15 +5,17 @@ import gsap from "gsap"
 import { useGSAP } from "@gsap/react"
 import { TileDefs, tileIds } from "./tile-defs"
 import { OT_EASE, comeOnline, goOffline } from "./tile-motion"
+import { useT, translate } from "@/lib/i18n"
 
 function freshStartCaption(fillPercent: number, resetting: boolean): string {
-  if (resetting) return "Starting fresh…"
-  if (fillPercent >= 85) return "Full"
-  if (fillPercent >= 35) return "Long chat"
-  return "Fresh chat"
+  if (resetting) return translate("chat.tour.startingFresh")
+  if (fillPercent >= 85) return translate("chat.tour.full")
+  if (fillPercent >= 35) return translate("chat.tour.longChat")
+  return translate("chat.tour.freshChat")
 }
 
 export function NapTile({ idPrefix = "ot-fresh-start" }: { idPrefix?: string }) {
+  const t = useT()
   const ref = useRef<SVGSVGElement>(null)
   const id = tileIds(idPrefix)
 
@@ -28,7 +30,7 @@ export function NapTile({ idPrefix = "ot-fresh-start" }: { idPrefix?: string }) 
       gsap.set(".ot-refresh-spin", { rotation: 0, transformOrigin: "12px 12px" })
       gsap.set(".ot-dot", { opacity: 1 })
       gsap.set(ringEl, { attr: { "stroke-dashoffset": C } })
-      pctEl.textContent = "Fresh chat"
+      pctEl.textContent = t("chat.tour.freshChat")
       const br = gsap.to(".ot-agent", { scale: 1.03, duration: 2, ease: OT_EASE, yoyo: true, repeat: -1, transformOrigin: "center" })
 
       const ctx = { v: 0, resetting: false }
@@ -91,7 +93,7 @@ export function NapTile({ idPrefix = "ot-fresh-start" }: { idPrefix?: string }) 
         <circle className="ot-dot" cx="112" cy="71" r="4" fill="var(--status-online)" />
       </g>
       <text className="ot-pct" x="100" y="106" textAnchor="middle" fontFamily="DM Sans, sans-serif" fontSize="10" fontWeight="500" fill="var(--muted-foreground)">
-        Fresh chat
+        {t("chat.tour.freshChat")}
       </text>
       <g className="ot-refresh-badge ot-accent" opacity="0">
         <circle cx="152" cy="40" r="12" fill="var(--muted)" />

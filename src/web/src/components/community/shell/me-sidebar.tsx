@@ -18,6 +18,7 @@ import { useInboxUnreads } from "@/hooks/community/use-inbox"
 import { useRouteChannelProjection } from "@/lib/community-db/projections"
 import type { DM } from "@/lib/community/models/people"
 import { toastApiError } from "@/lib/api/client"
+import { useT } from "@/lib/i18n"
 
 export function MeSidebar({ pathname, routeCommitted }: { pathname: string; routeCommitted: boolean }) {
   usePhoneTools()
@@ -78,6 +79,7 @@ function MeDmSidebar({
   routeDmId: string | null
   onShowMachines: () => void
 }) {
+  const t = useT()
   const communityRuntime = useCommunityRuntime()
   const {
     dms,
@@ -145,9 +147,9 @@ function MeDmSidebar({
     const nextPinned = !dm.pinnedAt
     pinDm.mutate(
       { channelId: dm.id, pinned: nextPinned },
-      { onError: (error) => toastApiError(error, nextPinned ? "Failed to pin conversation" : "Failed to unpin conversation") },
+      { onError: (error) => toastApiError(error, nextPinned ? t("app.dm.pinError") : t("app.dm.unpinError")) },
     )
-  }, [pinDm])
+  }, [pinDm, t])
   const retryDms = useCallback(() => { void refetch({ cancelRefetch: false }) }, [refetch])
   const openCreateGroup = useCallback(() => setCreateGroupOpen(true), [])
   const openCreateBot = useCallback(() => setCreateBotOpen(true), [])

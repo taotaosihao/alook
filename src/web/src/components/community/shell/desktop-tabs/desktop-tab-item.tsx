@@ -33,6 +33,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import type { TabKind } from "@/lib/community/navigation/tab-route-key"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import styles from "./desktop-tab-bar.module.css"
 
 type DesktopTabHomeSection = "root" | "friends" | "machines" | "bots" | "schedule" | "privacy"
@@ -142,6 +143,7 @@ function TabStatusIndicator({
   badge: DesktopTabBadgeState
   active: boolean
 }) {
+  const t = useT()
   if (badge.workStatus === "waiting_input") {
     return (
       <span
@@ -150,7 +152,7 @@ function TabStatusIndicator({
         className="inline-flex shrink-0 items-center text-warning"
       >
         <CircleHelp className="size-3.5" aria-hidden="true" />
-        <span className="sr-only">Needs input</span>
+        <span className="sr-only">{t("app.needsInput")}</span>
       </span>
     )
   }
@@ -163,7 +165,7 @@ function TabStatusIndicator({
         className="inline-flex shrink-0 items-center text-destructive"
       >
         <AlertCircle className="size-3.5" aria-hidden="true" />
-        <span className="sr-only">Failed</span>
+        <span className="sr-only">{t("app.tabs.failed")}</span>
       </span>
     )
   }
@@ -176,7 +178,7 @@ function TabStatusIndicator({
         className="inline-flex shrink-0 items-center"
       >
         <span className={cn("size-1.5 rounded-full bg-primary", styles.runningDot)} aria-hidden="true" />
-        <span className="sr-only">Running</span>
+        <span className="sr-only">{t("app.status.running")}</span>
       </span>
     )
   }
@@ -201,7 +203,7 @@ function TabStatusIndicator({
         className="inline-flex shrink-0 items-center"
       >
         <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-        <span className="sr-only">Unread</span>
+        <span className="sr-only">{t("app.status.unread")}</span>
       </span>
     )
   }
@@ -212,6 +214,7 @@ function TabStatusIndicator({
 export function DesktopHomeTab({ active, hasLeftInset = false, windowUnfocused = false, onSelect }: {
   active: boolean; hasLeftInset?: boolean; windowUnfocused?: boolean; onSelect: () => void
 }) {
+  const t = useT()
   return (
     <button
       type="button"
@@ -228,7 +231,7 @@ export function DesktopHomeTab({ active, hasLeftInset = false, windowUnfocused =
       )}
     >
       <AlookLogoMark characterOnly className="size-3.5 shrink-0" aria-hidden="true" />
-      <span>Home</span>
+      <span>{t("app.home")}</span>
     </button>
   )
 }
@@ -264,6 +267,7 @@ export function DesktopTabItem({
   onCloseToRight,
   onReopenClosed,
 }: DesktopTabItemProps) {
+  const t = useT()
   const hintActions = useRef<TooltipRootActions>(null)
   const hintTrigger = useRef<HTMLButtonElement>(null)
   const hintPopup = useRef<HTMLDivElement>(null)
@@ -333,7 +337,7 @@ export function DesktopTabItem({
               className="inline-flex shrink-0 items-center text-primary"
             >
               <Pin className="size-3 shrink-0" aria-hidden="true" />
-              <span className="sr-only">Pinned</span>
+              <span className="sr-only">{t("app.tabs.pinned")}</span>
             </span>
           )}
           </TooltipTrigger>
@@ -348,7 +352,7 @@ export function DesktopTabItem({
             <IconButton
               type="button"
               variant="ghost"
-              tooltip="Close tab"
+              tooltip={t("app.tabs.close")}
               tooltipSide="bottom"
               data-testid={`desktop-tab-close-${tab.id}`}
               onClick={(event) => {
@@ -371,21 +375,21 @@ export function DesktopTabItem({
           {tab.pinned
             ? <PinOff className="size-3.5" aria-hidden="true" />
             : <Pin className="size-3.5" aria-hidden="true" />}
-          <span>{tab.pinned ? "Unpin tab" : "Pin tab"}</span>
+          <span>{tab.pinned ? t("app.tabs.unpin") : t("app.tabs.pin")}</span>
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem disabled={!canClose || tab.pinned} onClick={() => onClose(tab.id)}>
-          Close tab
+          {t("app.tabs.close")}
         </ContextMenuItem>
         <ContextMenuItem disabled={!hasOtherClosableTabs} onClick={() => onCloseOthers(tab.id)}>
-          Close other tabs
+          {t("app.tabs.closeOthers")}
         </ContextMenuItem>
         <ContextMenuItem disabled={!hasClosableTabsToRight} onClick={() => onCloseToRight(tab.id)}>
-          Close tabs to the right
+          {t("app.tabs.closeRight")}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem disabled={!canReopenClosed} onClick={onReopenClosed}>
-          Reopen closed tab
+          {t("app.tabs.reopen")}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

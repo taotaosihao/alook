@@ -7,12 +7,14 @@ import {
   ConversationFooterShell,
   ConversationFooterSlotProvider,
 } from "@/components/community/messages/composer/conversation-footer-shell"
+import { useT } from "@/lib/i18n"
 
 export function DmLoadingFrame({ reserveBackSlot = true }: { reserveBackSlot?: boolean }) {
+  const t = useT()
   return (
     <>
       <DmHeaderSkeleton onBack={reserveBackSlot ? () => {} : undefined} />
-      <main className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col" aria-busy="true" aria-label="Loading direct message">
+      <main className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col" aria-busy="true" aria-label={t("chat.dm.loadingOne")}>
         <ConversationFooterSlotProvider reserveAccessorySlot>
           <div
             data-slot="community-message-list-clip"

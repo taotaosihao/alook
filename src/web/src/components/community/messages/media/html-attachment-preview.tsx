@@ -35,6 +35,7 @@ import {
 } from "../markdown/message-block-action-bar"
 import { useOpenDesktopPane } from "@/contexts/community/desktop-pane-context"
 import { MessageBlockFullscreenModal } from "../markdown/message-block-fullscreen-modal"
+import { useT } from "@/lib/i18n"
 
 const noopHeight = () => {}
 const noopMetrics = () => {}
@@ -56,6 +57,7 @@ function HtmlPreviewFullscreenFrame({
   themeRevisionKey: string
   fontSheet: string | undefined
 }) {
+  const t = useT()
   const frameRef = useRef<HTMLIFrameElement>(null)
   const { attempt, status: bridgeStatus, themeApplied, frameColorScheme, handleFrameLoad, error: bridgeError, retry: retryBridge } = useHtmlPreviewBridge({
     mounted: true,
@@ -82,15 +84,15 @@ function HtmlPreviewFullscreenFrame({
   return (
     <div className="relative size-full min-h-0 flex-1 overflow-hidden bg-transparent">
       {status === "loading" && (
-        <div role="status" aria-label="Loading preview" className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground">
+        <div role="status" aria-label={t("chat.media.loadingPreview")} className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
         </div>
       )}
       {error ? (
         <div role="alert" className="flex size-full items-center justify-center gap-3 p-4 text-sm text-muted-foreground">
-          <span>Preview didn&apos;t finish loading.</span>
+          <span>{t("chat.block.htmlSlow")}</span>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
-            Retry
+            {t("todos.retry")}
           </Button>
         </div>
       ) : url ? (
@@ -187,6 +189,7 @@ export function HtmlAttachmentPreview({ attachment }: { attachment: FileAttachme
 }
 
 function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id: string } }) {
+  const t = useT()
   const owner = useApplicationOwner()
   const { onQuoteBlock } = useMessageBlockActions()
   const selectionQuoteHost = useMessageSelectionQuoteHost()
@@ -272,13 +275,13 @@ function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id
     >
       {status === "ready" && (
         <MessageBlockActionBar
-          ariaLabel="HTML preview actions"
+          ariaLabel={t("chat.block.htmlActions")}
           visible={hovering || fullscreenOpen}
           className={showOverlayScrollbar ? "pr-3.5 z-30" : "z-30"}
         >
           {onQuoteBlock && (
             <MessageBlockActionButton
-              label="Quote block"
+              label={t("chat.common.quoteBlock")}
               onClick={() => onQuoteBlock(buildHtmlPreviewBlockQuote(attachment.name))}
             >
               <Quote />
@@ -286,7 +289,7 @@ function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id
           )}
           {canExpand && (
             <MessageBlockActionButton
-              label={expanded ? "Collapse preview" : "Expand preview"}
+              label={expanded ? t("chat.block.previewCollapse") : t("chat.block.previewExpand")}
               pressed={expanded}
               onClick={() => setExpanded((prev) => !prev)}
             >
@@ -294,7 +297,7 @@ function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id
             </MessageBlockActionButton>
           )}
           <MessageBlockActionButton
-            label={openPane ? "Open in side panel" : "View fullscreen"}
+            label={openPane ? t("chat.common.openSidePanel") : t("chat.common.fullscreen")}
             onClick={openFullscreen}
           >
             <Maximize2 />
@@ -304,7 +307,7 @@ function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id
       {status === "loading" && (
         <Skeleton
           role="status"
-          aria-label="Loading preview"
+          aria-label={t("chat.media.loadingPreview")}
           className="pointer-events-none absolute inset-0 flex animate-none items-center justify-center rounded-none text-muted-foreground"
         >
           <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
@@ -315,9 +318,9 @@ function HtmlPreviewDocument({ attachment }: { attachment: FileAttachment & { id
           role="alert"
           className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-sm text-muted-foreground"
         >
-          <span>Preview didn&apos;t finish loading.</span>
+          <span>{t("chat.block.htmlSlow")}</span>
           <Button type="button" variant="outline" size="sm" onClick={retry}>
-            Retry
+            {t("todos.retry")}
           </Button>
         </div>
       )}

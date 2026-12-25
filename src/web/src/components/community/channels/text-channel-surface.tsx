@@ -6,16 +6,13 @@ import { ChannelHeader } from "@/components/community/channels/channel-header"
 import { UserPlus } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { EntityIcon } from "@/components/community/entity-icon"
-import { PRIVATE_CHANNEL_LEAVE_DESCRIPTION } from "./channel-read-only"
 import {
   ChannelMessageSurfaceShell,
   useChannelRightPanel,
   useChannelSurfaceFeed,
   type SharedChannelSurfaceProps,
 } from "./channel-message-surface"
-
-const PRIVATE_CHANNEL_SOLO_MESSAGE =
-  "Only you are in this private channel — add members or bots to start chatting."
+import { useT } from "@/lib/i18n"
 
 function isSoloPrivateChannelViewer({
   isPrivateChannel,
@@ -57,6 +54,7 @@ export function TextChannelSurface(props: SharedChannelSurfaceProps & {
   breakpoint?: Breakpoint
   secondary?: boolean
 }) {
+  const t = useT()
   const {
     channelId,
     serverId,
@@ -120,7 +118,7 @@ export function TextChannelSurface(props: SharedChannelSurfaceProps & {
         <EntityIcon kind="text" className="text-xl text-muted-foreground" />
       </div>
       <h2 className="text-2xl font-semibold leading-tight">{channelName}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{PRIVATE_CHANNEL_SOLO_MESSAGE}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{t("chat.channel.onlyYou")}</p>
       {canAddSoloPrivateMembers && memberPanelProps.onAddMember ? (
         <div className="mt-4">
           <Button
@@ -131,7 +129,7 @@ export function TextChannelSurface(props: SharedChannelSurfaceProps & {
             onClick={memberPanelProps.onAddMember}
           >
             <UserPlus aria-hidden="true" className="size-4" />
-            Add members
+            {t("chat.common.addMembers")}
           </Button>
         </div>
       ) : null}
@@ -152,7 +150,7 @@ export function TextChannelSurface(props: SharedChannelSurfaceProps & {
       mobileBack={onNavigateParent}
       isPrivate={isPrivate}
       isReadOnly={isReadOnly}
-      leaveDescription={isPrivate ? PRIVATE_CHANNEL_LEAVE_DESCRIPTION : undefined}
+      leaveDescription={isPrivate ? t("chat.channel.leaveBotsDesc") : undefined}
       showLeave={canShowLeaveChannel}
       onLeave={handleLeaveChannel}
     />
@@ -170,6 +168,7 @@ export function TextChannelSurface(props: SharedChannelSurfaceProps & {
     onSetNotificationLevel,
     rightPanel,
     togglePanel,
+    t,
   ])
 
   return (

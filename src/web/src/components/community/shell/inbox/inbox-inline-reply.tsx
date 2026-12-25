@@ -3,9 +3,11 @@
 import { useState, type KeyboardEvent, type SubmitEvent } from "react"
 import { useAutoReloadBlocker } from "@/hooks/use-auto-reload-blocker"
 import { ComposerSendButton } from "../../messages/composer/composer-send-button"
+import { localizeErrorText } from "@/lib/api/client"
 import { ApiError, isAbortError } from "@/lib/errors"
 import { runWithAutoReloadBlocker } from "@/lib/service-worker/auto-reload-guard"
 import { cn } from "@/lib/utils"
+import { useT, translate } from "@/lib/i18n"
 
 export function generateReplyNonce(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -16,11 +18,11 @@ export function generateReplyNonce(): string {
 
 export function formatInlineReplyError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return "You're sending messages too quickly — wait a moment and try again."
-    if (error.message.trim()) return error.message
+    if (error.status === 429) return translate("app.reply.tooFast")
+    if (error.message.trim()) return localizeErrorText(error.message)
   }
-  if (error instanceof Error && error.message.trim()) return error.message
-  return "Could not send reply — try again."
+  if (error instanceof Error && error.message.trim()) return localizeErrorText(error.message)
+  return translate("app.reply.error")
 }
 
 export type InboxInlineReplyOutcome = void | { accepted?: boolean; error?: string }
@@ -42,6 +44,7 @@ export function InboxInlineReply({
   className?: string
   onSend: (content: string, nonce: string) => Promise<InboxInlineReplyOutcome>
 }) {
+  const t = useT()
   const [value, setValue] = useState("")
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -61,7 +64,7 @@ export function InboxInlineReply({
         const outcome = await onSend(payload, nonce)
         if (outcome && outcome.accepted === false) {
           setValue((current) => (current.length === 0 ? payload : current))
-          setErrorMessage(outcome.error ?? "Could not send reply — try again.")
+          setErrorMessage(outcome.error ?? t("app.reply.error"))
         }
       } catch (error) {
         if (isAbortError(error)) return
@@ -125,7 +128,7 @@ export function InboxInlineReply({
         <ComposerSendButton
           type="submit"
           testId={sendTestId}
-          ariaLabel="Send reply"
+          ariaLabel={t("app.reply.send")}
           disabled={!canSend}
         />
       </div>

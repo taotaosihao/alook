@@ -23,6 +23,7 @@ import type { MessageHeaderTitleState } from "./message-header"
 import { ConversationSurface } from "./conversation-surface"
 import { buildMessageListProps } from "./build-message-list-props"
 import { ChannelReadOnlyBanner, ChannelReadOnlyWriterNotice } from "./channel-read-only"
+import { useT } from "@/lib/i18n"
 
 export type SharedChannelSurfaceProps = {
   channelId: string
@@ -193,6 +194,7 @@ export function ChannelMessageSurfaceShell({
   secondary?: boolean
   passContextSheetType?: boolean
 }) {
+  const t = useT()
   const canWrite = canPost
   const isThread = subtype === "thread"
 
@@ -227,7 +229,7 @@ export function ChannelMessageSurfaceShell({
               embedded={embedded}
               {...(isThread ? {} : { secondary })}
               loadingPending={activeFeed.isLoading}
-              loadingPendingLabel={isThread ? "Loading thread" : "Loading conversation"}
+              loadingPendingLabel={isThread ? t("chat.channel.loadingThread") : t("chat.channel.loadingConversation")}
               header={header}
               messageListProps={{
                 ...buildMessageListProps(activeFeed),

@@ -1,17 +1,18 @@
 import type { AuditEvent, AuditKind } from "@/lib/community/models/audit"
+import { currentDateLocale, translate, type MessageKey } from "@/lib/i18n"
 
-const SUMMARY_BY_KIND: Record<AuditKind, string> = {
-  cli_invocation: "Ran an action",
-  tool_call: "Used a tool",
-  text: "Completed text output",
-  thinking: "Updated its reasoning",
-  turn_interrupt: "Stopping current reply",
-  wake_trigger: "Woke for a new message",
-  session_reset: "Fresh chat requested",
-  nap: "Started a fresh chat",
-  model_changed: "Model changed",
-  provider_changed: "AI agent changed",
-  error: "Encountered an error",
+const SUMMARY_BY_KIND: Record<AuditKind, MessageKey> = {
+  cli_invocation: "people.audit.ranAnAction",
+  tool_call: "people.audit.usedATool",
+  text: "people.audit.completedTextOutput",
+  thinking: "people.audit.updatedItsReasoning",
+  turn_interrupt: "people.audit.stoppingCurrentReply",
+  wake_trigger: "people.audit.wokeForANewMessage",
+  session_reset: "people.audit.freshChatRequested",
+  nap: "people.audit.startedAFreshChat",
+  model_changed: "people.audit.modelChanged",
+  provider_changed: "people.audit.aiAgentChanged",
+  error: "people.audit.encounteredAnError",
 }
 
 /**
@@ -32,42 +33,42 @@ export function summarizeAuditEvent(
     const reason = event.payload && typeof event.payload === "object" && "reason" in event.payload
       ? event.payload.reason
       : null
-    if (reason === "webhook") return "Woke for a trigger"
-    if (reason === "schedule") return "Woke for a scheduled task"
-    if (reason === "im") return "Woke for a chat message"
+    if (reason === "webhook") return translate("people.audit.wokeForATrigger")
+    if (reason === "schedule") return translate("people.audit.wokeForAScheduledTask")
+    if (reason === "im") return translate("people.audit.wokeForAChatMessage")
   }
-  return SUMMARY_BY_KIND[event.kind]
+  return translate(SUMMARY_BY_KIND[event.kind])
 }
 
-const ALOOK_ACTION_BY_SUBCOMMAND: Record<string, string> = {
-  send: "Sent a message",
-  externalSend: "Sent a message",
-  read: "Read channel history",
-  resolve: "Read channel history",
-  reactAdd: "Reacted to a message",
-  messagePropertyList: "Checked message details",
-  markSet: "Marked a message",
-  markRemove: "Unmarked a message",
-  markList: "Checked marked messages",
-  channelMember: "Checked channel members",
-  attachmentUpload: "Uploaded a file",
-  attachmentDownload: "Downloaded a file",
-  listMembers: "Checked server members",
-  listChannels: "Checked channels",
-  listFriends: "Checked friends",
-  friendRequest: "Sent a friend request",
-  friendRemove: "Removed a friend",
-  inboxPull: "Checked inbox",
-  inboxSnapshot: "Checked inbox",
-  profileBioUpdate: "Updated profile",
-  profileAvatarUpdate: "Updated profile",
-  commit: "Saved a note",
-  memoryCommit: "Saved a note",
-  pageWrite: "Updated a page",
-  pageUpload: "Uploaded a page",
-  pageRead: "Read a page",
-  pageList: "Checked pages",
-  nap: "Started a fresh chat",
+const ALOOK_ACTION_BY_SUBCOMMAND: Record<string, MessageKey> = {
+  send: "people.audit.sentAMessage",
+  externalSend: "people.audit.sentAMessage",
+  read: "people.audit.readChannelHistory",
+  resolve: "people.audit.readChannelHistory",
+  reactAdd: "people.audit.reactedToAMessage",
+  messagePropertyList: "people.audit.checkedMessageDetails",
+  markSet: "people.audit.markedAMessage",
+  markRemove: "people.audit.unmarkedAMessage",
+  markList: "people.audit.checkedMarkedMessages",
+  channelMember: "people.audit.checkedChannelMembers",
+  attachmentUpload: "people.audit.uploadedAFile",
+  attachmentDownload: "people.audit.downloadedAFile",
+  listMembers: "people.audit.checkedServerMembers",
+  listChannels: "people.audit.checkedChannels",
+  listFriends: "people.audit.checkedFriends",
+  friendRequest: "people.audit.sentAFriendRequest",
+  friendRemove: "people.audit.removedAFriend",
+  inboxPull: "people.audit.checkedInbox",
+  inboxSnapshot: "people.audit.checkedInbox",
+  profileBioUpdate: "people.audit.updatedProfile",
+  profileAvatarUpdate: "people.audit.updatedProfile",
+  commit: "people.audit.savedANote",
+  memoryCommit: "people.audit.savedANote",
+  pageWrite: "people.audit.updatedAPage",
+  pageUpload: "people.audit.uploadedAPage",
+  pageRead: "people.audit.readAPage",
+  pageList: "people.audit.checkedPages",
+  nap: "people.audit.startedAFreshChat",
 }
 
 export function formatAlookAuditCommand(payload: unknown): string {
@@ -75,27 +76,27 @@ export function formatAlookAuditCommand(payload: unknown): string {
     && typeof payload.subcommand === "string"
     ? payload.subcommand
     : null
-  if (!subcommand) return "Ran an action"
+  if (!subcommand) return translate("people.audit.ranAnAction")
   const propertyType = payload && typeof payload === "object" && "propertyType" in payload
     && (payload.propertyType === "emoji" || payload.propertyType === "tag" || payload.propertyType === "mark")
     ? payload.propertyType
     : null
   if (subcommand === "messagePropertySet") {
-    if (propertyType === "emoji") return "Reacted to a message"
-    if (propertyType === "mark") return "Marked a message"
-    if (propertyType === "tag") return "Tagged a message"
-    return "Updated a message"
+    if (propertyType === "emoji") return translate("people.audit.reactedToAMessage")
+    if (propertyType === "mark") return translate("people.audit.markedAMessage")
+    if (propertyType === "tag") return translate("people.audit.taggedAMessage")
+    return translate("people.audit.updatedAMessage")
   }
   if (subcommand === "messagePropertyRemove") {
-    if (propertyType === "emoji") return "Removed a reaction"
-    if (propertyType === "mark") return "Unmarked a message"
-    if (propertyType === "tag") return "Removed a tag"
-    return "Updated a message"
+    if (propertyType === "emoji") return translate("people.audit.removedAReaction")
+    if (propertyType === "mark") return translate("people.audit.unmarkedAMessage")
+    if (propertyType === "tag") return translate("people.audit.removedATag")
+    return translate("people.audit.updatedAMessage")
   }
   const mapped = ALOOK_ACTION_BY_SUBCOMMAND[subcommand]
-  if (mapped) return mapped
+  if (mapped) return translate(mapped)
   const words = wordsFromCamelCase(subcommand).trim()
-  return words ? `${words.slice(0, 1).toUpperCase()}${words.slice(1)}` : "Ran an action"
+  return words ? `${words.slice(0, 1).toUpperCase()}${words.slice(1)}` : translate("people.audit.ranAnAction")
 }
 
 export function formatAuditToolName(payload: unknown): string {
@@ -103,7 +104,7 @@ export function formatAuditToolName(payload: unknown): string {
     && typeof payload.name === "string"
     ? payload.name.trim().toLowerCase()
     : ""
-  return name || "tool"
+  return name || translate("people.bots.kindTool")
 }
 
 function wordsFromCamelCase(value: string): string {
@@ -112,7 +113,7 @@ function wordsFromCamelCase(value: string): string {
 
 export function formatAuditPreviewTime(iso: string): string {
   const date = new Date(iso)
-  return date.toLocaleTimeString(undefined, {
+  return date.toLocaleTimeString(currentDateLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   })

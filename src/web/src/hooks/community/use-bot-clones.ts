@@ -14,6 +14,7 @@ import type { BotsResourceResponse } from "@/lib/community/bots/bots"
 import { resolveOwnedBotSessionModelMeta } from "@/lib/community/rail/active-sessions-model"
 import { isViewerOwnedBotProfile } from "@/lib/community/social/bot-ownership"
 import { communityKeys } from "@/lib/query-keys"
+import { translate } from "@/lib/i18n"
 
 const EMPTY_BOT_CLONES: readonly BotCloneSummary[] = Object.freeze([])
 
@@ -73,7 +74,7 @@ export function useBotWorkingBadgeState(
     : 0
   const isWorking = runtimeState.isWorking || activeTaskCount > 0
   const statusEmoji = runtimeState.statusEmoji?.trim() || null
-  const statusLabel = runtimeState.statusText?.trim() || "Working"
+  const statusLabel = runtimeState.statusText?.trim() || translate("chat.work.working")
 
   return {
     isBot: true,

@@ -17,6 +17,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { tid } from "@/lib/community/testids"
 import type { Member } from "@/lib/community/models/people"
+import { useT, type MessageKey } from "@/lib/i18n"
 import { Avatar } from "../community-avatar"
 import { HiddenBotBadge } from "../members/hidden-bot-badge"
 
@@ -24,38 +25,38 @@ type TrustTab = "access" | "notifications" | "ownership"
 
 const POLICY_OPTIONS: ReadonlyArray<{
   value: ServerPolicyScope
-  label: string
-  inviteHint: string
-  privateChannelHint: string
+  labelKey: MessageKey
+  inviteHintKey: MessageKey
+  privateChannelHintKey: MessageKey
 }> = [
   {
     value: "everyone",
-    label: "Anyone in this server",
-    inviteHint: "Members, admins, and the owner can create invite links.",
-    privateChannelHint: "Any member can start a private channel and invite others into it.",
+    labelKey: "app.settings.trust.everyone",
+    inviteHintKey: "app.settings.trust.everyoneInvite",
+    privateChannelHintKey: "app.settings.trust.everyonePrivate",
   },
   {
     value: "admins_only",
-    label: "Only admins & owner",
-    inviteHint: "Only admins and the server owner can create new invite links.",
-    privateChannelHint: "Only admins and the server owner can start new private channels.",
+    labelKey: "app.settings.trust.admins",
+    inviteHintKey: "app.settings.trust.adminsInvite",
+    privateChannelHintKey: "app.settings.trust.adminsPrivate",
   },
 ]
 
 const DEFAULT_NOTIFICATION_OPTIONS: ReadonlyArray<{
   value: ServerDefaultNotificationLevel
-  label: string
-  hint: string
+  labelKey: MessageKey
+  hintKey: MessageKey
 }> = [
   {
     value: "all",
-    label: "All messages",
-    hint: "Notify members and wake bots for every new message unless overridden.",
+    labelKey: "app.notif.all",
+    hintKey: "app.settings.trust.allHint",
   },
   {
     value: "mentions",
-    label: "Only @mentions",
-    hint: "Only notify members and wake bots when someone mentions @them or replies, unless overridden.",
+    labelKey: "app.notif.mentions",
+    hintKey: "app.settings.trust.mentionsHint",
   },
 ]
 
@@ -132,6 +133,7 @@ export function ServerSettingsTrust({
   }) => void
   onTransferOwnership?: (targetUserId: string, targetName: string) => void
 }) {
+  const t = useT()
   const [activeTab, setActiveTab] = useState<TrustTab>("access")
   const [searchQuery, setSearchQuery] = useState("")
   const [transferTarget, setTransferTarget] = useState<Member | null>(null)
@@ -165,7 +167,7 @@ export function ServerSettingsTrust({
             className="min-w-0 gap-1.5 text-xs sm:text-sm"
           >
             <Shield className="size-3.5 shrink-0" />
-            <span className="truncate">Access</span>
+            <span className="truncate">{t("app.settings.trust.access")}</span>
           </TabsTrigger>
           <TabsTrigger
             value="notifications"
@@ -173,7 +175,7 @@ export function ServerSettingsTrust({
             className="min-w-0 gap-1.5 text-xs sm:text-sm"
           >
             <Bell className="size-3.5 shrink-0" />
-            <span className="truncate">Alerts</span>
+            <span className="truncate">{t("app.settings.trust.alerts")}</span>
           </TabsTrigger>
           <TabsTrigger
             value="ownership"
@@ -181,28 +183,28 @@ export function ServerSettingsTrust({
             className="min-w-0 gap-1.5 text-xs sm:text-sm"
           >
             <KeyRound className="size-3.5 shrink-0" />
-            <span className="truncate">Owner</span>
+            <span className="truncate">{t("app.role.owner")}</span>
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="access" className="space-y-8 outline-none">
           <PolicyRadioSection
-            title="Who can invite new people"
-            description={`Choose who is allowed to create invite links for ${serverName || "this server"}.`}
+            title={t("app.settings.trust.whoInvite")}
+            description={t("app.settings.trust.inviteDesc", { server: serverName || t("app.thisServer") })}
             value={invitePolicy}
             disabled={!onUpdatePolicies || savingPolicy}
-            options={POLICY_OPTIONS.map((o) => ({ value: o.value, label: o.label, hint: o.inviteHint }))}
+            options={POLICY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey), hint: t(o.inviteHintKey) }))}
             onValueChange={(value) => {
               if (value === "everyone" || value === "admins_only") onUpdatePolicies?.({ invitePolicy: value })
             }}
           />
 
           <PolicyRadioSection
-            title="Who can start private channels"
-            description="Control whether everyone or only admins can create new rooms inside private categories."
+            title={t("app.settings.trust.whoPrivate")}
+            description={t("app.settings.trust.whoPrivateDesc")}
             value={privateChannelCreatePolicy}
             disabled={!onUpdatePolicies || savingPolicy}
-            options={POLICY_OPTIONS.map((o) => ({ value: o.value, label: o.label, hint: o.privateChannelHint }))}
+            options={POLICY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey), hint: t(o.privateChannelHintKey) }))}
             onValueChange={(value) => {
               if (value === "everyone" || value === "admins_only") onUpdatePolicies?.({ privateChannelCreatePolicy: value })
             }}
@@ -212,9 +214,9 @@ export function ServerSettingsTrust({
             <CardContent className="flex items-start gap-3">
               <MessageSquareLock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 space-y-1">
-                <div className="text-sm font-medium text-foreground">Private channels stay private</div>
+                <div className="text-sm font-medium text-foreground">{t("app.settings.trust.stayPrivate")}</div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Even admins and the server owner cannot read messages in a private channel unless someone invites them in.
+                  {t("app.settings.trust.stayPrivateDesc")}
                 </p>
               </div>
             </CardContent>
@@ -223,11 +225,11 @@ export function ServerSettingsTrust({
 
         <TabsContent value="notifications" className="space-y-6 outline-none">
           <PolicyRadioSection
-            title="Default notifications for members and bots"
-            description={`Sets the starting alert and bot wake level for everyone in ${serverName || "this server"} who has not set an override yet.`}
+            title={t("app.settings.trust.defaultNotif")}
+            description={t("app.settings.trust.notifDesc", { server: serverName || t("app.thisServer") })}
             value={defaultNotificationLevel}
             disabled={!onUpdatePolicies || savingPolicy}
-            options={DEFAULT_NOTIFICATION_OPTIONS}
+            options={DEFAULT_NOTIFICATION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey), hint: t(o.hintKey) }))}
             onValueChange={(value) => {
               if (value === "all" || value === "mentions") onUpdatePolicies?.({ defaultNotificationLevel: value })
             }}
@@ -235,14 +237,14 @@ export function ServerSettingsTrust({
 
           <Card size="sm" className="bg-muted/35">
             <CardContent className="text-xs leading-relaxed text-muted-foreground">
-              Applies to both members and bots without a personal override. When set to Only @mentions, bots only receive messages and wake up when @mentioned or replied to. Override anytime under Server Settings → Notifications.
+              {t("app.settings.trust.appliesNote")}
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="ownership" className="space-y-6 outline-none">
           <section className="space-y-3">
-            <h3 className="text-sm font-medium text-foreground">Current owner</h3>
+            <h3 className="text-sm font-medium text-foreground">{t("app.settings.trust.currentOwner")}</h3>
             <Card size="sm">
               <CardContent className="flex items-center gap-3">
                 {currentOwner ? (
@@ -258,17 +260,17 @@ export function ServerSettingsTrust({
                         {currentOwner.name}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        Full control of this server
+                        {t("app.settings.trust.fullControl")}
                       </div>
                     </div>
                   </>
                 ) : (
                   <div className="min-w-0 flex-1 text-sm text-muted-foreground">
-                    Server owner
+                    {t("app.settings.trust.serverOwner")}
                   </div>
                 )}
                 <Badge variant="secondary" className="shrink-0 gap-1">
-                  <KeyRound className="size-3" /> Owner
+                  <KeyRound className="size-3" /> {t("app.role.owner")}
                 </Badge>
               </CardContent>
             </Card>
@@ -277,9 +279,9 @@ export function ServerSettingsTrust({
           {isOwner ? (
             <section className="space-y-3">
               <div className="space-y-1">
-                <h3 className="text-sm font-medium text-foreground">Transfer ownership</h3>
+                <h3 className="text-sm font-medium text-foreground">{t("app.settings.trust.transfer")}</h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Hand full control to another human member. You will become an Admin and will no longer be able to delete this server.
+                  {t("app.settings.trust.transferDesc")}
                 </p>
               </div>
               <div className="relative">
@@ -291,8 +293,8 @@ export function ServerSettingsTrust({
                     setSearchQuery(next)
                     onSearchMembers?.(next)
                   }}
-                  placeholder="Search members to transfer to"
-                  aria-label="Search members to transfer to"
+                  placeholder={t("app.settings.trust.search")}
+                  aria-label={t("app.settings.trust.search")}
                   className="h-11 pl-8 sm:h-9"
                 />
               </div>
@@ -301,8 +303,8 @@ export function ServerSettingsTrust({
                   {transferCandidates.length === 0 ? (
                     <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                       {searchQuery.trim()
-                        ? "No matching human members found."
-                        : "Invite another human member to transfer ownership."}
+                        ? t("app.settings.trust.noMatch")
+                        : t("app.settings.trust.inviteFirst")}
                     </div>
                   ) : (
                     transferCandidates.map((member) => (
@@ -335,7 +337,7 @@ export function ServerSettingsTrust({
                           disabled={!onTransferOwnership || transferPending}
                           onClick={() => setTransferTarget(member)}
                         >
-                          Transfer
+                          {t("app.settings.trust.transferButton")}
                         </Button>
                       </div>
                     ))
@@ -346,7 +348,7 @@ export function ServerSettingsTrust({
           ) : (
             <Card size="sm" className="bg-muted/35">
               <CardContent className="text-xs leading-relaxed text-muted-foreground">
-                Only the server owner can transfer ownership or delete this server.
+                {t("app.settings.trust.ownerOnly")}
               </CardContent>
             </Card>
           )}
@@ -356,9 +358,9 @@ export function ServerSettingsTrust({
       <ConfirmDialog
         open={transferTarget !== null}
         onOpenChange={(open) => { if (!open) setTransferTarget(null) }}
-        title={`Transfer ownership to ${transferTarget?.name ?? "this member"}?`}
-        description={`"${serverName}" will belong to ${transferTarget?.name ?? "this member"}, including the ability to delete the server. You will become an Admin.`}
-        confirmLabel="Transfer ownership"
+        title={t("app.settings.trust.transferTitle", { name: transferTarget?.name ?? t("app.thisMember") })}
+        description={t("app.settings.trust.transferConfirmDesc", { server: serverName, name: transferTarget?.name ?? t("app.thisMember") })}
+        confirmLabel={t("app.settings.trust.transfer")}
         confirmVariant="destructive"
         onConfirm={() => {
           if (transferTarget) {

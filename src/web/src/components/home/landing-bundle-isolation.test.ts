@@ -70,7 +70,7 @@ const FORBIDDEN_INTERNAL_PREFIXES: readonly {
 ]
 
 // Baseline after PR #1631: 111 static internal modules (down from 319 on pre-fix main).
-const MAX_STATIC_INTERNAL_MODULES = 140
+const MAX_STATIC_INTERNAL_MODULES = 145
 
 function toPosix(path: string): string {
   return path.split(sep).join("/")
@@ -239,5 +239,10 @@ describe("landing page static bundle isolation contract", () => {
       visited.size,
       `Static reachable internal modules for '/' grew to ${visited.size} (limit: ${MAX_STATIC_INTERNAL_MODULES}). Check new eager imports in app/layout.tsx or components/home/.`,
     ).toBeLessThanOrEqual(MAX_STATIC_INTERNAL_MODULES)
+  })
+
+  it("keeps the full translation dictionaries out of '/'", () => {
+    const { visited } = scanStaticGraph(WEB_SRC_ROOT, LANDING_ENTRY_FILES)
+    expect([...visited].filter((file) => /\/i18n\/messages\/(?:en|zh)\.ts$/.test(file))).toEqual([])
   })
 })

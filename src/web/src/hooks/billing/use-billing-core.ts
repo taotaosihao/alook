@@ -13,6 +13,7 @@ import { stripeAmountToMajorUnit } from "@/lib/billing/currency"
 import type { DisplayReadProof } from "@/lib/community/navigation/display-window-persistence"
 
 import { readBillingReturn, type BillingReturn } from "@/lib/billing/billing-return"
+import { translate } from "@/lib/i18n"
 
 export { readBillingReturn, type BillingReturn }
 
@@ -238,8 +239,8 @@ export function useBillingCore(
         lock: null,
         redirecting: false,
         actionError: action.kind === "checkout"
-          ? "Couldn't open checkout. Try again to resume your purchase."
-          : "Couldn't open billing management. Try again.",
+          ? translate("app.billing.checkoutError")
+          : translate("app.billing.portalError"),
       }))
       void query.refetch({ cancelRefetch: false })
     }
@@ -276,7 +277,7 @@ export function useBillingCore(
     } catch (error) {
       try { original.assertView() } catch { return }
       if (!isAbortError(error) && ui.get().lock === lock) {
-        ui.setState((prev) => ({ ...prev, actionError: "Couldn't cancel the scheduled plan change. Refresh status and try again." }))
+        ui.setState((prev) => ({ ...prev, actionError: translate("app.billing.cancelChangeError") }))
         void query.refetch({ cancelRefetch: false })
       }
     } finally {

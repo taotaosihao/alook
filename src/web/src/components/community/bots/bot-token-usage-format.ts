@@ -5,6 +5,8 @@ import {
   type ModelPricing,
 } from "@alook/shared"
 import type { BotSummary, BotTokenUsage, BotUsageDay } from "@/hooks/community/use-bots"
+import { translate } from "@/lib/i18n"
+import { dateFormatter } from "@/lib/i18n/intl-format"
 
 export type UsageWindowDays = 7 | 30
 export type UsageMetricMode = "tokens" | "active_time"
@@ -160,20 +162,20 @@ export function formatEstimatedDayCost(
 
 export function formatModelRateLine(pricing: ModelPricing): string {
   const fmt = (rate: number) => `$${Number(rate.toFixed(4))}`
-  const parts = [`${fmt(pricing.inputPerM)} in`, `${fmt(pricing.outputPerM)} out`]
+  const parts = [translate("people.bots.rateIn", { rate: fmt(pricing.inputPerM) }), translate("people.bots.rateOut", { rate: fmt(pricing.outputPerM) })]
   if (pricing.cacheReadPerM > 0 || pricing.cacheWritePerM > 0) {
-    parts.push(`${fmt(pricing.cacheReadPerM)} read`)
-    if (pricing.cacheWritePerM > 0) parts.push(`${fmt(pricing.cacheWritePerM)} write`)
+    parts.push(translate("people.bots.rateRead", { rate: fmt(pricing.cacheReadPerM) }))
+    if (pricing.cacheWritePerM > 0) parts.push(translate("people.bots.rateWrite", { rate: fmt(pricing.cacheWritePerM) }))
   }
   return `${parts.join(" · ")} / 1M`
 }
 
 const EXACT_FMT = new Intl.NumberFormat(undefined)
-const DAY_FMT = new Intl.DateTimeFormat(undefined, {
+const DAY_FMT = {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
-})
+} as const
 
 export function formatExactTokens(value: number): string {
   return EXACT_FMT.format(value)
@@ -199,29 +201,31 @@ export function formatCompactTokens(value: number): string {
 }
 
 export function formatActiveDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "0m"
+  if (!Number.isFinite(ms) || ms <= 0) return translate("people.bots.durationNone")
   const totalSeconds = Math.round(ms / 1000)
-  if (totalSeconds < 60) return `${Math.max(1, totalSeconds)}s`
+  if (totalSeconds < 60) return translate("people.bots.durationSeconds", { seconds: Math.max(1, totalSeconds) })
   const totalMinutes = Math.round(totalSeconds / 60)
-  if (totalMinutes < 60) return `${totalMinutes}m`
+  if (totalMinutes < 60) return translate("people.bots.durationMinutes", { minutes: totalMinutes })
   const hours = Math.floor(totalMinutes / 60)
   const mins = totalMinutes % 60
-  if (hours >= 100) return `${EXACT_FMT.format(hours)}h`
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  if (hours >= 100) return translate("people.bots.durationHours", { hours: EXACT_FMT.format(hours) })
+  return mins > 0
+    ? translate("people.bots.durationHoursMinutes", { hours, minutes: mins })
+    : translate("people.bots.durationHours", { hours })
 }
 
 export function formatMetricValue(metric: DailyUsageMetric, mode: "compact" | "exact" = "exact"): string {
-  if (metric === null) return "No data"
+  if (metric === null) return translate("people.bots.noData")
   return mode === "compact" ? formatCompactTokens(metric) : formatExactTokens(metric)
 }
 
 export function formatUsageDayLabel(day: string): string {
   const parsed = new Date(`${day}T00:00:00.000Z`)
-  return Number.isNaN(parsed.getTime()) ? day : DAY_FMT.format(parsed)
+  return Number.isNaN(parsed.getTime()) ? day : dateFormatter(DAY_FMT).format(parsed)
 }
 
 export function formatBreakdownModelLabel(model: string | null): string {
-  return model ?? "Default model"
+  return model ?? translate("people.bots.defaultModel")
 }
 
 export function hasAnyActiveTime(usage: BotTokenUsage | undefined): boolean {

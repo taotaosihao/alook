@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -48,8 +49,8 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  cancelLabel = "Cancel",
-  confirmLabel = "Remove",
+  cancelLabel: cancelLabelProp,
+  confirmLabel: confirmLabelProp,
   loadingLabel,
   confirmVariant = "destructive",
   loading = false,
@@ -63,7 +64,10 @@ export function ConfirmDialog({
   showLoadingSpinner = false,
   children,
 }: ConfirmDialogProps) {
-  const actionLabel = loading ? (loadingLabel ?? `${confirmLabel}...`) : confirmLabel;
+  const t = useT()
+  const cancelLabel = cancelLabelProp ?? t("app.cancel");
+  const confirmLabel = confirmLabelProp ?? t("app.remove");
+  const actionLabel = loading ? (loadingLabel ?? t("app.actionPending", { action: confirmLabel })) : confirmLabel;
   const spinner = loading && showLoadingSpinner
     ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
     : null;
@@ -143,16 +147,17 @@ export function UnsavedChangesDialog({
   onKeepEditing: () => void;
   onDiscard: () => void;
 }) {
+  const t = useT()
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onKeepEditing();
       }}
-      title="Discard unsaved changes?"
-      description="Your changes haven't been saved yet. If you close now, they will be lost."
-      cancelLabel="Keep editing"
-      confirmLabel="Discard"
+      title={t("app.unsaved.title")}
+      description={t("app.unsaved.desc")}
+      cancelLabel={t("app.unsaved.keep")}
+      confirmLabel={t("app.unsaved.discard")}
       confirmVariant="destructive"
       onConfirm={onDiscard}
     />

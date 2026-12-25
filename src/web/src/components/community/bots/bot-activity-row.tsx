@@ -23,6 +23,9 @@ import {
   formatAuditToolName,
 } from "@/lib/community/bots/audit-event-summary"
 import { formatImSenderLabel } from "@/lib/community/private-events"
+import { translate, useT, currentDateLocale, type MessageKey } from "@/lib/i18n"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { localizedProviderMeta } from "./webhook-provider-copy"
 
 export function BotActivityRow({ event }: { event: AuditEvent }) {
   return (
@@ -33,7 +36,7 @@ export function BotActivityRow({ event }: { event: AuditEvent }) {
     >
       <time
         dateTime={event.createdAt}
-        title={new Date(event.createdAt).toLocaleString()}
+        title={new Date(event.createdAt).toLocaleString(currentDateLocale())}
         className="font-mono text-[11px] tabular-nums text-muted-foreground/70"
       >
         {formatClock(event.createdAt)}
@@ -59,23 +62,23 @@ function KindTag({ kind }: { kind: AuditKind }) {
 }
 
 function kindMeta(kind: AuditKind): { label: string; tone: string } {
-  if (kind === "cli_invocation") return { label: "action", tone: "text-foreground/70" }
-  if (kind === "tool_call") return { label: "tool", tone: "text-muted-foreground" }
-  if (kind === "text") return { label: "text", tone: "text-foreground/70" }
-  if (kind === "turn_interrupt") return { label: "stop", tone: "text-foreground/70" }
-  if (kind === "wake_trigger") return { label: "event", tone: "text-foreground/70" }
-  if (kind === "session_reset") return { label: "reset", tone: "text-foreground/70" }
-  if (kind === "nap") return { label: "reset", tone: "text-foreground/70" }
-  if (kind === "model_changed") return { label: "model", tone: "text-foreground/70" }
-  if (kind === "provider_changed") return { label: "AI agent", tone: "text-foreground/70" }
-  if (kind === "error") return { label: "error", tone: "text-destructive" }
-  return { label: "think", tone: "text-muted-foreground/70" }
+  if (kind === "cli_invocation") return { label: translate("people.bots.kindAction"), tone: "text-foreground/70" }
+  if (kind === "tool_call") return { label: translate("people.bots.kindTool"), tone: "text-muted-foreground" }
+  if (kind === "text") return { label: translate("people.bots.kindText"), tone: "text-foreground/70" }
+  if (kind === "turn_interrupt") return { label: translate("people.bots.kindStop"), tone: "text-foreground/70" }
+  if (kind === "wake_trigger") return { label: translate("people.bots.kindEvent"), tone: "text-foreground/70" }
+  if (kind === "session_reset") return { label: translate("people.bots.kindReset"), tone: "text-foreground/70" }
+  if (kind === "nap") return { label: translate("people.bots.kindReset"), tone: "text-foreground/70" }
+  if (kind === "model_changed") return { label: translate("people.bots.kindModel"), tone: "text-foreground/70" }
+  if (kind === "provider_changed") return { label: translate("people.bots.kindAgent"), tone: "text-foreground/70" }
+  if (kind === "error") return { label: translate("people.bots.kindError"), tone: "text-destructive" }
+  return { label: translate("people.bots.kindThink"), tone: "text-muted-foreground/70" }
 }
 
-const lifecycleText: Partial<Record<AuditKind, { lead: string; detail: string }>> = {
-  turn_interrupt: { lead: "Stopping", detail: "— waiting for the current reply to finish." },
-  session_reset: { lead: "Fresh chat requested", detail: "— the bot will start clean on its next message." },
-  nap: { lead: "Started a fresh chat", detail: "— will begin clean on the next message." },
+const lifecycleText: Partial<Record<AuditKind, { leadKey: MessageKey; detailKey: MessageKey }>> = {
+  turn_interrupt: { leadKey: "people.bots.stopping", detailKey: "people.bots.waitingForTheCurrentReplyTo" },
+  session_reset: { leadKey: "people.bots.freshChatRequested", detailKey: "people.bots.theBotWillStartCleanOn" },
+  nap: { leadKey: "people.bots.startedAFreshChat", detailKey: "people.bots.willBeginCleanOnTheNext" },
 }
 
 function formatWakeChannelRef(rawChannel: string, seq?: number | null): string {
@@ -91,6 +94,7 @@ function formatWakeChannelRef(rawChannel: string, seq?: number | null): string {
 }
 
 function RowBody({ event }: { event: AuditEvent }) {
+  const t = useT()
   if (event.kind === "cli_invocation") {
     const action = formatAlookAuditCommand(event.payload)
     return (
@@ -115,8 +119,8 @@ function RowBody({ event }: { event: AuditEvent }) {
   const lifecycle = lifecycleText[event.kind]
   if (lifecycle) {
     return (
-      <TruncatedAuditLog fullText={`${lifecycle.lead} ${lifecycle.detail}`} data-testid={`bot-activity-event-${event.kind}`}>
-        <span>{lifecycle.lead}</span>{" "}<span className="text-muted-foreground">{lifecycle.detail}</span>
+      <TruncatedAuditLog fullText={`${t(lifecycle.leadKey)} ${t(lifecycle.detailKey)}`} data-testid={`bot-activity-event-${event.kind}`}>
+        <span>{t(lifecycle.leadKey)}</span>{" "}<span className="text-muted-foreground">{t(lifecycle.detailKey)}</span>
       </TruncatedAuditLog>
     )
   }
@@ -155,10 +159,10 @@ function RowBody({ event }: { event: AuditEvent }) {
       message?: string
       model?: string | null
     } | null
-    const message = p?.message || "Something went wrong"
+    const message = p?.message || t("people.bots.somethingWentWrong")
     // The code/scope is the machine detail; the model names the common
     // bad-model culprit inline. Both muted so the message reads first.
-    const detail = p?.model ? `${p?.code ?? "error"} · ${p.model}` : p?.code ?? p?.scope ?? "error"
+    const detail = p?.model ? `${p?.code ?? t("people.bots.kindError")} · ${p.model}` : p?.code ?? p?.scope ?? t("people.bots.kindError")
     return (
       <TruncatedAuditLog
         fullText={`${message} · ${detail}`}
@@ -187,10 +191,10 @@ function RowBody({ event }: { event: AuditEvent }) {
     if (p?.reason === "im") {
       const platformLabel =
         p.platform && Object.hasOwn(BOT_WEBHOOK_PROVIDER_META, p.platform)
-          ? BOT_WEBHOOK_PROVIDER_META[p.platform as BotWebhookProvider].label
-          : p.triggerName?.trim() || "Messaging"
+          ? localizedProviderMeta(p.platform as BotWebhookProvider).label
+          : p.triggerName?.trim() || t("people.bots.messaging")
       const chatLabel = p.chatLabel?.trim() || null
-      const senderLabel = p.senderLabel?.trim() || "Unknown sender"
+      const senderLabel = p.senderLabel?.trim() || t("people.bots.unknownSender")
       const displaySenderLabel = formatImSenderLabel(senderLabel) || senderLabel
       const summary = p.summary?.trim() || ""
       const header = chatLabel
@@ -221,64 +225,61 @@ function RowBody({ event }: { event: AuditEvent }) {
         p.provider &&
         p.provider !== "generic" &&
         Object.hasOwn(BOT_WEBHOOK_PROVIDER_META, p.provider)
-          ? BOT_WEBHOOK_PROVIDER_META[p.provider as BotWebhookProvider].label
+          ? localizedProviderMeta(p.provider as BotWebhookProvider).label
           : null
-      const triggerName = p.triggerName?.trim() || "Trigger"
+      const triggerName = p.triggerName?.trim() || t("people.bots.trigger")
       const showProvider = Boolean(
         providerLabel && providerLabel.toLowerCase() !== triggerName.toLowerCase(),
       )
       const source = showProvider ? `${providerLabel} · ${triggerName}` : triggerName
       const summary = p.summary?.trim() || ""
-      const detail = summary ? `Triggered by ${source} — ${summary}` : `Triggered by ${source}`
+      const detail = summary ? t("people.bots.triggeredBySourceSummary", { source, summary }) : t("people.bots.triggeredBySource", { source })
       return (
         <TruncatedAuditLog fullText={detail} data-testid="bot-activity-event-wake_trigger">
-          <span className="text-muted-foreground">Triggered by</span>{" "}
-          {showProvider ? (
-            <>
-              {providerLabel} <span className="text-muted-foreground/60">·</span> {triggerName}
-            </>
-          ) : (
-            triggerName
-          )}
-          {summary ? (
-            <>
-              {" "}
-              <span className="text-muted-foreground/60">—</span>{" "}
-              <span className="text-muted-foreground">{summary}</span>
-            </>
-          ) : null}
+          <span className="text-muted-foreground">
+            {richMessage(t(summary ? "people.bots.triggeredBySourceSummary" : "people.bots.triggeredBySource"), {
+              source: (
+                <span className="text-foreground">
+                  {showProvider ? <>{providerLabel} <span className="text-muted-foreground/60">·</span> {triggerName}</> : triggerName}
+                </span>
+              ),
+              summary,
+            })}
+          </span>
         </TruncatedAuditLog>
       )
     }
     if (p?.reason === "schedule") {
-      const title = p.title?.trim() || "Scheduled task"
+      const title = p.title?.trim() || t("people.bots.scheduledTask")
       const rawChannel = p.channel?.trim() || null
       const channelLabel = rawChannel ? formatWakeChannelRef(rawChannel, p.seq) : null
       const detail = channelLabel
-        ? `Scheduled · ${title} in ${channelLabel}`
-        : `Scheduled · ${title}`
+        ? t("people.bots.scheduledTitleInChannel", { title, channel: channelLabel })
+        : t("people.bots.scheduledTitle", { title })
       return (
         <TruncatedAuditLog fullText={detail} data-testid="bot-activity-event-wake_trigger">
-          <span className="text-muted-foreground">Scheduled</span>{" "}
-          <span className="text-muted-foreground/60">·</span> {title}
-          {channelLabel ? (
-            <>
-              {" "}
-              <span className="text-muted-foreground">in</span> {channelLabel}
-            </>
-          ) : null}
+          <span className="text-muted-foreground">
+            {richMessage(t(channelLabel ? "people.bots.scheduledTitleInChannel" : "people.bots.scheduledTitle"), {
+              title: <span className="text-foreground">{title}</span>,
+              channel: <span className="text-foreground">{channelLabel}</span>,
+            })}
+          </span>
         </TruncatedAuditLog>
       )
     }
-    const sender = p?.senderHandle ?? "Sender unavailable"
+    const sender = p?.senderHandle ?? t("people.bots.senderUnavailable")
     const rawChannel = p?.channel?.trim() || null
-    const channelLabel = rawChannel ? formatWakeChannelRef(rawChannel, p?.seq) : "Conversation unavailable"
-    const verb = p?.reason === "mention" ? "Mentioned by" : "Woken by"
-    const detail = `${verb} ${sender} in ${channelLabel}`
+    const channelLabel = rawChannel ? formatWakeChannelRef(rawChannel, p?.seq) : t("people.bots.conversationUnavailable")
+    const wokenKey = p?.reason === "mention" ? "people.bots.mentionedBy" : "people.bots.wokenBy"
+    const detail = t(wokenKey, { sender, channel: channelLabel })
     return (
       <TruncatedAuditLog fullText={detail} data-testid="bot-activity-event-wake_trigger">
-        <span className="text-muted-foreground">{verb}</span> {sender}{" "}
-        <span className="text-muted-foreground">in</span> {channelLabel}
+        <span className="text-muted-foreground">
+          {richMessage(t(wokenKey), {
+            sender: <span className="text-foreground">{sender}</span>,
+            channel: <span className="text-foreground">{channelLabel}</span>,
+          })}
+        </span>
       </TruncatedAuditLog>
     )
   }
@@ -288,13 +289,13 @@ function RowBody({ event }: { event: AuditEvent }) {
   const chars = p?.chars ?? countCodepoints(text)
   const omittedChars = truncated ? Math.max(0, chars - countCodepoints(text)) : 0
   const fullText = omittedChars > 0
-    ? `${text}\n… ${omittedChars} character${omittedChars === 1 ? "" : "s"} not retained in the activity log`
+    ? `${text}\n… ${t(omittedChars === 1 ? "people.bots.omittedOne" : "people.bots.omittedMany", { count: omittedChars })}`
     : text
   if (event.kind === "text") {
     return (
       <div className="flex min-w-0 items-center gap-2" data-testid="bot-activity-event-text">
-        <TruncatedAuditLog fullText={fullText}>{text || "Text unavailable"}</TruncatedAuditLog>
-        {truncated && <span className="shrink-0 text-[11px] text-muted-foreground">Truncated</span>}
+        <TruncatedAuditLog fullText={fullText}>{text || t("people.bots.textUnavailable")}</TruncatedAuditLog>
+        {truncated && <span className="shrink-0 text-[11px] text-muted-foreground">{t("people.bots.truncated")}</span>}
       </div>
     )
   }
@@ -319,6 +320,7 @@ function TruncatedAuditLog({
   className?: string
   "data-testid"?: string
 }) {
+  const t = useT()
   const mobile = useIsMobile()
   const trigger = (
     <button
@@ -338,7 +340,7 @@ function TruncatedAuditLog({
     <Dialog>
       <DialogTrigger render={trigger} />
       <DialogContent>
-        <DialogTitle className="pr-11">Activity details</DialogTitle>
+        <DialogTitle className="pr-11">{t("people.bots.activityDetails")}</DialogTitle>
         <ScrollArea
           className="rounded-none"
           viewportProps={{ "data-testid": tid.botActivityDetail }}

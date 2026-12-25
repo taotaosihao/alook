@@ -20,10 +20,11 @@ import {
   DocTaskItem,
   DocTaskList,
 } from "@/lib/community/doc/doc-tiptap-extensions"
+import { translate, useT, type MessageKey } from "@/lib/i18n"
 
 export interface SlashCommandItem {
   id: string
-  label: string
+  labelKey: MessageKey
   hint: string
   keywords: string
   run: (editor: Editor) => void
@@ -32,42 +33,42 @@ export interface SlashCommandItem {
 const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
   {
     id: "h1",
-    label: "Heading 1",
+    labelKey: "chat.page.heading1",
     hint: "#",
     keywords: "heading h1 title",
     run: (editor) => editor.chain().focus().toggleHeading({ level: 1 }).run(),
   },
   {
     id: "h2",
-    label: "Heading 2",
+    labelKey: "chat.page.heading2",
     hint: "##",
     keywords: "heading h2 section",
     run: (editor) => editor.chain().focus().toggleHeading({ level: 2 }).run(),
   },
   {
     id: "h3",
-    label: "Heading 3",
+    labelKey: "chat.page.heading3",
     hint: "###",
     keywords: "heading h3 subsection",
     run: (editor) => editor.chain().focus().toggleHeading({ level: 3 }).run(),
   },
   {
     id: "bullet",
-    label: "Bullet list",
+    labelKey: "chat.page.bulletList",
     hint: "-",
     keywords: "bullet list ul",
     run: (editor) => editor.chain().focus().toggleBulletList().run(),
   },
   {
     id: "ordered",
-    label: "Numbered list",
+    labelKey: "chat.page.numberedList",
     hint: "1.",
     keywords: "ordered number list ol",
     run: (editor) => editor.chain().focus().toggleOrderedList().run(),
   },
   {
     id: "task",
-    label: "Task list",
+    labelKey: "chat.page.taskList",
     hint: "[ ]",
     keywords: "task todo check checklist",
     run: (editor) => {
@@ -79,14 +80,14 @@ const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     id: "quote",
-    label: "Quote",
+    labelKey: "chat.page.quote",
     hint: ">",
     keywords: "quote blockquote",
     run: (editor) => editor.chain().focus().toggleBlockquote().run(),
   },
   {
     id: "callout-note",
-    label: "Note callout",
+    labelKey: "chat.page.noteCallout",
     hint: "[!NOTE]",
     keywords: "note callout info alert",
     run: (editor) => {
@@ -99,7 +100,7 @@ const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     id: "callout-warning",
-    label: "Warning callout",
+    labelKey: "chat.page.warningCallout",
     hint: "[!WARNING]",
     keywords: "warning alert caution callout",
     run: (editor) => {
@@ -112,14 +113,14 @@ const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     id: "code",
-    label: "Code block",
+    labelKey: "chat.block.codeBlock",
     hint: "```",
     keywords: "code block pre fence",
     run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
   },
   {
     id: "table",
-    label: "Table",
+    labelKey: "chat.block.table",
     hint: "3×2",
     keywords: "table grid columns",
     run: (editor) => {
@@ -129,9 +130,9 @@ const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
           {
             type: "tableRow",
             content: [
-              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: "Column 1" }] }] },
-              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: "Column 2" }] }] },
-              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: "Column 3" }] }] },
+              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: translate("chat.page.column", { number: 1 }) }] }] },
+              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: translate("chat.page.column", { number: 2 }) }] }] },
+              { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: translate("chat.page.column", { number: 3 }) }] }] },
             ],
           },
           {
@@ -148,7 +149,7 @@ const DOC_SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     id: "divider",
-    label: "Divider",
+    labelKey: "chat.page.divider",
     hint: "---",
     keywords: "divider hr rule line",
     run: (editor) => editor.chain().focus().setHorizontalRule().run(),
@@ -169,7 +170,7 @@ function detectSlashTrigger(editor: Editor, container: HTMLElement | null): Slas
   const { $from } = selection
   if (!$from.parent.isTextblock || $from.parent.type.name === "codeBlock") return null
   const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0")
-  const match = textBefore.match(/(?:^|\s)\/([a-z0-9-]*)$/i)
+  const match = textBefore.match(/(?:^|\s)\/([a-z0-9\u4e00-\u9fff-]*)$/i)
   if (!match) return null
   const query = match[1] ?? ""
   const slashLen = query.length + 1
@@ -207,6 +208,7 @@ export function useAlookDocEditor({
   getMarkdownRef?: React.RefObject<(() => string) | null>
   onSave: () => void
 }) {
+  const t = useT()
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
   const [linkDraftOpen, setLinkDraftOpen] = useState(false)
@@ -227,9 +229,9 @@ export function useAlookDocEditor({
     const q = slash.query.trim().toLowerCase()
     if (!q) return DOC_SLASH_COMMANDS
     return DOC_SLASH_COMMANDS.filter(
-      (item) => item.label.toLowerCase().includes(q) || item.keywords.includes(q),
+      (item) => t(item.labelKey).toLowerCase().includes(q) || item.keywords.includes(q),
     )
-  }, [slash])
+  }, [slash, t])
 
   const stateRef = useRef<{
     onSave: () => void
@@ -277,7 +279,7 @@ export function useAlookDocEditor({
     content: initialContent,
     editorProps: {
       attributes: {
-        "aria-label": "Document body",
+        "aria-label": t("chat.page.docBody"),
         spellcheck: "true",
       },
       handleKeyDown: (_view, event) => {

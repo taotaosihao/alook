@@ -3,10 +3,11 @@
 import { PageLoadingOverlay } from "@/components/community/pages/page-loading-overlay"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import { tid } from "@/lib/community/testids"
+import { translate } from "@/lib/i18n"
 
 const alookDocSheetSurfaceLazy = createPreloadableLazy(
   () => import("./alook-doc-sheet-body").then((mod) => mod.AlookDocSheetSurface),
-  () => <PageLoadingOverlay compact label="Opening Doc…" testId={tid.openArtifactStatus} />,
+  () => <PageLoadingOverlay compact label={translate("chat.page.openingDoc")} testId={tid.openArtifactStatus} />,
 )
 
 export const LazyAlookDocSheetSurface = alookDocSheetSurfaceLazy.Component

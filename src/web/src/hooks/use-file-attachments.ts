@@ -13,6 +13,7 @@ import {
   replaceComposerAttachmentSessionFile,
   transferComposerAttachmentSession,
 } from "../lib/community/messages/composer-attachment-session";
+import { useT } from "@/lib/i18n"
 
 export type PendingFile = {
   /** Stable for the lifetime of a same-tab Community attachment draft. */
@@ -122,6 +123,7 @@ function cancelPreparations(queued: ReadonlyMap<string, PreparationLease>) { for
 function pendingDraft(draft: AttachmentDraftFile): PendingFile { return { ...draft, thumbnailUrl: null, thumbnailBlob: null, preparing: true }; }
 
 export function useFileAttachments(draftSessionScope?: string) {
+  const t = useT()
   const client = useQueryClient();
   const id = useMemo(() => createDraftId(), []);
   const key = useMemo(() => ["application", "attachment-preparation", id], [id]);
@@ -182,11 +184,11 @@ export function useFileAttachments(draftSessionScope?: string) {
               if (activeScope) removeComposerAttachmentSessionFiles(activeScope, [draftId]);
               toast.error(
                 error instanceof OversizedAttachmentError
-                  ? `"${file.name}" exceeds ${Math.floor(MAX_ATTACHMENT_SIZE_BYTES / 1024 / 1024)} MB limit`
-                  : `Could not read "${file.name}" — save it locally and try again`,
+                  ? t("chat.media.exceeds", { name: file.name, size: Math.floor(MAX_ATTACHMENT_SIZE_BYTES / 1024 / 1024) })
+                  : t("chat.media.readFailed", { name: file.name }),
               );
             } else {
-              toast.error(`Could not prepare "${effectiveFile.name}" for upload`);
+              toast.error(t("chat.media.prepareFailed", { name: effectiveFile.name }));
               prepared = { draftId, file: effectiveFile, thumbnailUrl: null, thumbnailBlob: null, preparationFailed: true };
             }
           }
@@ -256,15 +258,15 @@ export function useFileAttachments(draftSessionScope?: string) {
     const { scope } = state;
     const valid = files.filter((file) => {
       if (file.size <= MAX_ATTACHMENT_SIZE_BYTES) return true;
-      toast.error(`"${file.name}" exceeds ${Math.floor(MAX_ATTACHMENT_SIZE_BYTES / 1024 / 1024)} MB limit`); return false;
+      toast.error(t("chat.media.exceeds", { name: file.name, size: Math.floor(MAX_ATTACHMENT_SIZE_BYTES / 1024 / 1024) })); return false;
     });
     if (!valid.length) return;
-    if (state.files.length + valid.length > MAX_ATTACHMENTS_PER_MESSAGE) { toast.error(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files`); return; }
+    if (state.files.length + valid.length > MAX_ATTACHMENTS_PER_MESSAGE) { toast.error(t("chat.media.tooMany", { count: MAX_ATTACHMENTS_PER_MESSAGE })); return; }
     const drafts = valid.map((file) => ({ draftId: createDraftId(), file }));
     if (scope) {
       const result = appendComposerAttachmentSession(scope, drafts);
-      if (result.evictedScopes > 0) toast.info("Older attachment drafts were cleared to free memory");
-      if (!result.accepted) { toast.error("These files exceed the attachment draft memory limit"); return; }
+      if (result.evictedScopes > 0) toast.info(t("chat.media.draftsCleared"));
+      if (!result.accepted) { toast.error(t("chat.media.draftLimit")); return; }
     }
     const preparedDrafts: PreparationDraft[] = drafts.map((draft) => ({
       ...draft,
@@ -272,7 +274,7 @@ export function useFileAttachments(draftSessionScope?: string) {
     }));
     protocol.setState((current) => ({ ...current, files: [...current.files, ...drafts.map(pendingDraft)], queued: new Map([...current.queued, ...drafts.map((draft) => [draft.draftId, { generation: state.generation, controller: new AbortController() }] as const)]) }));
     await queuePreparation(preparedDrafts, state.generation);
-  }, [protocol, queuePreparation]);
+  }, [protocol, queuePreparation, t]);
   useLayoutEffect(() => {
     if (protocol.get().scope !== draftSessionScope) {
       const previous = protocol.get();
@@ -308,9 +310,9 @@ export function useFileAttachments(draftSessionScope?: string) {
     });
     assert();
     const files = protocol.get().files;
-    if (files.some((file) => file.preparationFailed)) throw new Error("Attachment preparation failed");
+    if (files.some((file) => file.preparationFailed)) throw new Error(t("chat.media.prepFailed"));
     return files;
-  }, [client, key, protocol]);
+  }, [client, key, protocol, t]);
   const handleFileSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>) => { if (event.target.files) void addPendingFiles(Array.from(event.target.files)).catch(() => undefined); event.target.value = ""; }, [addPendingFiles]);
   const removePendingFile = useCallback((index: number) => {
     const state = protocol.get(), removed = state.files[index];
@@ -330,9 +332,9 @@ export function useFileAttachments(draftSessionScope?: string) {
     protocol.setState((state) => ({ ...state, dragging: false, dragDepth: 0 }));
     const { files, directoryNames } = extractDroppedFiles(event.dataTransfer);
     for (const name of directoryNames) {
-      toast.error(`Cannot upload folder "${name}"`);
+      toast.error(t("chat.media.noFolder", { name }));
     }
     if (files.length) void addPendingFiles(files, { materialize: true }).catch(() => undefined);
-  }, [addPendingFiles, protocol]);
+  }, [addPendingFiles, protocol, t]);
   return { pendingFiles, readPendingFiles: () => protocol.get().files, clearPendingFiles, transferPendingFiles, restorePendingFiles, awaitPendingFiles, fileInputRef, addPendingFiles, handleFileSelect, removePendingFile, dragging, handleDragEnter, handleDragLeave, handleDragOver, handleDrop };
 }

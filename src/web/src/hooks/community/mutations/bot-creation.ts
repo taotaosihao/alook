@@ -7,6 +7,7 @@ import { useCommunityCommandMutation } from "../use-community-command-mutation"
 import { useCommunityMutationOrigin } from "../community-origin"
 import { publishCommunityMessageFields } from "@/lib/community-db/sync"
 import { invalidateBotSurfaces } from "../use-bots"
+import { translate } from "@/lib/i18n"
 
 export type ApprovalDecisionInput = {
   requestId: string
@@ -26,7 +27,7 @@ export function useBotCreationDecision() {
         { method: "PATCH", body: JSON.stringify({ decision }) },
       )
       const botCreation = BotCreationPayloadSchema.parse(data.botCreation)
-      if (botCreation.requestId !== requestId) throw new Error("The request changed. Reload this conversation before trying again.")
+      if (botCreation.requestId !== requestId) throw new Error(translate("people.errors.requestChanged"))
       origin.assert(original)
       await completeCommunityPublication(client, () => publishCommunityMessageFields(client, messageId, { botCreation }, { token: original }))
       return { botCreation }

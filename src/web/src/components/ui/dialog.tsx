@@ -4,6 +4,7 @@ import * as React from "react"
 import { Drawer as DialogPrimitive } from "@base-ui/react/drawer"
 
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useHoverCapable } from "@/hooks/use-hover-capable"
@@ -80,6 +81,7 @@ function DialogContent({
   overlayStyle?: React.CSSProperties
   disableContentAnimation?: boolean
 }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const mergedRef = useOverlayPopupRef(popupRef, ref)
@@ -127,14 +129,14 @@ function DialogContent({
                 render={<TooltipTrigger render={closeButton} />}
               >
                 <XIcon />
-                <span className="sr-only">Close</span>
+                <span className="sr-only">{t("app.close")}</span>
               </DialogPrimitive.Close>
-              <TooltipContent>Close</TooltipContent>
+              <TooltipContent>{t("app.close")}</TooltipContent>
             </Tooltip>
           ) : (
             <DialogPrimitive.Close data-slot="dialog-close" render={closeButton}>
               <XIcon />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{t("app.close")}</span>
             </DialogPrimitive.Close>
           )
         )}
@@ -162,6 +164,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
 }) {
+  const t = useT()
   return (
     <div
       data-slot="dialog-footer"
@@ -174,7 +177,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
+          {t("app.close")}
         </DialogPrimitive.Close>
       )}
     </div>

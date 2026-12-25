@@ -22,6 +22,7 @@ import { LazyProfileCard as ProfileCard } from "../social/profile-card-lazy"
 import type { useShellProfileController } from "./user-bar/use-shell-profile-controller"
 import type { ResolvedThemeScope } from "@/lib/theme/pack-contract"
 import { ThemeScopeProvider } from "@/lib/theme/theme-scope"
+import { useT } from "@/lib/i18n"
 
 const loadShellOverlaysBundle = () => import("./shell-overlays-bundle")
 
@@ -73,6 +74,7 @@ export function ShellFrameOverlays({
   suppressProfileCard?: boolean
   serverThemeScope?: ResolvedThemeScope | null
 }) {
+  const t = useT()
   const settingsTitleId = useId()
   const { profile, currentUser } = controller
   const pendingAvatarCrop = controller.pendingAvatarCrop
@@ -80,9 +82,9 @@ export function ShellFrameOverlays({
   const handlePreviewError = useCallback(() => {
     if (hasAvailableDocumentUpdate()) return
     closePreview()
-    toast.error("Couldn’t load the image preview. Open the image to try again.")
+    toast.error(t("app.shell.previewError"))
     discoverAndToastDocumentUpdate(toast, "alook-lightbox-update")
-  }, [closePreview])
+  }, [closePreview, t])
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false)
   const hasOverlayAboveForwarded = Boolean(
     controller.activePage || controller.attachmentPreview || controller.preview,
@@ -174,7 +176,7 @@ export function ShellFrameOverlays({
                 <SettingsDialogSkeleton
                   onClose={() => controller.onUserSettingsOpenChange(false)}
                   titleId={settingsTitleId}
-                  label="User settings"
+                  label={t("app.userSettings")}
                 />
               ),
             }}

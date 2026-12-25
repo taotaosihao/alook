@@ -16,6 +16,7 @@ import {
   type RenderTask,
 } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { tid } from "@/lib/community/testids"
+import { useT, translate } from "@/lib/i18n"
 
 export const MAX_PDF_CANVAS_PIXELS = 4_000_000
 
@@ -62,9 +63,9 @@ type DocumentState =
 
 function pdfErrorMessage(error: unknown): string {
   if (error instanceof Error && error.name === "PasswordException") {
-    return "Password-protected PDFs aren’t supported yet"
+    return translate("chat.media.pdfPassword")
   }
-  return "Couldn’t render this PDF"
+  return translate("chat.media.pdfFailed")
 }
 
 function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
@@ -93,6 +94,7 @@ function PdfPage({
   pageNumber: number
   availableWidth: number
 }) {
+  const t = useT()
   const containerRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [nearby, setNearby] = useAtom(useCreateAtom(false))
@@ -174,18 +176,18 @@ function PdfPage({
     <section
       ref={containerRef}
       data-testid={tid.pdfPreviewPage(pageNumber)}
-      aria-label={`Page ${pageNumber}`}
+      aria-label={t("chat.media.pdfPage", { page: pageNumber })}
       className="relative w-full overflow-hidden rounded-lg bg-background shadow-(--e1)"
       style={{ aspectRatio }}
     >
       {status === "loading" && (
         <div
           role="status"
-          aria-label={`Loading page ${pageNumber}`}
+          aria-label={t("chat.media.pdfPageLoading", { page: pageNumber })}
           aria-busy="true"
           className="absolute inset-0 flex flex-col gap-3 p-6"
         >
-          <span className="sr-only">Loading page {pageNumber}…</span>
+          <span className="sr-only">{t("chat.media.pdfPageLoadingDots", { page: pageNumber })}</span>
           <Skeleton aria-hidden="true" className="h-5 w-1/3 rounded" />
           <Skeleton aria-hidden="true" className="h-3.5 w-full rounded" />
           <Skeleton aria-hidden="true" className="h-3.5 w-11/12 rounded" />
@@ -195,12 +197,12 @@ function PdfPage({
       )}
       {status === "error" && (
         <div role="alert" className="absolute inset-0 flex flex-col px-4">
-          <EmptyState icon={FileWarning} label={`Couldn’t render page ${pageNumber}`} />
+          <EmptyState icon={FileWarning} label={t("chat.media.pdfPageFailed", { page: pageNumber })} />
         </div>
       )}
       <canvas
         ref={canvasRef}
-        aria-label={`Rendered page ${pageNumber}`}
+        aria-label={t("chat.media.pdfPageReady", { page: pageNumber })}
         className={status === "ready" ? "block h-auto w-full" : "invisible block h-auto w-full"}
       />
     </section>
@@ -228,6 +230,7 @@ function PdfPages({ document }: { document: PDFDocumentProxy }) {
 }
 
 export function PdfPreview({ data }: { data: Uint8Array<ArrayBuffer> }) {
+  const t = useT()
   const [state, setState] = useAtom(useCreateAtom<DocumentState>({
     status: "loading",
     document: null,
@@ -282,11 +285,11 @@ export function PdfPreview({ data }: { data: Uint8Array<ArrayBuffer> }) {
         <div
           data-testid={tid.pdfPreviewStatus}
           role="status"
-          aria-label="Loading PDF"
+          aria-label={t("chat.media.pdfLoading")}
           aria-busy="true"
           className="p-4"
         >
-          <span className="sr-only">Loading PDF…</span>
+          <span className="sr-only">{t("chat.media.pdfLoadingDots")}</span>
           <div aria-hidden="true" className="mx-auto flex w-full max-w-5xl flex-col gap-4">
             <div className="aspect-8.5/11 w-full space-y-3 rounded-lg bg-background p-6 shadow-(--e1)">
               <Skeleton className="h-5 w-1/3 rounded" />

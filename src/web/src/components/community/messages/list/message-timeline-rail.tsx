@@ -13,6 +13,7 @@ import { EntityIcon } from "@/components/community/entity-icon"
 import { avatarInitial } from "@/lib/community/media/avatar"
 import { useCanonicalCommunityIdentity } from "@/lib/community-db/projections"
 import { Message } from "../message"
+import { useT, translate } from "@/lib/i18n"
 
 const HEAVY_SYNTAX = /(?:`{3,}|~{3,})|\$\$|\\\(|\\\[|!\[|\/c\/invite\/|https?:\/\/\S+/i
 
@@ -21,12 +22,12 @@ function messageFallbackSnippet(m: Msg | undefined): string | undefined {
   const text = messagePreviewText(m).trim()
   if (text) return text
   const n = m.attachments?.length ?? 0
-  return n === 1 ? "Attachment" : n > 1 ? `${n} attachments` : undefined
+  return n === 1 ? translate("chat.common.attachment") : n > 1 ? translate("chat.work.attachments", { count: n }) : undefined
 }
 
 function buildSafePreviewMsg(anchor: TimelineAnchor, hasExternalProfile: boolean): RenderMsg {
   const root = anchor.rootMessage
-  const raw = root ? (root.deletedAt ? "Original message deleted" : (root.content ?? "")) : (anchor.externalText?.trim() || "Referenced message")
+  const raw = root ? (root.deletedAt ? translate("chat.msg.originalDeleted") : (root.content ?? "")) : (anchor.externalText?.trim() || translate("chat.msg.referenced"))
   const hasRich = Boolean(
     root && (root.deletedAt || root.attachments?.length || root.embeds?.length || root.pages?.length
       || root.forwarded || root.workTurn || root.decisionCard || root.approval
@@ -34,7 +35,7 @@ function buildSafePreviewMsg(anchor: TimelineAnchor, hasExternalProfile: boolean
   )
   const content = root && !hasRich && !HEAVY_SYNTAX.test(raw) && raw.trim()
     ? raw
-    : (root?.deletedAt ? "Original message deleted" : ((root ? messageFallbackSnippet(root) : raw) || "Referenced message"))
+    : (root?.deletedAt ? translate("chat.msg.originalDeleted") : ((root ? messageFallbackSnippet(root) : raw) || translate("chat.msg.referenced")))
         .replace(/https?:\/\/|\/c\/invite\//gi, "")
   return {
     id: anchor.id, type: "chat", seq: root?.seq, grouped: false, createdAt: root?.createdAt, content,
@@ -110,6 +111,7 @@ function TimelinePreviewCard({
 export const MessageTimelineRail = memo(function MessageTimelineRail({
   timeline, capsuleHeight, viewerUserId, resolveUserName,
 }: { timeline: MessageTimelineState; capsuleHeight: number; viewerUserId?: string; resolveUserName?: (userId: string) => string }) {
+  const t = useT()
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const { anchors, activeId, highlightedId, focusedId, previewAnchor, previewTopPx, engaged, onPreview, onSelectAnchor, onWheelRail } = timeline
   if (!timeline.visible || anchors.length === 0) return null
@@ -139,7 +141,7 @@ export const MessageTimelineRail = memo(function MessageTimelineRail({
       <div
         ref={toolbarRef}
         role="toolbar"
-        aria-label="Conversation timeline"
+        aria-label={t("chat.msg.timeline")}
         aria-orientation="vertical"
         className="flex w-full flex-col items-end"
         onPointerLeave={() => onPreview("leave")}
@@ -159,7 +161,9 @@ export const MessageTimelineRail = memo(function MessageTimelineRail({
               data-highlighted={anchor.id === highlightedId ? "true" : undefined}
               tabIndex={anchor.id === rovingId ? 0 : -1}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`Timeline ${index + 1} of ${anchors.length}: ${anchor.author}${summary ? `, ${summary}` : ""}`}
+              aria-label={summary
+                ? t("chat.msg.timelineItemSummary", { index: index + 1, total: anchors.length, author: anchor.author, summary })
+                : t("chat.msg.timelineItem", { index: index + 1, total: anchors.length, author: anchor.author })}
               onPointerEnter={(e) => { if (e.pointerType !== "touch") onPreview({ id: anchor.id, kind: "hover" }) }}
               onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) onPreview({ id: anchor.id, kind: "focus" }) }}
               onClick={() => onSelectAnchor(anchor)}

@@ -19,6 +19,14 @@ import {
 import { preloadThemePack } from "@/lib/theme/theme-styles"
 import { cn } from "@/lib/utils"
 import styles from "./server-settings-theme.module.css"
+import { richMessage } from "@/lib/i18n/rich-message"
+import { useT, type MessageKey } from "@/lib/i18n"
+
+const PACK_DESCRIPTION_KEYS: Readonly<Record<string, MessageKey>> = {
+  technostalgia: "app.settings.theme.technostalgia",
+  shipmas: "app.settings.theme.shipmas",
+  "ai-builders": "app.settings.theme.aiBuilders",
+}
 
 function ThemePackSwatch({ swatch }: { swatch: ThemePackSwatchSpec }) {
   const vars = {
@@ -83,18 +91,19 @@ export function ServerSettingsAdminTheme({
   saving?: boolean
   onUpdateTheme?: (theme: string | null) => void
 }) {
+  const t = useT()
   const activePackId = resolveServerThemePackId(serverTheme)
   const packs = THEME_PACKS
 
   return (
     <div className="space-y-4">
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Sets the default theme for <span className="font-medium text-foreground">{serverName}</span> and its invite page.
+        {richMessage(t("app.settings.theme.adminDesc"), { server: <span className="font-medium text-foreground">{serverName}</span> })}
       </p>
 
       <div
         role="radiogroup"
-        aria-label="Server theme"
+        aria-label={t("app.settings.theme.aria")}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       >
         {packs.map((pack) => {
@@ -125,17 +134,17 @@ export function ServerSettingsAdminTheme({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                    <span>{pack.id === DEFAULT_THEME_PACK_ID ? "Default" : pack.label}</span>
+                    <span>{pack.id === DEFAULT_THEME_PACK_ID ? t("app.settings.theme.default") : pack.label}</span>
                     {pack.supportedModes.length === 1 && (
                       <Badge variant="outline" className="px-1.5 py-0 text-xs">
-                        {pack.supportedModes[0] === "dark" ? "Dark" : "Light"}
+                        {pack.supportedModes[0] === "dark" ? t("settings.appearance.theme.dark") : t("settings.appearance.theme.light")}
                       </Badge>
                     )}
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {pack.id === DEFAULT_THEME_PACK_ID
-                      ? "Follows each member's own theme."
-                      : pack.description}
+                      ? t("app.settings.theme.follows")
+                      : PACK_DESCRIPTION_KEYS[pack.id] ? t(PACK_DESCRIPTION_KEYS[pack.id]) : pack.description}
                   </p>
                 </div>
                 {selected && (
@@ -156,7 +165,7 @@ export function ServerSettingsAdminTheme({
         <CardContent className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
           <Palette className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            Members keep their own rail and account bar, and can opt out under Personal → Appearance.
+            {t("app.settings.theme.membersNote")}
           </span>
         </CardContent>
       </Card>
@@ -173,6 +182,7 @@ export function ServerSettingsPersonalAppearance({
   serverName: string
   serverTheme?: string | null
 }) {
+  const t = useT()
   const optedOut = useServerThemeOptOut(serverId)
   const serverPackId = resolveServerThemePackId(serverTheme)
   const serverPack = getThemePack(serverPackId)
@@ -184,14 +194,14 @@ export function ServerSettingsPersonalAppearance({
         <CardContent className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="text-sm font-medium text-foreground">
-              Show this server&apos;s custom theme
+              {t("app.settings.theme.show")}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Only affects how <span className="font-medium text-foreground">{serverName}</span> looks on this device. Turn off to always use your personal Alook theme here.
+              {richMessage(t("app.settings.theme.showDesc"), { server: <span className="font-medium text-foreground">{serverName}</span> })}
             </p>
           </div>
           <Switch
-            aria-label="Show this server's custom theme"
+            aria-label={t("app.settings.theme.show")}
             checked={!optedOut}
             onCheckedChange={(checked) => setServerThemeOptOut(serverId, !checked)}
             className="mt-0.5"
@@ -205,9 +215,9 @@ export function ServerSettingsPersonalAppearance({
           <span>
             {hasCustomServerTheme
               ? optedOut
-                ? `Custom theme hidden for you — viewing ${serverName} in your personal Alook theme.`
-                : `${serverName} uses the ${serverPack.label} theme. Turn this off anytime to switch back to your personal Alook theme.`
-              : `${serverName} currently uses the default Alook theme. If an admin enables a custom theme later, this switch controls whether you see it.`}
+                ? t("app.settings.theme.hidden", { server: serverName })
+                : t("app.settings.theme.uses", { server: serverName, theme: serverPack.label })
+              : t("app.settings.theme.usesDefault", { server: serverName })}
           </span>
         </CardContent>
       </Card>

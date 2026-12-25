@@ -18,7 +18,7 @@ import { useBots } from "@/hooks/community/use-bots"
 import { useCommunityMutationOrigin } from "@/hooks/community/community-origin"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
 import { CommunityApiError, isAbortError } from "@/lib/errors"
-import { useT } from "@/lib/i18n"
+import { useT, currentDateLocale } from "@/lib/i18n"
 import { EmptyState } from "../empty-state"
 
 const todosPath = "/api/community/todos"
@@ -35,7 +35,7 @@ type TodoCommand =
   | { kind: "retry-reminder"; id: string }
   | { kind: "delete"; id: string }
 
-const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+const dateTime = (iso: string) => new Date(iso).toLocaleString(currentDateLocale(), { dateStyle: "medium", timeStyle: "short" })
 const noWarnings: string[] = []
 
 /** Reopening without a time drops an unsent reminder, so an upcoming one is sent back. */

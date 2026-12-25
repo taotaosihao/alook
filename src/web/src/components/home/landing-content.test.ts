@@ -11,7 +11,6 @@ import staticContractInput8 from "../../app/(home)/page.tsx?raw"
 import staticContractInput10 from "../../app/layout.tsx?raw"
 import staticContractInput11 from "../../lib/seo/site-metadata.ts?raw"
 import staticContractInput12 from "../../app/(auth)/layout.tsx?raw"
-import staticContractInput13 from "../../app/(auth)/sign-in/sign-in-gallery.tsx?raw"
 import staticContractInput17 from "../../app/_og/render-og-image.tsx?raw"
 import staticContractInput18 from "../layout/public-layout.tsx?raw"
 import staticContractInput31 from "../../../public/manifest.json?raw"
@@ -20,6 +19,7 @@ import staticContractInput33 from "../../../../desktop/src-tauri/Cargo.toml?raw"
 import staticContractInput34 from "../../../../../assets/social-preview/github-card.html?raw"
 import staticContractInput35 from "../../../../../assets/social-preview/readme-banner.html?raw"
 import staticContractInput36 from "../../../../../assets/social-preview/twitter-banner.html?raw"
+import { enMessages } from "@/lib/i18n/messages/en"
 import { describe, expect, it } from "vitest"
 import { BRAND_DESCRIPTION, BRAND_SLOGAN, BRAND_TITLE } from "@/lib/brand-copy"
 import {
@@ -206,8 +206,8 @@ describe("landing content contract", () => {
     expect(staticContractInput11).toContain('url: "/favicon.ico", type: "image/x-icon"')
     expect(staticContractInput11).toContain('url: "/apple-touch-icon.png", sizes: "180x180"')
     expect(staticContractInput12).toContain("description: BRAND_SLOGAN")
-    expect(staticContractInput13).toContain('label: "Bring your own agents"')
-    expect(staticContractInput13).toContain('description: "Use your own computer and existing agent subscriptions."')
+    expect(enMessages["app.auth.gallery.machine"]).toBe("Bring your own agents")
+    expect(enMessages["app.auth.gallery.machineDesc"]).toBe("Use your own computer and existing agent subscriptions.")
     expect(staticContractInput17).toContain("BRAND_SLOGAN")
     expect(staticContractInput18).toContain("BRAND_SLOGAN")
     const manifest = JSON.parse(staticContractInput31)

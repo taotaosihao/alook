@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 const WEEK_INLINE_PLACEHOLDERS: ReadonlyArray<{
   colIndex: number
@@ -21,11 +22,12 @@ const WEEK_INLINE_PLACEHOLDERS: ReadonlyArray<{
 ]
 
 export function ScheduleWeekInlineSkeleton() {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
       aria-busy="true"
-      aria-label="Updating week tasks"
+      aria-label={t("people.schedule.updatingWeekTasks")}
       data-schedule-inline-skeleton="week"
       className="pointer-events-none absolute inset-0 z-20 grid grid-cols-7"
     >
@@ -48,11 +50,12 @@ export function ScheduleWeekInlineSkeleton() {
 }
 
 export function ScheduleAgendaInlineSkeleton() {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
       aria-busy="true"
-      aria-label="Updating schedule list"
+      aria-label={t("people.schedule.updatingScheduleList")}
       data-schedule-inline-skeleton="agenda"
       className="flex flex-col divide-y divide-border/50"
     >
@@ -97,11 +100,12 @@ export function SchedulePageSkeleton({
   onBack?: () => void
   reserveBackSlot?: boolean
 } = {}) {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
       aria-busy="true"
-      aria-label="Loading schedule"
+      aria-label={t("people.schedule.loadingSchedule")}
       className="flex min-h-0 flex-1 flex-col bg-background"
     >
       <header className="relative shrink-0 border-b border-border/55 px-4 py-2.5 sm:px-6 sm:py-3">
@@ -113,7 +117,7 @@ export function SchedulePageSkeleton({
                   variant="ghost"
                   size="icon-sm"
                   className="shrink-0 text-muted-foreground hover:text-foreground sm:hidden"
-                  aria-label="Back"
+                  aria-label={t("schedule.back")}
                   onClick={onBack}
                 >
                   <ChevronLeft className="size-5" />

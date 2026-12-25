@@ -59,6 +59,7 @@ import {
   startOptimisticWorkLiveTurn,
   waitForWorkTurnFinalized,
 } from "@/stores/community/work-stream"
+import { translate } from "@/lib/i18n"
 
 export type SendWorkTurnInput = {
   channelId: string
@@ -583,12 +584,12 @@ export async function sendWorkTurnLocalFirst(
         void queryClient.invalidateQueries({ queryKey: communityKeys.workThreads(), exact: true })
         void hydrateFromLocalWorkSnapshot(queryClient, channelId, machineId)
         throw new ApiError(
-          extractLocalErrorMessage(localRes.body, "This thread is already working on a request"),
+          extractLocalErrorMessage(localRes.body, translate("chat.work.busy")),
           409,
         )
       }
       if (!shouldFallbackLocalCommandToCloud(localRes.status)) {
-        throw new ApiError(extractLocalErrorMessage(localRes.body, "Failed to send prompt"), localRes.status)
+        throw new ApiError(extractLocalErrorMessage(localRes.body, translate("chat.work.sendFailed")), localRes.status)
       }
     } else {
       for (const id of collectUnpersistedPriorTerminals()) {
@@ -696,7 +697,7 @@ export async function sendWorkTurnLocalFirst(
           })
         }
         void queryClient.invalidateQueries({ queryKey: communityKeys.workThreads(), exact: true })
-        toastApiError(err, "Failed to send prompt")
+        toastApiError(err, translate("chat.work.sendFailed"))
       }
 
       void (async () => {
@@ -746,10 +747,10 @@ export async function sendWorkTurnLocalFirst(
       if (!localRes.ok) {
         if (localRes.status === 409) {
           void queryClient.invalidateQueries({ queryKey: communityKeys.workThreads(), exact: true })
-          throw new ApiError(extractLocalErrorMessage(localRes.body, "This task has already finished"), 409)
+          throw new ApiError(extractLocalErrorMessage(localRes.body, translate("chat.work.finished")), 409)
         }
         if (!shouldFallbackLocalCommandToCloud(localRes.status)) {
-          throw new ApiError(extractLocalErrorMessage(localRes.body, "Couldn't send your follow-up"), localRes.status)
+          throw new ApiError(extractLocalErrorMessage(localRes.body, translate("chat.work.followUpFailed")), localRes.status)
         }
       } else {
         void apiFetch<SendWorkTurnResult>(
@@ -777,7 +778,7 @@ export async function sendWorkTurnLocalFirst(
                 )
               }
               void queryClient.invalidateQueries({ queryKey: communityKeys.workThreads(), exact: true })
-              toastApiError(err, "Failed to send prompt")
+              toastApiError(err, translate("chat.work.sendFailed"))
             }
           })
         return { mode: "steer", turnId: activeTurnId, steerId, localDispatched: true }
@@ -815,10 +816,10 @@ export async function respondWorkInputLocalFirst(
     if (!localRes.ok) {
       if (localRes.status === 409) {
         void queryClient.invalidateQueries({ queryKey: communityKeys.workThreads(), exact: true })
-        throw new ApiError(extractLocalErrorMessage(localRes.body, "This task has already finished"), 409)
+        throw new ApiError(extractLocalErrorMessage(localRes.body, translate("chat.work.finished")), 409)
       }
       if (!shouldFallbackLocalCommandToCloud(localRes.status)) {
-        throw new ApiError(extractLocalErrorMessage(localRes.body, "Failed to send response"), localRes.status)
+        throw new ApiError(extractLocalErrorMessage(localRes.body, translate("chat.work.responseFailed")), localRes.status)
       }
     } else {
       patchWorkLiveTurnMeta(channelId, body.turnId, { pendingInput: null, sessionPhase: "running" })

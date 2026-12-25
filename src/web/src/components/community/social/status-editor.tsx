@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { EmojiPickerPopover } from "../messages/emoji-picker"
 import { STATUS_PRESETS, matchingPreset, hasStatus } from "./status-presets"
+import { useT } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 export { hasStatus } from "./status-presets"
 
@@ -29,6 +31,7 @@ export function StatusEditor({
   side?: "top" | "bottom" | "left" | "right"
   align?: "start" | "center" | "end"
 }) {
+  const t = useT()
   const [open, setOpen] = useAtom(useCreateAtom(false))
   const [draftText, setDraftText] = useAtom(useCreateAtom(text ?? ""))
 
@@ -62,7 +65,7 @@ export function StatusEditor({
               ].join(" ")}
             >
               <span className="text-base">{preset.emoji}</span>
-              <span>{preset.text}</span>
+              <span>{displayStatusText(preset.emoji, preset.text)}</span>
             </Button>
           ))}
         </div>
@@ -74,7 +77,7 @@ export function StatusEditor({
           <EmojiPickerPopover side="top" align="start" onPick={(e) => onChange(e, draftTextTrimmed() || null)}>
             <Button variant="ghost" size="icon"
               className="grid size-8 shrink-0 place-items-center rounded-md border border-border text-base hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              aria-label="Choose emoji"
+              aria-label={t("people.social.chooseEmoji")}
             >
               {emoji || "🙂"}
             </Button>
@@ -88,7 +91,7 @@ export function StatusEditor({
               commitText()
               setBoth(false)
             }}
-            placeholder="Custom status…"
+            placeholder={t("people.social.customStatus")}
             maxLength={MAX_STATUS_TEXT_LENGTH}
             className="h-8"
           />
@@ -98,7 +101,7 @@ export function StatusEditor({
             onClick={() => { onChange(null, null); setBoth(false) }}
             className="h-auto justify-start p-0 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rounded"
           >
-            <X className="size-3.5" /> Clear status
+            <X className="size-3.5" />{" "}{t("people.social.clearStatus")}
           </Button>
         )}
       </PopoverContent>

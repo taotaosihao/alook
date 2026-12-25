@@ -1,12 +1,8 @@
-import {
-  createContext,
-  destroyContext,
-  domToForeignObjectSvg,
-  type Options as ModernScreenshotOptions,
-} from "modern-screenshot"
+import { createContext, destroyContext, domToForeignObjectSvg, type Options as ModernScreenshotOptions } from "modern-screenshot"
 import { renderFaceSvg } from "@/lib/avatar/face"
 import { BRAND_CJK_FONT_FAMILY, matchesUnicodeRange } from "@/lib/brand-cjk-font"
 import { syncShareStickerFrame } from "./share-sticker-frame"
+import { translate } from "@/lib/i18n"
 
 const SHARE_IMAGE_ASSET_TIMEOUT_MS = 15_000
 const SHARE_IMAGE_RENDER_TIMEOUT_MS = 15_000
@@ -943,14 +939,14 @@ function markdownImageFallbackLabel(image: HTMLImageElement): string {
       // fall through
     }
   }
-  return "External image"
+  return translate("chat.media.externalImage")
 }
 
 function replaceMarkdownImageWithFallback(image: HTMLImageElement): void {
   const doc = image.ownerDocument
   const chip = doc.createElement("span")
   chip.dataset.shareImageFallback = "unavailable"
-  chip.textContent = `[Image: ${markdownImageFallbackLabel(image)}]`
+  chip.textContent = translate("chat.media.imageFallback", { name: markdownImageFallbackLabel(image) })
   chip.style.cssText = [
     "display:inline-flex",
     "align-items:center",

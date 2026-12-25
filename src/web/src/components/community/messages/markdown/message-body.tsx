@@ -12,6 +12,7 @@ import type { MessagePerspective } from "../message-presentation-types"
 import { MessageBodyView } from "./message-body-view"
 
 import type { Attachment } from "@/lib/community/models/message"
+import { useT } from "@/lib/i18n"
 
 type MessageBodyProps = {
   messageId?: string
@@ -62,6 +63,7 @@ function PlainTextMessageBody({ text }: { text: string }) {
 }
 
 function RichMessageBody(props: MessageBodyProps) {
+  const t = useT()
   const preview = useCommunityPreviewNavigation()
   const needsFull = !preview && needsFullMessageBodyPlugins(props.text)
   const { value: plugins, phase, retry } = fullPlugins.useResource(needsFull)
@@ -74,14 +76,14 @@ function RichMessageBody(props: MessageBodyProps) {
       plugins={needsFull ? plugins ?? previewPlugins : previewPlugins}
       pendingPlugins={needsFull && !plugins && !failed}
     />
-    {needsFull && !plugins && phase === "slow" && <span role="status" className="text-xs text-muted-foreground">Still loading formatting…</span>}
+    {needsFull && !plugins && phase === "slow" && <span role="status" className="text-xs text-muted-foreground">{t("chat.block.formatLoading")}</span>}
     {needsFull && failed && (
       <div role="alert" className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-        {updateAvailable ? "A newer version is available." : "Some formatting couldn’t load."}
+        {updateAvailable ? t("chat.block.newVersion") : t("chat.block.formatFailed")}
         {updateAvailable ? (
-          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => { void reloadForLatestDocument() }}>Reload</Button>
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => { void reloadForLatestDocument() }}>{t("error.reload")}</Button>
         ) : (
-          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" aria-label="Retry formatting" onClick={retry}>Try again</Button>
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" aria-label={t("chat.block.formatRetry")} onClick={retry}>{t("error.tryAgain")}</Button>
         )}
       </div>
     )}

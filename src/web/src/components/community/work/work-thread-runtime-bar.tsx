@@ -42,10 +42,27 @@ import { useCommunityPreviewNavigation } from "@/components/community/shell/comm
 import { cn } from "@/lib/utils"
 import { readCachedWorkRuntimeModel } from "./work-draft-store"
 import { formatWorkSessionPhase, formatWorkUsageSummary } from "./work-running-bars"
+import { useT, type MessageKey, type TranslateFn } from "@/lib/i18n"
 
 const DEFAULT_OPTION_VALUE = "__default__"
 const USAGE_VISIBLE_THRESHOLD_PERCENT = 60
 const USAGE_CRITICAL_THRESHOLD_PERCENT = 95
+
+const EFFORT_LABEL_KEYS: Record<string, MessageKey> = {
+  off: "chat.work.effortOff",
+  default: "chat.work.effortDefault",
+  minimal: "chat.work.effortMinimal",
+  low: "chat.work.effortLow",
+  medium: "chat.work.effortMedium",
+  high: "chat.work.effortHigh",
+  xhigh: "chat.work.effortXhigh",
+  max: "chat.work.effortMax",
+}
+
+function effortLabel(effort: string, t: TranslateFn): string {
+  const key = EFFORT_LABEL_KEYS[effort]
+  return key ? t(key) : effort
+}
 
 export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
   thread,
@@ -72,6 +89,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
   onReconnectLocalMachine?: () => void
   onUpdateThread: (patch: { runtime?: string; model?: string | null; effort?: string | null }) => void
 }) {
+  const t = useT()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const configOpen = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen
   const setConfigOpen = (next: boolean) => {
@@ -122,7 +140,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
   const effortSupported = resolvedEffortOptions.length > 0
   const rawDisplayModel = thread.model
     ? (matchedModel?.displayName || thread.model)
-    : (defaultModel?.displayName ?? "Default")
+    : (defaultModel?.displayName ?? t("chat.work.default"))
   const shortModelLabel = isStaleModel ? thread.model! : formatWorkModelShortLabel(rawDisplayModel)
   const displayEffort = !effortSupported ? "off" : (thread.effort ?? "default")
   const effectivePhase = sessionPhase ?? (liveMatchesThread ? liveSessionPhase : undefined) ?? thread.sessionPhase
@@ -183,7 +201,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
             {effortSupported && thread.effort && (
               <>
                 <span aria-hidden="true" className="hidden text-muted-foreground/45 sm:inline">·</span>
-                <span className="hidden shrink-0 capitalize text-muted-foreground sm:inline">{displayEffort}</span>
+                <span className="hidden shrink-0 capitalize text-muted-foreground sm:inline">{effortLabel(displayEffort, t)}</span>
               </>
             )}
             <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
@@ -203,12 +221,12 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                     {machineReconnecting ? (
                       <>
                         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                        <span>Reconnecting…</span>
+                        <span>{t("machines.reconnecting")}</span>
                       </>
                     ) : (
                       <>
                         <WifiOff className="size-3" aria-hidden="true" />
-                        <span>Offline</span>
+                        <span>{t("machines.offline")}</span>
                       </>
                     )}
                   </span>
@@ -229,7 +247,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                           closeOnClick
                           data-testid="work-model-option-default"
                         >
-                          <span className="truncate">Default</span>
+                          <span className="truncate">{t("chat.work.default")}</span>
                         </DropdownMenuRadioItem>
                         {isStaleModel && thread.model && (
                           <DropdownMenuRadioItem
@@ -265,7 +283,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                   })()}
                 </DropdownMenuRadioGroup>
               ) : discovered.isPending ? (
-                <DropdownMenuItem disabled>Loading models…</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t("chat.work.loadingModels")}</DropdownMenuItem>
               ) : discovered.error ? (
                 <DropdownMenuItem
                   variant="destructive"
@@ -273,7 +291,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                   data-testid="work-runtime-models-retry"
                   onClick={() => discovered.retry()}
                 >
-                  <span className="truncate">{discovered.error} · Retry</span>
+                  <span className="truncate">{discovered.error}{" "}{t("chat.work.retryDot")}</span>
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuRadioGroup
@@ -285,7 +303,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                     closeOnClick
                     data-testid="work-model-option-default"
                   >
-                    <span className="truncate">Default</span>
+                    <span className="truncate">{t("chat.work.default")}</span>
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               )}
@@ -296,7 +314,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
             {canChangeAgent && (
               <DropdownMenuSub open={agentSubOpen} onOpenChange={setAgentSubOpen}>
                 <DropdownMenuSubTrigger data-testid="work-runtime-sub-trigger">
-                  <span className="min-w-0 flex-1 truncate">Agent</span>
+                  <span className="min-w-0 flex-1 truncate">{t("chat.work.agent")}</span>
                   <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <ProviderLogo provider={thread.runtime} className="size-3.5 shrink-0" />
                     <span>{compactAgentLabel}</span>
@@ -345,8 +363,8 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                 data-testid="work-effort-sub-trigger"
                 className="data-disabled:pointer-events-none data-disabled:opacity-50"
               >
-                <span className="min-w-0 flex-1 truncate">Effort</span>
-                <span className="shrink-0 text-xs capitalize text-muted-foreground">{displayEffort}</span>
+                <span className="min-w-0 flex-1 truncate">{t("chat.work.effort")}</span>
+                <span className="shrink-0 text-xs capitalize text-muted-foreground">{effortLabel(displayEffort, t)}</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent align="end" alignOffset={-6} sideOffset={10} className="w-40">
                 <DropdownMenuRadioGroup
@@ -360,7 +378,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                     closeOnClick
                     data-testid="work-effort-option-default"
                   >
-                    <span className="truncate">Default</span>
+                    <span className="truncate">{t("chat.work.default")}</span>
                   </DropdownMenuRadioItem>
                   {resolvedEffortOptions.map((level) => (
                     <DropdownMenuRadioItem
@@ -369,7 +387,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
                       closeOnClick
                       data-testid={`work-effort-option-${level}`}
                     >
-                      <span className="truncate capitalize">{level}</span>
+                      <span className="truncate capitalize">{effortLabel(level, t)}</span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -397,7 +415,7 @@ export const WorkThreadRuntimeBar = memo(function WorkThreadRuntimeBar({
             ) : (
               <WifiOff className="size-3" aria-hidden="true" />
             )}
-            <span>{machineReconnecting ? "Reconnecting…" : onReconnectLocalMachine ? "Offline · Reconnect" : "Offline"}</span>
+            <span>{machineReconnecting ? t("machines.reconnecting") : onReconnectLocalMachine ? t("chat.work.offlineReconnect") : t("machines.offline")}</span>
           </Badge>
         )}
 

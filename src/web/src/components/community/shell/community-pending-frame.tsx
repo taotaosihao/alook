@@ -16,20 +16,23 @@ import {
   type CommunityModulePlan,
 } from "@/lib/community/navigation/community-route"
 import { tid } from "@/lib/community/testids"
+import { useT } from "@/lib/i18n"
 
 function MeRootPendingFrame() {
+  const t = useT()
   return (
-    <main aria-busy="true" aria-label="Loading your space" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <main aria-busy="true" aria-label={t("app.shell.loadingSpace")} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <UnresolvedMainSkeleton />
     </main>
   )
 }
 
 function RouteResolutionPendingFrame() {
+  const t = useT()
   return (
     <main
       aria-busy="true"
-      aria-label="Resolving community route"
+      aria-label={t("app.shell.resolvingRoute")}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <UnresolvedMainSkeleton />

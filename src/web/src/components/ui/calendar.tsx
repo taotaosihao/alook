@@ -11,6 +11,28 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "@/components/icons/lucid
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useCalendarDayFocus } from "@/hooks/community/use-calendar-day-focus"
 import { cn } from "@/lib/utils"
+import { useT, translate, currentDateLocale } from "@/lib/i18n"
+
+/** The day picker only ships English text; other languages come from `Intl` and the message files. */
+function localizedCalendarText(dateLocale: string | undefined) {
+  if (!dateLocale) return undefined
+  const caption = new Intl.DateTimeFormat(dateLocale, { year: "numeric", month: "long" })
+  const weekday = new Intl.DateTimeFormat(dateLocale, { weekday: "narrow" })
+  const weekdayName = new Intl.DateTimeFormat(dateLocale, { weekday: "long" })
+  return {
+    formatters: {
+      formatCaption: (month: Date) => caption.format(month),
+      formatWeekdayName: (day: Date) => weekday.format(day),
+    },
+    labels: {
+      labelGrid: (month: Date) => caption.format(month),
+      labelWeekday: (day: Date) => weekdayName.format(day),
+      labelNext: () => translate("app.ui.nextMonth"),
+      labelPrevious: () => translate("app.ui.previousMonth"),
+      labelNav: () => translate("app.ui.monthNav"),
+    },
+  }
+}
 
 function Calendar({
   className,
@@ -26,16 +48,19 @@ function Calendar({
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
+  const t = useT()
   const defaultClassNames = getDefaultClassNames()
+  const dateLocale = locale?.code ?? currentDateLocale()
+  const localized = locale ? undefined : localizedCalendarText(dateLocale)
   const dayLabelFormatter = React.useMemo(
     () =>
-      new Intl.DateTimeFormat(locale?.code, {
+      new Intl.DateTimeFormat(dateLocale, {
         weekday: "long",
         month: "long",
         day: "numeric",
         year: "numeric",
       }),
-    [locale?.code],
+    [dateLocale],
   )
 
   return (
@@ -51,14 +76,16 @@ function Calendar({
       captionLayout={captionLayout}
       locale={locale}
       formatters={{
+        ...localized?.formatters,
         formatMonthDropdown: (date) =>
-          date.toLocaleString(locale?.code, { month: "short" }),
+          date.toLocaleString(dateLocale, { month: "short" }),
         ...formatters,
       }}
       labels={{
+        ...localized?.labels,
         labelDayButton: (date, modifiers) => {
           const formatted = dayLabelFormatter.format(date)
-          return modifiers.today ? `Today, ${formatted}` : formatted
+          return modifiers.today ? t("app.ui.calendarToday", { date: formatted }) : formatted
         },
         ...labels,
       }}

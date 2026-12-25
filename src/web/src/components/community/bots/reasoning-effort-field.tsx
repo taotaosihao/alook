@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select"
 import { tid } from "@/lib/community/testids"
 import { BotSelectMenuContent, BotSelectMenuItem } from "./bot-select-menu"
+import { useT } from "@/lib/i18n"
 
 const DEFAULT_VALUE = "__default__"
 const REASONING_CATALOG_MIN_DAEMON_VERSION = "0.1.25"
@@ -38,6 +39,7 @@ export function ReasoningEffortField({
   onChange: (value: ReasoningEffort | null) => void
   disabled?: boolean
 }) {
+  const t = useT()
   const resolution = useMemo(
     () => resolveReasoningEffort(runtime, model, value),
     [runtime, model, value],
@@ -51,7 +53,7 @@ export function ReasoningEffortField({
     }
   }, [hasModelEvidence, onChange, resolution.options.length, resolution.supported, value])
 
-  const defaultLabel = "Default"
+  const defaultLabel = t("people.bots.default")
   const options = value && !resolution.options.some((option) => option.value === value)
     ? [...resolution.options, { value }]
     : resolution.options
@@ -71,19 +73,19 @@ export function ReasoningEffortField({
     && daemonVersion !== undefined
     && !releaseVersionGte(daemonVersion, REASONING_CATALOG_MIN_DAEMON_VERSION)
   const help = needsCatalogUpgrade
-    ? "Update this machine in Machines to adjust reasoning effort."
+    ? t("people.bots.updateThisMachineInMachinesTo")
     : unavailable
-      ? "Not adjustable for this AI agent and model."
+      ? t("people.bots.notAdjustableForThisAiAgent")
       : value === null
-        ? "Recommended — lets the AI agent choose automatically."
-        : selectedDescription ?? "Higher thinks longer for harder tasks. Lower replies faster."
+        ? t("people.bots.recommendedLetsTheAiAgentChoose")
+        : selectedDescription ?? t("people.bots.higherThinksLongerForHarderTasks")
 
   const triggerId = useId()
   const helpId = useId()
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={triggerId} className="text-xs text-muted-foreground">Reasoning effort</Label>
+      <Label htmlFor={triggerId} className="text-xs text-muted-foreground">{t("people.bots.reasoningEffort")}</Label>
       <Select
         items={items}
         value={selected}
@@ -94,7 +96,7 @@ export function ReasoningEffortField({
       >
         <SelectTrigger
           id={triggerId}
-          aria-label="Reasoning effort"
+          aria-label={t("people.bots.reasoningEffort")}
           data-testid={tid.botReasoningEffort}
           className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-8"
           aria-describedby={helpId}

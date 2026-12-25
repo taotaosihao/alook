@@ -262,6 +262,8 @@ describe("useMessageListController", () => {
       disconnect() { disconnect() }
     })
     vi.stubGlobal("window", {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       setTimeout,
       clearTimeout,
       requestAnimationFrame: requestFrame,

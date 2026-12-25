@@ -1,6 +1,14 @@
+import { chatZh } from "./areas/chat.zh"
+import { peopleZh } from "./areas/people.zh"
+import { appZh } from "./areas/app.zh"
+import { baseZh } from "./areas/base.zh"
 import type { MessageKey } from "./en"
 
 export const zhMessages: Record<MessageKey, string> = {
+  ...chatZh,
+  ...peopleZh,
+  ...appZh,
+  ...baseZh,
   "settings.userSettings": "用户设置",
   "settings.close": "关闭设置",
   "settings.logOut": "退出登录",

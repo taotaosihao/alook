@@ -7,6 +7,7 @@ import { communityKeys } from "@/lib/query-keys"
 import { useCommunityWsStore } from "@/stores/community/ws"
 import { useCommunityMutationOrigin } from "./community-origin"
 import { useCommunityViewSource } from "./use-community-view-source"
+import { translate, useT } from "@/lib/i18n"
 
 export type BotPiiState = {
   requestId: string
@@ -21,6 +22,7 @@ export type BotPiiState = {
 }
 
 export function useBotPii(botId: string, machineId: string, online: boolean) {
+  const t = useT()
   const client = useQueryClient()
   const origin = useCommunityMutationOrigin()
   const connected = useCommunityWsStore(state => state.connectionStatus === "connected")
@@ -56,20 +58,20 @@ export function useBotPii(botId: string, machineId: string, online: boolean) {
         else if (current.status !== "pending") complete(current.status === "complete")
       })
       const timer = setTimeout(() => fail(operation.action === "preview"
-        ? "The test timed out. Run it again when your machine is online."
+        ? translate("people.pii.previewTimeout")
         : operation.action === "list"
-        ? "Could not load filters. Reload to try again."
-        : "Could not confirm the change. Reload filters before making another change."), 45_000)
+        ? translate("people.pii.loadFailed")
+        : translate("people.pii.unconfirmed")), 45_000)
       assert.signal.addEventListener("abort", cancel, { once: true })
       void origin.request(token, `/api/community/bots/${encodeURIComponent(botId)}/pii`, {
         method: "POST", body: JSON.stringify({ requestId, operation }), signal: assert.signal, assertActive: assert,
       }).catch((error: unknown) => {
         const code = error instanceof Error ? error.message : ""
-        fail(code === "UPGRADE_REQUIRED" ? "Update Alook on this machine to manage privacy filters."
-          : code === "MACHINE_OFFLINE" ? "This machine is offline. Reconnect and reload filters."
-          : operation.action === "preview" ? "Could not run the test. Try again."
-          : operation.action === "list" ? "Could not load filters. Reload to try again."
-          : "Could not confirm the change. Reload filters before making another change.", code || undefined)
+        fail(code === "UPGRADE_REQUIRED" ? translate("people.pii.upgradeRequired")
+          : code === "MACHINE_OFFLINE" ? translate("people.pii.machineOffline")
+          : operation.action === "preview" ? translate("people.pii.previewFailed")
+          : operation.action === "list" ? translate("people.pii.loadFailed")
+          : translate("people.pii.unconfirmed"), code || undefined)
       })
     })
   }, [botId, client, connected, key, online, origin, source])
@@ -94,9 +96,9 @@ export function useBotPii(botId: string, machineId: string, online: boolean) {
     clearPreview,
     preview: (text: string) => data?.snapshot && !data.uncertain && text.trim() && utf8ByteLength(text) <= PII_TEXT_MAX_BYTES
       ? run({ action: "preview", text, expectedRevision: data.snapshot.revision }) : Promise.resolve(false),
-    unavailable: !online ? "This machine is offline. Reconnect to manage filters."
-      : !connected ? "Connection lost. Reconnect to manage filters."
-      : data?.uncertain ? "Reload filters to check the current state." : undefined,
+    unavailable: !online ? t("people.pii.offlineManage")
+      : !connected ? t("people.pii.connectionLost")
+      : data?.uncertain ? t("people.pii.checkState") : undefined,
     machineOffline: !online || data?.errorCode === "MACHINE_OFFLINE",
     reload: () => run({ action: "list" }),
     setEnabled: (pluginId: string, enabled: boolean) => data?.snapshot && !data.uncertain

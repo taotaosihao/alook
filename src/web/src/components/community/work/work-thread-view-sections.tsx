@@ -54,6 +54,7 @@ import {
   WorkRunningBars,
 } from "./work-running-bars"
 import { WorkTurnBlocks } from "./work-turn-blocks"
+import { useT, translate } from "@/lib/i18n"
 
 const EMPTY_BLOCKS: readonly WorkTurnBlock[] = []
 const EMPTY_SUBAGENTS: readonly WorkSubagentProgress[] = []
@@ -69,9 +70,9 @@ export function resolvePendingInputAllowsFreeText(pendingInput: WorkPendingInput
 
 function formatPendingInputPlaceholder(pendingInput: WorkPendingInput | null | undefined): string | null {
   if (!resolvePendingInputAllowsFreeText(pendingInput)) return null
-  if (pendingInput!.kind === "plan") return "Request plan changes…"
-  if (pendingInput!.kind === "question") return "Type your answer…"
-  return "Reply with instructions…"
+  if (pendingInput!.kind === "plan") return translate("chat.work.requestChanges")
+  if (pendingInput!.kind === "question") return translate("chat.work.typeAnswer")
+  return translate("chat.work.replyInstructions")
 }
 
 const shouldAutoFocusWorkComposer = () => !hasPendingWorkUndoAction()
@@ -179,6 +180,7 @@ export const WorkHeaderWaitingBadge = memo(function WorkHeaderWaitingBadge({
   isWaitingInput: boolean
   activeTurnId: string | null
 }) {
+  const t = useT()
   const liveTurnId = useWorkLiveTurnId(channelId)
   const livePendingInput = useWorkLiveTurnPendingInput(channelId)
   const liveMatches = Boolean(liveTurnId && (!activeTurnId || liveTurnId === activeTurnId))
@@ -189,7 +191,7 @@ export const WorkHeaderWaitingBadge = memo(function WorkHeaderWaitingBadge({
       className="inline-flex h-4.5 shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 text-xs font-medium leading-none text-warning"
     >
       <CircleHelp className="size-3 shrink-0" aria-hidden="true" />
-      <span>Needs input</span>
+      <span>{t("chat.work.needsInput")}</span>
     </span>
   )
 })
@@ -199,6 +201,7 @@ const WorkSubagentsStrip = memo(function WorkSubagentsStrip({
 }: {
   subagents: readonly WorkSubagentProgress[]
 }) {
+  const t = useT()
   if (subagents.length === 0) return null
   return (
     <Card size="sm" className="alook-work-tray-unfold gap-1 border border-border/75 bg-card py-1.5 ring-0 shadow-(--e1)">
@@ -213,9 +216,9 @@ const WorkSubagentsStrip = memo(function WorkSubagentsStrip({
               {sub.status === "running" ? (
                 <WorkRunningBars size="sm" />
               ) : sub.status === "error" ? (
-                <AlertCircle className="size-3.5 text-destructive" aria-label="Subagent error" />
+                <AlertCircle className="size-3.5 text-destructive" aria-label={t("chat.work.subagentError")} />
               ) : (
-                <Check className="size-3 text-(--status-online)" aria-label="Subagent completed" />
+                <Check className="size-3 text-(--status-online)" aria-label={t("chat.work.subagentDone")} />
               )}
             </span>
             <span className={cn("shrink-0 whitespace-nowrap font-medium text-foreground/90", sub.status === "error" && "text-destructive")}>
@@ -258,6 +261,7 @@ export const WorkFooterTrays = memo(function WorkFooterTrays({
   onRemoveQueuedPrompt: (queueId: string) => void
   onRespondPendingInput: (payload: WorkPendingInputResponse) => Promise<void>
 }) {
+  const t = useT()
   const [queuedExpanded, setQueuedExpanded] = useState(false)
   const [subagentsExpanded, setSubagentsExpanded] = useState(false)
   const liveTurnId = useWorkLiveTurnId(channelId)
@@ -284,10 +288,10 @@ export const WorkFooterTrays = memo(function WorkFooterTrays({
   const failedSubagentsCount = subagents.filter((sub) => sub.status === "error").length
   const subagentSummary =
     runningSubagentsCount > 0
-      ? `${subagents.length} ${subagents.length === 1 ? "agent" : "agents"} · ${runningSubagentsCount} running`
+      ? t(subagents.length === 1 ? "chat.work.subRunningOne" : "chat.work.subRunningMany", { total: subagents.length, count: runningSubagentsCount })
       : failedSubagentsCount > 0
-        ? `${subagents.length} ${subagents.length === 1 ? "agent" : "agents"} · ${failedSubagentsCount} failed`
-        : `${subagents.length} ${subagents.length === 1 ? "agent" : "agents"} done`
+        ? t(subagents.length === 1 ? "chat.work.subFailedOne" : "chat.work.subFailedMany", { total: subagents.length, count: failedSubagentsCount })
+        : t(subagents.length === 1 ? "chat.work.subDoneOne" : "chat.work.subDoneMany", { count: subagents.length })
 
   const hasScrollableTrays = Boolean(
     activePendingInput
@@ -324,7 +328,7 @@ export const WorkFooterTrays = memo(function WorkFooterTrays({
                   pendingInput={activePendingInput}
                   submitting={respondingPendingInput}
                   disabled={!machineOnline}
-                  disabledHint={!machineOnline ? "Machine offline" : undefined}
+                  disabledHint={!machineOnline ? t("chat.common.machineOffline") : undefined}
                   onRespond={onRespondPendingInput}
                 />
               )}
@@ -378,7 +382,7 @@ export const WorkFooterTrays = memo(function WorkFooterTrays({
               className="pointer-events-auto h-8 min-h-8 gap-1 bg-card px-2 text-xs font-medium text-muted-foreground shadow-(--e1) hover:text-foreground sm:h-7 sm:min-h-0 sm:gap-1.5 sm:px-2.5 dark:bg-card"
             >
               <ListOrdered className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Queued</span>
+              <span>{t("chat.work.queued")}</span>
               <span aria-hidden="true" className="opacity-45">·</span>
               <span className="font-mono tabular-nums">{queuedPrompts.length}</span>
               <ChevronDown
@@ -423,6 +427,7 @@ function WorkTurnCopyActionBar({
   copyText: string
   testId: string
 }) {
+  const t = useT()
   if (!copyText) return null
   return (
     <div
@@ -435,10 +440,10 @@ function WorkTurnCopyActionBar({
         data-testid={testId}
         onClick={() => {
           void navigator.clipboard?.writeText(copyText)
-          toast("Copied to clipboard")
+          toast(t("chat.common.copiedToClipboard"))
         }}
         className="grid size-7 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        tooltip="Copy text"
+        tooltip={t("chat.common.copyText")}
       >
         <Copy className="size-4" />
       </IconButton>
@@ -750,6 +755,7 @@ export const WorkThreadFooterBanners = memo(function WorkThreadFooterBanners({
   retryDisabledReason: string | undefined
   onRetryFailedTurn: () => void
 }) {
+  const t = useT()
   return (
     <>
       {(showOfflineBanner || showReconnectingBanner) && (
@@ -763,13 +769,13 @@ export const WorkThreadFooterBanners = memo(function WorkThreadFooterBanners({
               <>
                 <WifiOff className="mt-0.5 size-3.5 shrink-0 sm:mt-0" aria-hidden="true" />
                 <span className="min-w-0 wrap-break-word sm:truncate">
-                  {machineDisplayName} is offline — live session preserved until reconnect
+                  {t("chat.work.machineOfflineBanner", { name: machineDisplayName })}
                 </span>
               </>
             ) : (
               <>
                 <RefreshCw className="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none sm:mt-0" aria-hidden="true" />
-                <span className="min-w-0 wrap-break-word sm:truncate">Reconnecting to live session…</span>
+                <span className="min-w-0 wrap-break-word sm:truncate">{t("chat.work.reconnectingLive")}</span>
               </>
             )}
           </div>
@@ -797,13 +803,13 @@ export const WorkThreadFooterBanners = memo(function WorkThreadFooterBanners({
                 variant="outline"
                 size="xs"
                 disabled={retryDisabled}
-                title={retryDisabled ? (retryDisabledReason ?? "Machine offline") : "Retry last prompt"}
+                title={retryDisabled ? (retryDisabledReason ?? t("chat.common.machineOffline")) : t("chat.common.retryLastPrompt")}
                 data-testid="work-turn-retry-button"
                 onClick={onRetryFailedTurn}
                 className="min-h-8 shrink-0 gap-1 px-2.5 text-xs sm:min-h-7"
               >
                 <RotateCcw className="size-3" aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t("todos.retry")}</span>
               </Button>
             )}
           </div>

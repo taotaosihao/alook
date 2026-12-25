@@ -2,6 +2,7 @@ import {
   MAX_ICON_SOURCE_FILE_SIZE_BYTES,
   ALLOWED_ICON_SOURCE_MIME_TYPES,
 } from "@alook/shared"
+import { translate } from "@/lib/i18n"
 
 export type CropPixels = { x: number; y: number; width: number; height: number }
 
@@ -13,10 +14,10 @@ export type CropPixels = { x: number; y: number; width: number; height: number }
  */
 export function validateIconSourceFile(file: File): { ok: true } | { ok: false; error: string } {
   if (file.size > MAX_ICON_SOURCE_FILE_SIZE_BYTES) {
-    return { ok: false, error: `Image too large (max ${Math.floor(MAX_ICON_SOURCE_FILE_SIZE_BYTES / 1024 / 1024)}MB)` }
+    return { ok: false, error: translate("chat.media.cropTooLarge", { size: Math.floor(MAX_ICON_SOURCE_FILE_SIZE_BYTES / 1024 / 1024) }) }
   }
   if (!(ALLOWED_ICON_SOURCE_MIME_TYPES as readonly string[]).includes(file.type)) {
-    return { ok: false, error: "Image must be PNG, JPEG, or WebP" }
+    return { ok: false, error: translate("chat.media.cropType") }
   }
   return { ok: true }
 }

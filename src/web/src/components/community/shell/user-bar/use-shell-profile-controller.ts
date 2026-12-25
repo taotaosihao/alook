@@ -45,6 +45,7 @@ import { useUnsavedCloseGuard } from "@/hooks/use-unsaved-close-guard"
 import { SIGN_OUT_ENTRY_PATH } from "@/lib/sign-out-navigation"
 import { captureCommunityLiveSnapshotToken, assertCommunityLiveSnapshotTokenCurrent } from "@/lib/community-db/sync"
 import { disposeAccountReadStateReconciliation } from "@/lib/community/ws/read-state-reconciliation"
+import { useT } from "@/lib/i18n"
 import { disposeReadCoordinator } from "@/hooks/community/read-coordinator"
 
 
@@ -107,6 +108,7 @@ export function useShellProfileController({
   view,
   activeServerId,
 }: Options) {
+  const t = useT()
   const communityRuntime = useCommunityRuntime()
   const source = useCommunityViewSource(JSON.stringify(["shell-profile", view, activeServerId]))
   const selectAppSlice = useCallback(
@@ -388,7 +390,7 @@ export function useShellProfileController({
       await updateProfile.mutateAsync({ statusEmoji, statusText, assertActive: assert })
       assert()
     } catch (error) {
-      toastApiError(error, "Failed to update status", assert)
+      toastApiError(error, t("app.profile.statusError"), assert)
     }
   }
 
@@ -397,7 +399,7 @@ export function useShellProfileController({
     assert()
     if (lookupHandle && userId === profileUserId && !isCurrentLookup()) return
     if (!userId) {
-      toast("Could not find user")
+      toast(t("app.profile.userNotFound"))
       return
     }
     const requestId = ++profileDmSeqRef.current
@@ -416,7 +418,7 @@ export function useShellProfileController({
         assertUi()
         dmId = data.conversation.id
       } catch (error) {
-        toastApiError(error, "Failed to open DM", assertUi)
+        toastApiError(error, t("app.profile.dmError"), assertUi)
         return
       }
     }
@@ -433,7 +435,7 @@ export function useShellProfileController({
         },
       })
       if (!receipt.accepted) {
-        toast("Failed to send message")
+        toast(t("app.profile.messageError"))
         return
       }
       void receipt.committed
@@ -482,7 +484,7 @@ export function useShellProfileController({
   const onLogout = async () => {
     const token = captureCommunityLiveSnapshotToken(queryClient)
     try { if (await logout.mutateAsync()) globalThis.location.replace(SIGN_OUT_ENTRY_PATH) }
-    catch (error) { toastApiError(error, "Failed to log out", () => assertCommunityLiveSnapshotTokenCurrent(queryClient, token, undefined)) }
+    catch (error) { toastApiError(error, t("app.account.logOutError"), () => assertCommunityLiveSnapshotTokenCurrent(queryClient, token, undefined)) }
   }
 
   const onAccountDeleted = async () => {
@@ -524,9 +526,9 @@ export function useShellProfileController({
           {
             onSuccess: () => {
               try { assert() } catch { return }
-              toast("Avatar updated")
+              toast(t("app.profile.avatarUpdated"))
             },
-            onError: (error) => toastApiError(error, "Failed to upload avatar", assert),
+            onError: (error) => toastApiError(error, t("app.profile.avatarError"), assert),
           },
         )
         finishAvatarCrop(pendingAvatarCrop)
@@ -542,24 +544,24 @@ export function useShellProfileController({
     sendFriendRequest.mutate(
       { userId },
       {
-        onSuccess: () => toast("Friend request sent"),
-        onError: (error) => toastApiError(error, "Failed to send friend request"),
+        onSuccess: () => toast(t("app.friend.sent")),
+        onError: (error) => toastApiError(error, t("app.friend.sendError")),
         onSettled: () => setSendingFriendUserId((current) => (current === userId ? null : current)),
       },
     )
-  }, [sendFriendRequest, setSendingFriendUserId])
+  }, [sendFriendRequest, setSendingFriendUserId, t])
 
   const acceptProfileFriend = useCallback((friendshipId: string) => {
     setAcceptingFriendshipId(friendshipId)
     acceptFriendRequest.mutate(
       { friendshipId },
       {
-        onSuccess: () => toast("Friend request accepted"),
-        onError: (error) => toastApiError(error, "Failed to accept request"),
+        onSuccess: () => toast(t("app.friend.accepted")),
+        onError: (error) => toastApiError(error, t("app.friend.acceptError")),
         onSettled: () => setAcceptingFriendshipId((current) => (current === friendshipId ? null : current)),
       },
     )
-  }, [acceptFriendRequest, setAcceptingFriendshipId])
+  }, [acceptFriendRequest, setAcceptingFriendshipId, t])
 
   const closeProfile = useCallback(() => setProfile(null), [setProfile])
   const closePreview = useCallback(() => setPreview(null), [setPreview])

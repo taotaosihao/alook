@@ -15,6 +15,7 @@ import {
 import { apiFetch, toastApiError } from "@/lib/api/client"
 import { communityKeys } from "@/lib/query-keys"
 import type { Member } from "@/lib/community/models/people"
+import { translate } from "@/lib/i18n"
 
 export type ReadOnlyPostersConfig = {
   allowedUserIds: ReadonlySet<string>
@@ -343,8 +344,8 @@ export function useReadOnlyChannelPosters({
       toastApiError(
         error,
         input.permission === null
-          ? "Failed to reset channel permission"
-          : "Failed to update channel permission",
+          ? translate("chat.channel.permissionResetFailed")
+          : translate("chat.channel.permissionUpdateFailed"),
       )
     },
     onSettled: (input) => {

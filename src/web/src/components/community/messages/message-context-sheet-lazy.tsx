@@ -9,6 +9,7 @@ import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import { useCurrentChannelId, useUiHandlers } from "@/stores/community"
 import { useCommunityRuntime } from "@/stores/community/runtime"
 import type { MessageContextSheet } from "./message-context-sheet"
+import { useT } from "@/lib/i18n"
 
 const messageContextSheetLazy = createPreloadableLazy(
   () => import("../shell/shell-overlays-bundle").then((m) => m.MessageContextSheet),
@@ -52,6 +53,7 @@ function MessageContextPaneBody({ snapshot, close }: { snapshot: ContextProps; c
 }
 
 export function LazyMessageContextSheet(props: ContextProps) {
+  const t = useT()
   const openPane = useOpenDesktopPane()
   const requestKey = props.open ? JSON.stringify([props.channelId, props.serverId, props.type, props.isGroupDm, props.targetSeq, props.targetMessageId]) : null
   useDesktopPaneRequest(
@@ -59,7 +61,7 @@ export function LazyMessageContextSheet(props: ContextProps) {
     requestKey,
     () => ({
       key: `message:${requestKey}`,
-      title: props.targetSeq == null ? "Message" : `Message #${props.targetSeq}`,
+      title: props.targetSeq == null ? t("chat.msg.message") : t("chat.msg.numberTitle", { seq: props.targetSeq }),
       icon: "message",
       scope: { serverId: props.serverId ?? null, channelId: props.channelId },
       body: (close) => <MessageContextPaneBody snapshot={props} close={close} />,

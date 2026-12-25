@@ -1,4 +1,5 @@
 import { toast } from "sonner"
+import { translate } from "@/lib/i18n"
 
 const UNDO_TIMEOUT_MS = 5_000
 
@@ -84,7 +85,7 @@ export function scheduleWorkUndoAction(label: string, onUndo: () => void): void 
   const toastId = toast(label, {
     duration: UNDO_TIMEOUT_MS,
     action: {
-      label: "Undo",
+      label: translate("todos.undo"),
       onClick: () => executePendingUndo(id),
     },
     onDismiss: () => clearPendingUndo(id),

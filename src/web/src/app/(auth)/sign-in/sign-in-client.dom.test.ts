@@ -77,6 +77,7 @@ vi.mock("./sign-in-fields", async (importOriginal) => ({
     mocks.verifyInput = onChange
     return createElement("input", {
       "aria-label": "Verification code",
+      autoComplete: "one-time-code",
       "data-testid": "otp-field-stub",
       "data-autofocus": String(autoFocus),
       "data-error": error ?? "",

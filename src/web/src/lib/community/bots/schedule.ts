@@ -18,6 +18,8 @@ import { avatarInitial } from "../media/avatar"
 import { presentCanonicalMessage } from "../messages/message-wire"
 import { ApiError } from "@/lib/errors"
 import type { MessagesReadPage, Msg } from "../models/message"
+import { translate, type TranslateFn } from "@/lib/i18n"
+import { dateFormatter } from "@/lib/i18n/intl-format"
 
 export type ScheduleViewMode = "week" | "agenda"
 
@@ -107,35 +109,43 @@ export type ScheduleOccurrenceItem = {
 
 export type ScheduleListResponseDto = ScheduleListResponse
 
-const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
+const WEEKDAY_KEYS = [
+  "people.schedule.weekday0",
+  "people.schedule.weekday1",
+  "people.schedule.weekday2",
+  "people.schedule.weekday3",
+  "people.schedule.weekday4",
+  "people.schedule.weekday5",
+  "people.schedule.weekday6",
+] as const
 
-export function formatScheduleRecurrence(recurrence: ScheduleRecurrenceRule | null): {
+export function formatScheduleRecurrence(recurrence: ScheduleRecurrenceRule | null, t: TranslateFn = translate): {
   recurring: boolean
   label: string
   ruleText: string | null
 } {
   if (!recurrence) {
-    return { recurring: false, label: "One-time", ruleText: null }
+    return { recurring: false, label: t("people.schedule.oneTime"), ruleText: null }
   }
   const interval = Math.max(1, Math.floor(recurrence.interval || 1))
   let base: string
   switch (recurrence.freq) {
     case "hourly":
-      base = interval === 1 ? "Hourly" : `Every ${interval} hours`
+      base = interval === 1 ? t("people.schedule.everyHour") : t("people.schedule.everyHours", { count: interval })
       break
     case "daily":
-      base = interval === 1 ? "Daily" : `Every ${interval} days`
+      base = interval === 1 ? t("people.schedule.everyDay") : t("people.schedule.everyDays", { count: interval })
       break
     case "weekly": {
       const days = (recurrence.byWeekday ?? [])
         .filter((d) => d >= 0 && d <= 6)
-        .map((d) => WEEKDAY_LABELS[d])
-      const prefix = interval === 1 ? "Weekly" : `Every ${interval} weeks`
-      base = days.length > 0 ? `${prefix} · ${days.join(", ")}` : prefix
+        .map((d) => t(WEEKDAY_KEYS[d]!))
+      const prefix = interval === 1 ? t("people.schedule.everyWeek") : t("people.schedule.everyWeeks", { count: interval })
+      base = days.length > 0 ? `${prefix} · ${days.join(t("people.schedule.listSeparator"))}` : prefix
       break
     }
     case "monthly":
-      base = interval === 1 ? "Monthly" : `Every ${interval} months`
+      base = interval === 1 ? t("people.schedule.everyMonth") : t("people.schedule.everyMonths", { count: interval })
       break
   }
 
@@ -144,12 +154,12 @@ export function formatScheduleRecurrence(recurrence: ScheduleRecurrenceRule | nu
     const until = new Date(recurrence.untilAt)
     if (!Number.isNaN(until.getTime())) {
       limits.push(
-        `until ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(until)}`,
+        t("people.schedule.untilDate", { date: dateFormatter({ month: "short", day: "numeric", year: "numeric" }).format(until) }),
       )
     }
   }
   if (recurrence.count && recurrence.count > 0) {
-    limits.push(`${recurrence.count} ${recurrence.count === 1 ? "time" : "times"}`)
+    limits.push(t(recurrence.count === 1 ? "people.schedule.timesOne" : "people.schedule.timesMany", { count: recurrence.count }))
   }
 
   return {
@@ -172,18 +182,19 @@ function mapActor(
   }
 }
 
-function unavailableSourceReason(status: ScheduleSourceMessageStatus): string {
+function unavailableSourceReason(status: ScheduleSourceMessageStatus, t: TranslateFn): string {
   if (status === "deleted") {
-    return "The original message was deleted. Content is hidden and automatic replies cannot be posted."
+    return t("people.schedule.sourceDeleted")
   }
-  return "Access to the original conversation was lost. Content is hidden and automatic replies cannot be posted."
+  return t("people.schedule.sourceLost")
 }
 
 function mapScheduleEventDto(
   dto: ScheduleEvent,
-  avatarByUserId: ReadonlyMap<string, string | null> = new Map(),
+  avatarByUserId: ReadonlyMap<string, string | null>,
+  t: TranslateFn,
 ): ScheduleEventItem {
-  const formatted = formatScheduleRecurrence(dto.recurrence)
+  const formatted = formatScheduleRecurrence(dto.recurrence, t)
   const endMs = Date.parse(dto.startAt) + dto.durationMinutes * 60_000
   const endAt = Number.isFinite(endMs) ? new Date(endMs).toISOString() : null
   const accessible = dto.sourceMessage.accessible
@@ -211,7 +222,7 @@ function mapScheduleEventDto(
       serverId: accessible ? (dto.sourceMessage.serverId ?? null) : null,
       seq: accessible ? (dto.sourceMessage.seq ?? null) : null,
       excerpt: accessible ? dto.sourceMessage.preview : null,
-      unavailableReason: accessible ? null : unavailableSourceReason(dto.sourceMessage.status),
+      unavailableReason: accessible ? null : unavailableSourceReason(dto.sourceMessage.status, t),
     },
     lastExecution: dto.lastExecution
       ? {
@@ -229,12 +240,13 @@ function mapScheduleEventDto(
 export function mapScheduleListResponse(
   response: ScheduleListResponseDto,
   avatarByUserId: ReadonlyMap<string, string | null> = new Map(),
+  t: TranslateFn = translate,
 ): {
   events: ScheduleEventItem[]
   occurrences: ScheduleOccurrenceItem[]
   creators: ScheduleActor[]
 } {
-  const events = response.events.map((dto) => mapScheduleEventDto(dto, avatarByUserId))
+  const events = response.events.map((dto) => mapScheduleEventDto(dto, avatarByUserId, t))
   const eventById = new Map(events.map((item) => [item.id, item]))
   const occurrences: ScheduleOccurrenceItem[] = []
   for (const occ of response.occurrences) {
@@ -280,7 +292,7 @@ export function presentScheduleBoundMessage(read: Pick<CommunityMessageRead, "me
   const profilesById = new Map((read.profiles ?? []).map((profile) => [profile.id, profile]))
   const presented = presentCanonicalMessage(read.message)
   const authorProfile = read.message.authorId ? profilesById.get(read.message.authorId) : undefined
-  const authorName = authorProfile?.name ?? presented.authorName ?? "Unknown"
+  const authorName = authorProfile?.name ?? presented.authorName ?? translate("people.schedule.unknownAuthor")
   const authorAvatar = authorProfile?.avatar ?? presented.authorAvatar ?? avatarInitial(authorName)
 
   return {

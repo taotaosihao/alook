@@ -8,6 +8,7 @@ import { MutedSystemEventFoldRow, MutedSystemEventRow } from "../muted-system-ev
 import { MESSAGE_ROW_VERTICAL_PADDING_PX, type FlatItem } from "@/lib/community/messages/message-list-items"
 import type { MessageListController } from "./message-list-controller"
 import type { ResolvedMessageListProps } from "./message-list-types"
+import { translate } from "@/lib/i18n"
 
 export function renderMessageListHero(props: ResolvedMessageListProps) {
   return props.hero ?? (
@@ -20,7 +21,7 @@ export function renderMessageListHero(props: ResolvedMessageListProps) {
       </div>
       <h2 className="text-2xl font-semibold leading-tight">{props.channel}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Beginning of the channel. Say hello, share what you&apos;re working on, or drop a link.
+        {translate("chat.msg.channelStart")}
       </p>
     </>
   )
@@ -38,10 +39,10 @@ export function renderMessageListRow(
         <div className="flex flex-col gap-2 py-4">
           {!props.historyStartKnown ? (
             <div className="flex h-8 items-center justify-center text-xs text-muted-foreground">
-              {props.isFetchingOlder ? <span role="status">Loading older messages…</span> : props.olderLoadError ? (
+              {props.isFetchingOlder ? <span role="status">{translate("chat.msg.loadingOlder")}</span> : props.olderLoadError ? (
                 <div role="alert" className="flex items-center gap-2">
-                  <span>Could not load older messages.</span>
-                  <Button variant="outline" size="sm" onClick={controller.retryOlder}>Retry</Button>
+                  <span>{translate("chat.msg.olderFailed")}</span>
+                  <Button variant="outline" size="sm" onClick={controller.retryOlder}>{translate("todos.retry")}</Button>
                 </div>
               ) : null}
             </div>
@@ -54,10 +55,10 @@ export function renderMessageListRow(
     return (
       <div className="flow-root py-4" data-message-row-key={item.key}>
         <div className="flex h-8 items-center justify-center text-xs text-muted-foreground">
-          {props.isFetchingNewer ? <span role="status">Loading newer messages…</span> : props.newerLoadError ? (
+          {props.isFetchingNewer ? <span role="status">{translate("chat.msg.loadingNewer")}</span> : props.newerLoadError ? (
             <div role="alert" className="flex items-center gap-2">
-              <span>Could not load newer messages.</span>
-              <Button variant="outline" size="sm" onClick={controller.retryNewer}>Retry</Button>
+              <span>{translate("chat.msg.newerFailed")}</span>
+              <Button variant="outline" size="sm" onClick={controller.retryNewer}>{translate("todos.retry")}</Button>
             </div>
           ) : null}
         </div>

@@ -1,5 +1,6 @@
 import { isDesktop, isTauri, tauriInvoke } from "@alook/shared"
 import { isOutdatedNativeError } from "./native-error"
+import { translate } from "@/lib/i18n"
 
 export type DaemonRuntimeCapability = {
   available: boolean
@@ -155,7 +156,7 @@ export async function listLocalDaemonMachines(): Promise<readonly LocalDaemonMac
 
 export async function startLocalDaemon(machineId: string): Promise<LocalDaemonStartResult> {
   if (!isDesktopLocalDaemonSupported()) {
-    return { success: false, alreadyRunning: false, message: "Local reconnection is unavailable on this client." }
+    return { success: false, alreadyRunning: false, message: translate("people.machines.localReconnectUnavailable") }
   }
   try {
     const result = await tauriInvoke<{ success?: unknown; alreadyRunning?: unknown; message?: unknown }>(
@@ -169,7 +170,7 @@ export async function startLocalDaemon(machineId: string): Promise<LocalDaemonSt
     }
   } catch (error) {
     if (isOutdatedNativeError(error)) outdatedBinary = true
-    const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Couldn't reconnect this computer."
+    const message = error instanceof Error ? error.message : typeof error === "string" ? error : translate("people.machines.localReconnectFailed")
     return { success: false, alreadyRunning: false, message }
   }
 }

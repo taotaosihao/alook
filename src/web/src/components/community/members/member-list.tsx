@@ -59,6 +59,8 @@ import {
 import { MemberIdentityRow } from "./member-identity-row"
 import { HiddenBotBadge } from "./hidden-bot-badge"
 import { VirtualRows } from "../messages/list/virtual-cursor-list"
+import { translate, useT } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 type ManageConfirm = { kind: "leave" | "remove"; memberId: string }
 type ReadOnlyMemberTab = "can_post" | "read_only" | "no_access"
@@ -143,10 +145,6 @@ export function estimateMemberListItemSize(item: MemberListFlatItem | undefined)
     : ROW_HEIGHT
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 function groupMembers(members: Member[]): { label: string; list: Member[] }[] {
   const owner = members.filter((m) => isServerOwner(m.role))
   const admin = members.filter((m) => m.role === ROLES.ADMIN)
@@ -154,10 +152,10 @@ function groupMembers(members: Member[]): { label: string; list: Member[] }[] {
   const online = rest.filter((m) => isPresenceOnline(m.status))
   const offline = rest.filter((m) => isPresenceOffline(m.status))
   return [
-    { label: "Owner", list: owner },
-    { label: "Admin", list: admin },
-    { label: "Online", list: online },
-    { label: "Offline", list: offline },
+    { label: translate("people.members.sectionOwner"), list: owner },
+    { label: translate("people.members.sectionAdmin"), list: admin },
+    { label: translate("machines.online"), list: online },
+    { label: translate("machines.offline"), list: offline },
   ].filter((g) => g.list.length > 0)
 }
 
@@ -242,6 +240,7 @@ export function MemberList({
   onSetRole?: (memberId: string, role: Role) => void
   onKick?: (memberId: string, assert?: ActiveViewGuard) => Promise<unknown> | void
 }) {
+  const t = useT()
   const source = useCommunityViewSource("member-list:" + scopeId)
   const client = useQueryClient()
   const commandKey = ["community", "member-list-command", scopeId]
@@ -268,7 +267,7 @@ export function MemberList({
         ? state.kickTargetId === intent.memberId ? { ...state, kickTargetId: null } : state
         : state.manageConfirm?.memberId === intent.memberId && state.manageConfirm.kind === intent.kind ? { ...state, manageConfirm: null } : state)
     },
-    onError: (error, intent) => toastApiError(error, intent.kind === "kick" ? "Failed to kick member" : intent.kind === "leave" ? "Failed to leave" : "Failed to remove", intent.assert),
+    onError: (error, intent) => toastApiError(error, intent.kind === "kick" ? t("people.members.failedToKickMember") : intent.kind === "leave" ? t("people.members.failedToLeave") : t("people.members.failedToRemove"), intent.assert),
   })
   const kicking = command.isPending && command.variables?.kind === "kick" && command.variables.assert.signal === source.signal
   const actioning = command.isPending && command.variables?.kind !== "kick" && command.variables?.assert.signal === source.signal
@@ -405,10 +404,10 @@ export function MemberList({
       <ConfirmDialog
         open={!!kickTargetId}
         onOpenChange={(o) => { if (!o && !kicking) setKickTargetId(null) }}
-        title={`Remove ${kickTarget?.name ?? "this member"} from this server?`}
-        description="They will be removed from this server but can rejoin with an invite."
-        confirmLabel="Remove"
-        loadingLabel="Removing…"
+        title={t("people.members.removeNameFromThisServer", { name: kickTarget?.name ?? t("people.members.thisMember") })}
+        description={t("people.members.theyWillBeRemovedFromThis")}
+        confirmLabel={t("people.members.remove")}
+        loadingLabel={t("people.common.removing")}
         loading={kicking}
         confirmVariant="destructive"
         onConfirm={() => {
@@ -422,20 +421,20 @@ export function MemberList({
           onOpenChange={(o) => { if (!o && !actioning) setManageConfirm(null) }}
           title={
             manageConfirm.kind === "leave"
-              ? `Leave /${manageContext?.unitLabel ?? ""}?`
-              : `Remove ${manageTarget?.name ?? "this member"}?`
+              ? t("people.members.leaveName", { name: manageContext?.unitLabel ?? "" })
+              : t("people.members.removeName", { name: manageTarget?.name ?? t("people.members.thisMember") })
           }
           description={
             manageContext?.unitKind === "thread"
               ? manageConfirm.kind === "leave"
-                ? "You'll stop getting notified about new replies. You can still read this thread or reply anytime."
-                : "They'll stop getting notified about new replies, but can still read this thread."
+                ? t("people.members.youllStopGettingNotifiedAboutNew")
+                : t("people.members.theyllStopGettingNotifiedAboutNew")
               : manageConfirm.kind === "leave"
-                ? "You'll lose access until you're added back."
-                : "They'll lose access until they're added back."
+                ? t("people.members.youllLoseAccessUntilYoureAdded")
+                : t("people.members.theyllLoseAccessUntilTheyreAdded")
           }
-          confirmLabel={manageConfirm.kind === "leave" ? "Leave" : "Remove"}
-          loadingLabel={manageConfirm.kind === "leave" ? "Leaving…" : "Removing…"}
+          confirmLabel={manageConfirm.kind === "leave" ? t("people.members.leave") : t("people.members.remove")}
+          loadingLabel={manageConfirm.kind === "leave" ? t("people.common.leaving") : t("people.common.removing")}
           loading={actioning}
           confirmVariant="destructive"
           onConfirm={() => {
@@ -448,8 +447,8 @@ export function MemberList({
       <aside className="flex h-full flex-col alook-rounded-inherit bg-background">
         {failed && (
           <div role="alert" className="flex shrink-0 items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-            <span>Could not {known ? "refresh" : "load"} members.</span>
-            <Button variant="ghost" size="sm" disabled={!onRetry || retrying} onClick={onRetry}>{retrying ? "Retrying…" : "Retry"}</Button>
+            <span>{t(known ? "people.members.refreshFailed" : "people.members.loadFailed")}</span>
+            <Button variant="ghost" size="sm" disabled={!onRetry || retrying} onClick={onRetry}>{retrying ? t("people.common.retrying") : t("pins.retry")}</Button>
           </div>
         )}
         {(onSearch || showBotPermissions || onAddMember) && (
@@ -459,7 +458,7 @@ export function MemberList({
                 <Search className="absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   className="h-9 pl-8"
-                  placeholder="Search members"
+                  placeholder={t("people.members.searchMembers")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -474,7 +473,7 @@ export function MemberList({
                       size="icon"
                       type="button"
                       disabled={botPermissionsDisabled}
-                      aria-label="Bot permissions"
+                      aria-label={t("people.members.botPermissions")}
                       data-testid={tid.memberListBotPermissionsTrigger}
                       data-bot-permission={botDefaultPermission}
                       className={cn(
@@ -501,13 +500,13 @@ export function MemberList({
                       >
                         {triggerIcon}
                       </DropdownMenuTrigger>
-                      <TooltipContent>Bot permissions</TooltipContent>
+                      <TooltipContent>{t("people.members.botPermissions")}</TooltipContent>
                     </Tooltip>
                   )
                 })()}
                 <DropdownMenuContent align="end" className="w-72">
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel>Bot permissions</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t("people.members.botPermissions")}</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
                       value={botDefaultPermission}
                       onValueChange={(value) => {
@@ -526,8 +525,8 @@ export function MemberList({
                           closeOnClick
                         >
                           <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="text-sm">{option.label}</span>
-                            <span className="text-xs text-muted-foreground">{option.desc}</span>
+                            <span className="text-sm">{t(option.labelKey)}</span>
+                            <span className="text-xs text-muted-foreground">{t(option.descKey)}</span>
                           </span>
                         </DropdownMenuRadioItem>
                       ))}
@@ -541,7 +540,7 @@ export function MemberList({
                 type="button"
                 onClick={onAddMember}
                 className="grid size-9 shrink-0 place-items-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                tooltip="Add members"
+                tooltip={t("people.members.addMembers")}
               >
                 <UserPlus className="size-4" />
               </IconButton>
@@ -556,7 +555,7 @@ export function MemberList({
               className="gap-0"
             >
               <TabsList
-                aria-label="Channel posting access"
+                aria-label={t("people.members.channelPostingAccess")}
                 className={showNoAccessTab ? "grid w-full grid-cols-3" : "grid w-full grid-cols-2"}
               >
                 <TabsTrigger
@@ -564,7 +563,7 @@ export function MemberList({
                   data-testid={tid.memberListTabCanPost}
                   className="justify-center gap-1 text-xs tabular-nums"
                 >
-                  <span>Can post</span>
+                  <span>{t("people.members.canPost")}</span>
                   <span className="text-muted-foreground">{canPostMembers.length}</span>
                 </TabsTrigger>
                 <TabsTrigger
@@ -572,7 +571,7 @@ export function MemberList({
                   data-testid={tid.memberListTabReadOnly}
                   className="justify-center gap-1 text-xs tabular-nums"
                 >
-                  <span>Read-only</span>
+                  <span>{t("people.members.readOnly")}</span>
                   <span className="text-muted-foreground">{readOnlyMembers.length}</span>
                 </TabsTrigger>
                 {showNoAccessTab && (
@@ -581,7 +580,7 @@ export function MemberList({
                     data-testid={tid.memberListTabNoAccess}
                     className="justify-center gap-1 text-xs tabular-nums"
                   >
-                    <span>No access</span>
+                    <span>{t("people.members.noAccess")}</span>
                     <span className="text-muted-foreground">{noAccessMembers.length}</span>
                   </TabsTrigger>
                 )}
@@ -594,10 +593,10 @@ export function MemberList({
             {showPermissionTabs && items.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 {effectiveTab === "no_access"
-                  ? "No hidden members or bots"
+                  ? t("people.members.noHiddenMembersOrBots")
                   : effectiveTab === "read_only"
-                    ? "Everyone here can post"
-                    : "No members can post"}
+                    ? t("people.members.everyoneHereCanPost")
+                    : t("people.members.noMembersCanPost")}
               </div>
             ) : null}
             <VirtualRows
@@ -629,8 +628,8 @@ export function MemberList({
             {hasMore && (
               <div ref={sentinelRef} className="py-2">
                 {loadingMore && (
-                  <div role="status" aria-label="Loading more members" aria-busy="true" className="space-y-1">
-                    <span className="sr-only">Loading…</span>
+                  <div role="status" aria-label={t("people.members.loadingMoreMembers")} aria-busy="true" className="space-y-1">
+                    <span className="sr-only">{t("todos.loadingMore")}</span>
                     {[0, 1].map((i) => (
                       <div key={i} aria-hidden="true" className="flex items-center gap-2.5 rounded-md px-1.5 py-1.5">
                         <Skeleton className="size-8 shrink-0 rounded-full" />
@@ -706,6 +705,7 @@ function MemberRow({
   manageContext?: MemberManageContext
   readOnlyPosters?: ReadOnlyPostersConfig
 }) {
+  const t = useT()
   const isHumanAdmin = mem.kind !== "bot" && canManageServer(mem.role)
   const canManageMemberPermission = Boolean(readOnlyPosters?.canManage && actionsEnabled && !isHumanAdmin)
   const isReadOnlyChannel = readOnlyPosters?.isReadOnlyChannel ?? (readOnlyPosters !== undefined && readOnlyPosters.onSetPermission === undefined)
@@ -731,11 +731,11 @@ function MemberRow({
         >
           {effectivePermission === "write" ? (
             <>
-              <Lock className="size-4" /> Set to read-only
+              <Lock className="size-4" />{" "}{t("people.members.setToReadOnly")}
             </>
           ) : (
             <>
-              <Pencil className="size-4" /> Allow posting
+              <Pencil className="size-4" />{" "}{t("people.members.allowPosting")}
             </>
           )}
         </ContextMenuItem>
@@ -747,7 +747,7 @@ function MemberRow({
             disabled={posterPending}
           >
             <Lock className="size-4" />
-            Channel permission
+            {t("people.members.channelPermission")}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuRadioGroup
@@ -764,21 +764,21 @@ function MemberRow({
                 data-testid={tid.memberPermissionOption(mem.userId, "write")}
                 closeOnClick
               >
-                Can write
+                {t("people.members.canWrite")}
               </ContextMenuRadioItem>
               <ContextMenuRadioItem
                 value="read"
                 data-testid={tid.memberPermissionOption(mem.userId, "read")}
                 closeOnClick
               >
-                Read-only
+                {t("people.members.readOnly")}
               </ContextMenuRadioItem>
               <ContextMenuRadioItem
                 value="none"
                 data-testid={tid.memberPermissionOption(mem.userId, "none")}
                 closeOnClick
               >
-                No access
+                {t("people.members.noAccess")}
               </ContextMenuRadioItem>
             </ContextMenuRadioGroup>
             {activeOverride !== undefined && readOnlyPosters?.onResetPermission && (
@@ -789,7 +789,7 @@ function MemberRow({
                   disabled={posterPending}
                   onClick={() => readOnlyPosters.onResetPermission?.(mem)}
                 >
-                  Reset to channel default
+                  {t("people.members.resetToChannelDefault")}
                 </ContextMenuItem>
               </>
             )}
@@ -812,15 +812,15 @@ function MemberRow({
         avatarSeed={mem.userId}
         presence={mem.status}
         dim={isPresenceOffline(mem.status)}
-        secondary={hasStatus(mem.statusEmoji, mem.statusText) ? `${mem.statusEmoji} ${mem.statusText}` : (mem.sub || undefined)}
+        secondary={hasStatus(mem.statusEmoji, mem.statusText) ? `${mem.statusEmoji} ${displayStatusText(mem.statusEmoji, mem.statusText)}` : (mem.sub || undefined)}
       />
       {mem.isCreator && (
-        <Badge variant="secondary" className="h-4.5 px-1.5 py-0 text-muted-foreground">Owner</Badge>
+        <Badge variant="secondary" className="h-4.5 px-1.5 py-0 text-muted-foreground">{t("people.members.sectionOwner")}</Badge>
       )}
       {isHiddenOwnBot ? (
         <HiddenBotBadge userId={mem.userId} />
       ) : mem.kind === "bot" ? (
-        <Badge variant="secondary" className="h-4.5 px-1.5 py-0 text-muted-foreground">Bot</Badge>
+        <Badge variant="secondary" className="h-4.5 px-1.5 py-0 text-muted-foreground">{t("people.common.bot")}</Badge>
       ) : null}
     </button>
   )
@@ -853,11 +853,11 @@ function MemberRow({
           {posterToggleItem && (canLeave || canRemove) && <ContextMenuSeparator />}
           {canLeave ? (
             <ContextMenuItem onClick={() => onRequestManage("leave", mem)} className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive">
-              <LogOut className="size-4" /> Leave
+              <LogOut className="size-4" />{" "}{t("people.members.leave")}
             </ContextMenuItem>
           ) : canRemove ? (
             <ContextMenuItem onClick={() => onRequestManage("remove", mem)} className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive">
-              <UserMinus className="size-4" /> Remove {mem.name}
+              <UserMinus className="size-4" /> {t("people.members.removeNameItem", { name: mem.name })}
             </ContextMenuItem>
           ) : null}
         </ContextMenuContent>
@@ -879,7 +879,7 @@ function MemberRow({
             <ContextMenuSub>
               <ContextMenuSubTrigger disabled={!onSetRole}>
                 <Shield className="size-4" />
-                Role
+                {t("people.members.role")}
               </ContextMenuSubTrigger>
               <ContextMenuSubContent>
                 <ContextMenuRadioGroup
@@ -891,7 +891,7 @@ function MemberRow({
                 >
                   {SETTABLE_ROLES.map((r) => (
                     <ContextMenuRadioItem key={r} value={r} closeOnClick>
-                      {capitalize(r)}
+                      {t(r === ROLES.ADMIN ? "people.members.roleAdmin" : "people.members.roleMember")}
                     </ContextMenuRadioItem>
                   ))}
                 </ContextMenuRadioGroup>
@@ -899,7 +899,7 @@ function MemberRow({
             </ContextMenuSub>
             <ContextMenuSeparator />
             <ContextMenuItem disabled={!onKick} onClick={() => onKick?.(mem)} className="text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive">
-              <UserMinus className="size-4" /> Kick {mem.name}
+              <UserMinus className="size-4" /> {t("people.members.kickName", { name: mem.name })}
             </ContextMenuItem>
           </>
         )}

@@ -35,6 +35,8 @@ import {
   resolveAuditPreviewPlacement,
   useProfileSecondaryPosition,
 } from "./profile-secondary-position"
+import { useT } from "@/lib/i18n"
+import { displayStatusText } from "@/lib/community/social/status-text"
 
 export { resolveAuditPreviewPlacement }
 
@@ -122,6 +124,7 @@ function OwnedBotMarkSticker(props: ComponentProps<typeof BotMarkSticker>) {
 // Identity, about, status, and presence are read from the global profile map
 // whenever a userId is present. Static cards use their supplied display data.
 function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = false, friendAction = null, onAddFriend, onAcceptFriend, isSelf, onUpdateStatus, onOpenOwnerProfile, initialStatusEmoji, initialStatusText, activityStatusEmoji, activityStatusText, secondaryCard, embedded, extension, hiddenInServer = false, maskedStatus = null, defaultPreviewAsOthers = false }: ProfileCardProps) {
+  const t = useT()
   const registry = useOptionalCommunityDbRegistry()
   const [msg, setMsg] = useAtom(useCreateAtom(""))
   const [open, setOpen] = useAtom(useCreateAtom(true))
@@ -181,8 +184,8 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
     return () => globalThis.clearTimeout(timer)
   }, [activityIdle, interruptPending, setInterruptPending])
   const name = data.userId
-    ? (globalProfile?.name ?? data.name ?? "Deleted user")
-    : (data.name ?? "Deleted user")
+    ? (globalProfile?.name ?? data.name ?? t("people.social.deletedUser"))
+    : (data.name ?? t("people.social.deletedUser"))
   const avatar = data.userId
     ? (globalProfile?.avatar ?? avatarInitial(name))
     : (data.avatar ?? avatarInitial(name))
@@ -245,8 +248,8 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
         : null)
     : null
   const displayBotIdentity = previewingAsOthers ? null : botIdentity
-  const displayStatusEmoji = previewingAsOthers ? (resolvedMaskedStatus?.emoji ?? null) : statusEmoji
-  const displayStatusText = previewingAsOthers ? (resolvedMaskedStatus?.text ?? null) : statusText
+  const shownStatusEmoji = previewingAsOthers ? (resolvedMaskedStatus?.emoji ?? null) : statusEmoji
+  const shownStatusText = previewingAsOthers ? (resolvedMaskedStatus?.text ?? null) : statusText
   const displayAbout = previewingAsOthers ? "" : about
   const canSendMessage = !previewingAsOthers && !isSelf && canMessage && !!data.userId && !!onMessage
   const canShowFriendAction = !previewingAsOthers && !isSelf && !canSendMessage && !!data.userId && !!friendAction
@@ -319,23 +322,23 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                 {previewingAsOthers ? (
                   <>
                     <Eye className="size-3 shrink-0" aria-hidden="true" />
-                    <span>Viewing as others</span>
+                    <span>{t("people.social.viewingAsOthers")}</span>
                     <span aria-hidden="true" className="opacity-50">·</span>
-                    <span className="opacity-80">Back</span>
+                    <span className="opacity-80">{t("schedule.back")}</span>
                   </>
                 ) : (
                   <>
                     <EyeOff className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span>Hidden</span>
+                    <span>{t("people.social.hidden")}</span>
                     <span aria-hidden="true" className="text-muted-foreground/60">·</span>
-                    <span className="text-muted-foreground">View as others</span>
+                    <span className="text-muted-foreground">{t("people.social.viewAsOthers")}</span>
                   </>
                 )}
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={6} className="max-w-64 text-xs">
                 {previewingAsOthers
-                  ? "Showing the masked profile other members see. Click to return."
-                  : "Hidden as human in this server. Click to see what others see."}
+                  ? t("people.social.showingTheMaskedProfileOtherMembers")
+                  : t("people.social.hiddenAsHumanInThisServer")}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -403,31 +406,31 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                     render={children}` (which clones this exact element) or
                     nesting an interactive `Tooltip.Trigger` inside a
                     `<button>` that's already a trigger for something else. */}
-                <Button variant="ghost" size="sm" title={statusText || undefined} style={{ translate: "0 -50%" }} className="h-auto absolute left-full top-[68.5px] ml-2 flex max-w-32 items-center gap-2 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs whitespace-nowrap text-secondary-foreground shadow-(--e1) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <Button variant="ghost" size="sm" title={displayStatusText(statusEmoji, statusText) || undefined} style={{ translate: "0 -50%" }} className="h-auto absolute left-full top-[68.5px] ml-2 flex max-w-32 items-center gap-2 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs whitespace-nowrap text-secondary-foreground shadow-(--e1) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                   {hasStatus(statusEmoji, statusText) ? (
                     <>
                       {statusEmoji && <span>{statusEmoji}</span>}
-                      {statusText && <span className="min-w-0 truncate">{statusText}</span>}
+                      {statusText && <span className="min-w-0 truncate">{displayStatusText(statusEmoji, statusText)}</span>}
                     </>
                   ) : (
-                    <span className="text-muted-foreground">Set a status</span>
+                    <span className="text-muted-foreground">{t("people.social.setAStatus")}</span>
                   )}
                 </Button>
               </StatusEditor>
             ) : (
-              hasStatus(displayStatusEmoji, displayStatusText) && (
+              hasStatus(shownStatusEmoji, shownStatusText) && (
                 <div className="absolute left-full top-[68.5px] ml-2 -translate-y-1/2">
                   <div
                     key={canPreviewHidden && cloakGeneration > 0 ? `status-${cloakGeneration}` : undefined}
                     data-testid={tid.statusPill}
-                    title={displayStatusText || undefined}
+                    title={displayStatusText(shownStatusEmoji, shownStatusText) || undefined}
                     className={cn(
                       "h-auto flex max-w-32 items-center gap-2 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs whitespace-nowrap text-secondary-foreground shadow-(--e1)",
                       cloakPhase !== "idle" && styles.cloakStatusMorph,
                     )}
                   >
-                    {displayStatusEmoji && <span>{displayStatusEmoji}</span>}
-                    {displayStatusText && <span className="min-w-0 truncate">{displayStatusText}</span>}
+                    {shownStatusEmoji && <span>{shownStatusEmoji}</span>}
+                    {shownStatusText && <span className="min-w-0 truncate">{displayStatusText(shownStatusEmoji, shownStatusText)}</span>}
                   </div>
                 </div>
               )
@@ -458,7 +461,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
               cloakPhase !== "idle" && styles.cloakBodyMorph,
             )}
           >
-            {displayAbout || "No bio yet."}
+            {displayAbout || t("people.social.noBioYet")}
           </p>
           {(displayBotIdentity || data.contextLabel || mutual > 0) && (
             <div
@@ -484,7 +487,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                     ) : (
                       <>
                         <Bot className="size-3 shrink-0" aria-hidden />
-                        Bot
+                        {t("people.common.bot")}
                       </>
                     )}
                   </Badge>
@@ -493,7 +496,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                     data-testid={tid.profileOwnerLink}
                     className="group/owner flex h-11 min-w-0 max-w-full items-center rounded-full text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:h-5"
                     onClick={() => onOpenOwnerProfile?.(displayBotIdentity.ownerProfile)}
-                    aria-label={`Open owner profile @${displayBotIdentity.ownerProfile.handle}`}
+                    aria-label={t("people.social.openOwnerProfileHandle", { handle: displayBotIdentity.ownerProfile.handle })}
                   >
                     <Badge
                       variant="secondary"
@@ -510,7 +513,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                   <Shield className="size-3" /> {data.contextLabel}
                 </Badge>
               )}
-              {mutual > 0 && <span className="tabular-nums">{mutual} mutual server{mutual > 1 ? "s" : ""}</span>}
+              {mutual > 0 && <span className="tabular-nums">{t(mutual > 1 ? "people.social.mutualMany" : "people.social.mutualOne", { count: mutual })}</span>}
             </div>
           )}
           {canSendMessage && (
@@ -531,7 +534,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                       send()
                     }}
                     className="h-9 pr-10 text-base"
-                    placeholder={`Message @${name}`}
+                    placeholder={t("people.social.messageName", { name })}
                   />
                   <Tooltip>
                     <TooltipTrigger
@@ -543,7 +546,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                         />
                       }
                     />
-                    <TooltipContent>Send message</TooltipContent>
+                    <TooltipContent>{t("people.social.sendMessage")}</TooltipContent>
                   </Tooltip>
                 </div>
                 <Tooltip>
@@ -553,14 +556,14 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                         type="button"
                         variant="outline"
                         size="icon-lg"
-                        aria-label="Open DM"
+                        aria-label={t("people.bots.openDm")}
                         onClick={openDm}
                       >
                         <MessagesSquare className="size-4" />
                       </Button>
                     }
                   />
-                  <TooltipContent>Open DM</TooltipContent>
+                  <TooltipContent>{t("people.bots.openDm")}</TooltipContent>
                 </Tooltip>
               </div>
             </TooltipProvider>
@@ -582,7 +585,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                   ) : (
                     <UserPlus className="size-4" aria-hidden="true" />
                   )}
-                  <span>{friendAction.pending ? "Sending…" : "Add friend"}</span>
+                  <span>{friendAction.pending ? t("people.bots.sending") : t("people.social.addFriend")}</span>
                 </Button>
               ) : friendAction.status === "incoming" ? (
                 <Button
@@ -597,7 +600,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                   ) : (
                     <Check className="size-4" aria-hidden="true" />
                   )}
-                  <span>{friendAction.pending ? "Accepting…" : "Accept friend request"}</span>
+                  <span>{friendAction.pending ? t("people.social.accepting") : t("people.social.acceptFriendRequest")}</span>
                 </Button>
               ) : (
                 <Button
@@ -608,7 +611,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                   className="h-11 w-full gap-2 sm:h-9"
                 >
                   <Check className="size-4" aria-hidden="true" />
-                  <span>Request sent</span>
+                  <span>{t("people.social.requestSent")}</span>
                 </Button>
               )}
             </div>
@@ -696,8 +699,8 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
           showCloseButton={false}
           className="data-[side=bottom]:border-t-0 bg-transparent p-3 shadow-none"
         >
-          <SheetTitle className="sr-only">{name} profile</SheetTitle>
-          <SheetClose className="sr-only">Close profile</SheetClose>
+          <SheetTitle className="sr-only">{t("people.social.profileTitle", { name })}</SheetTitle>
+          <SheetClose className="sr-only">{t("people.social.closeProfile")}</SheetClose>
           <div className="flex flex-col gap-2">
             {secondaryCards}
             <div
@@ -727,7 +730,7 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
         positionMethod="fixed"
         disableAnchorTracking
         data-alook-profile-card-popover=""
-        aria-label={`${name} profile`}
+        aria-label={t("people.social.profileTitle", { name })}
         side="right"
         align="start"
         sideOffset={8}

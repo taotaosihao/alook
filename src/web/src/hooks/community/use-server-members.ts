@@ -18,6 +18,7 @@ import type { Member } from "@/lib/community/models/people"
 import { parseCommunityServerMembersRead, pickMaskedBotStatus } from "@alook/shared"
 import type { CommunityMemberJoin, CommunityMemberLeave, CommunityMemberUpdate, CommunityRole } from "@alook/shared"
 import type { MemberWindow, MembersWindowCache } from "@/lib/community/directory-window-persistence"
+import { translate } from "@/lib/i18n"
 export type { MemberWindow } from "@/lib/community/directory-window-persistence"
 
 export const SEARCH_DEBOUNCE_MS = 200
@@ -391,7 +392,7 @@ export function useServerMemberSearch(serverId: string | null, base: UseServerMe
     if (!searchReady || !search.error || search.isFetching) return
     const assertActive = source.tryCapture()
     if (!assertActive) return
-    toastApiError(search.error, "Search failed", assertActive)
+    toastApiError(search.error, translate("app.error.search"), assertActive)
   }, [searchReady, search.error, search.isFetching, source])
   const searchData = searchReady ? search.data : undefined
   const projectedSearch = useProjectedServerMemberWindow(serverId, searchData, searching, search)

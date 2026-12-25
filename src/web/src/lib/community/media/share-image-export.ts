@@ -33,6 +33,7 @@ export class ShareImageExportError extends Error {
 }
 
 import { isOutdatedNativeError } from "../native-error"
+import { translate } from "@/lib/i18n"
 
 export { isOutdatedNativeError }
 
@@ -160,18 +161,18 @@ export function shareCardRenderErrorMessage(error: unknown): string | null {
       && (error.cause as { name?: unknown }).name === "ShareImageSessionBudgetError"
     )
   ) {
-    return "Selected images are too large — select fewer messages or images"
+    return translate("chat.shareImage.tooManySelected")
   }
   const stage = {
-    source: "preparing the preview",
-    assets: "preparing images",
-    fonts: "loading fonts",
-    freeze: "freezing the preview",
-    rasterize: "rendering the image",
+    source: translate("chat.shareImage.stageSource"),
+    assets: translate("chat.shareImage.stageAssets"),
+    fonts: translate("chat.shareImage.stageFonts"),
+    freeze: translate("chat.shareImage.stageFreeze"),
+    rasterize: translate("chat.shareImage.stageRasterize"),
   }[error.stage]
   return error.timedOut
-    ? `Couldn't generate image — ${stage} took too long`
-    : `Couldn't generate image — ${stage} failed`
+    ? translate("chat.shareImage.stageSlow", { stage })
+    : translate("chat.shareImage.stageFailed", { stage })
 }
 
 export function shareImageErrorMessage(
@@ -184,22 +185,22 @@ export function shareImageErrorMessage(
     return null
   }
   if (code === "image_too_large") {
-    return "Image is too large — select fewer messages"
+    return translate("chat.shareImage.tooLarge")
   }
   if (code === "outdated_client") {
     return mobileNative
-      ? "Update Alook App to the latest version to copy or save images"
-      : "Update Alook Desktop to the latest version to copy images"
+      ? translate("chat.shareImage.updateApp")
+      : translate("chat.shareImage.updateDesktop")
   }
   if (action === "download" && code === "permission_denied") {
-    return "Couldn't save image — allow Photos access in Settings"
+    return translate("chat.shareImage.allowPhotos")
   }
   const renderMessage = shareCardRenderErrorMessage(error)
   if (renderMessage) return renderMessage
   if (action === "copy") {
     return mobileNative
-      ? "Couldn't copy image — try Save image instead"
-      : "Couldn't copy image — try Download instead"
+      ? translate("chat.shareImage.copyTrySave")
+      : translate("chat.shareImage.copyTryDownload")
   }
-  return mobileNative ? "Couldn't save image" : "Couldn't generate image"
+  return mobileNative ? translate("chat.shareImage.saveFailed") : translate("chat.shareImage.generateFailed")
 }

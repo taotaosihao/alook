@@ -44,6 +44,7 @@ import {
 } from "../message-overlay-host"
 import { MessageUpdateMotionContext, useMessageArrivalMotion } from "./message-update-motion"
 import { ConversationPresentationContext, useConversationActivity } from "@/contexts/view-activity"
+import { useT } from "@/lib/i18n"
 
 export function MessageList({
   variant = "channel",
@@ -217,6 +218,7 @@ function MessageListOwner({ variant, initialScrollReady, ...props }: MessageList
   variant: "channel" | "dm"
   initialScrollReady: boolean
 }) {
+  const t = useT()
   const previewImage = useImageGalleryPreview(props.messages, props.onPreviewImage)
   const detectedHoverCapable = useHoverCapable()
   const hoverCapable = props.hoverCapable ?? detectedHoverCapable
@@ -270,10 +272,10 @@ function MessageListOwner({ variant, initialScrollReady, ...props }: MessageList
     const authorName = runtime
       ? compactRuntimeLabel(runtime)
       : isWorkAgentCard
-        ? "Work Agent"
+        ? t("chat.common.workAgent")
         : message.authorName
           || (message.authorId ? resolveUserName?.(message.authorId) : undefined)
-          || "Deleted user"
+          || t("chat.common.deletedUser")
     return {
       id: message.id,
       ...(!message.workTurn && !isWorkAgentCard && message.authorId ? { authorId: message.authorId } : {}),
@@ -281,7 +283,7 @@ function MessageListOwner({ variant, initialScrollReady, ...props }: MessageList
       text: messagePreviewText(message),
       failed: message.failed,
     }
-  }, [props.workAgentRuntime, resolveExtraQuotableMessage, resolveUserName, visibleMessages])
+  }, [props.workAgentRuntime, resolveExtraQuotableMessage, resolveUserName, visibleMessages, t])
   const selectionQuoteState = useMessageSelectionQuote({
     containerRef: controller.scrollRef,
     enabled: resolvedProps.active === true && !controller.selectMode && Boolean(props.onQuote),

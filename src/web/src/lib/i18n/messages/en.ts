@@ -1,4 +1,13 @@
+import { chatEn } from "./areas/chat.en"
+import { peopleEn } from "./areas/people.en"
+import { appEn } from "./areas/app.en"
+import { baseEn } from "./areas/base.en"
+
 export const enMessages = {
+  ...chatEn,
+  ...peopleEn,
+  ...appEn,
+  ...baseEn,
   "settings.userSettings": "User Settings",
   "settings.close": "Close settings",
   "settings.logOut": "Log Out",

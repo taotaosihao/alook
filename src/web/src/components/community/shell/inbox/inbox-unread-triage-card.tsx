@@ -4,6 +4,7 @@ import { LoaderCircle } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { tid } from "@/lib/community/testids"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 import styles from "./community-inbox-popover.module.css"
 
 export function InboxUnreadTriageCard({
@@ -23,13 +24,14 @@ export function InboxUnreadTriageCard({
   onDismiss?: () => void
   onMute?: () => void
 }) {
+  const t = useT()
   const buttonTabIndex = isActive ? undefined : -1
   return (
     <article
       data-testid={tid.inboxTriageCard}
       data-slot="inbox-deck-card"
       data-triage-card="true"
-      aria-label={`You have ${unreadCount} unreads`}
+      aria-label={t("app.triage.title", { count: unreadCount })}
       className={cn("relative flex h-full min-h-0 flex-col overflow-hidden rounded-3xl", styles.triageCardSurface)}
     >
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pt-5 pb-3 text-center">
@@ -42,10 +44,10 @@ export function InboxUnreadTriageCard({
         </div>
 
         <h3 className="font-heading text-xl font-bold leading-tight tracking-tight text-foreground tabular-nums text-balance sm:text-2xl">
-          You have {unreadCount} unreads
+          {t("app.triage.title", { count: unreadCount })}
         </h3>
         <p className="mt-2 max-w-[26ch] text-sm leading-relaxed text-muted-foreground text-balance">
-          Want an agent to sort them out for you?
+          {t("app.triage.desc")}
         </p>
 
         {error && (
@@ -67,7 +69,7 @@ export function InboxUnreadTriageCard({
             onClick={onDismiss}
             className="h-11 w-full border-foreground/15 bg-background/95 hover:bg-card dark:border-foreground/20 dark:bg-foreground/10 dark:hover:bg-foreground/15 sm:h-10"
           >
-            No
+            {t("app.triage.no")}
           </Button>
           <Button
             type="button"
@@ -83,9 +85,9 @@ export function InboxUnreadTriageCard({
             {pending ? (
               <>
                 <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                <span>Starting…</span>
+                <span>{t("app.triage.starting")}</span>
               </>
-            ) : "Yes"}
+            ) : t("app.triage.yes")}
           </Button>
         </div>
 
@@ -99,7 +101,7 @@ export function InboxUnreadTriageCard({
           onClick={onMute}
           className="relative h-8 rounded-full px-3 text-xs font-medium text-muted-foreground after:absolute after:-inset-y-1.5 after:inset-x-0 hover:text-foreground sm:h-7 sm:after:hidden"
         >
-          Don&apos;t remind me
+          {t("app.triage.mute")}
         </Button>
       </footer>
     </article>

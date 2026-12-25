@@ -3,12 +3,14 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 export function InboxWorkPendingInputSkeleton({ className }: { className?: string }) {
+  const t = useT()
   return (
     <SkeletonGroup
       role="status"
-      aria-label="Loading Workbench prompt"
+      aria-label={t("app.inboxCard.loadingPrompt")}
       className={cn("flex flex-col gap-3", className)}
     >
       <div className="flex items-center gap-2">

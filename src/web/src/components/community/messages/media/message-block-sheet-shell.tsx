@@ -23,6 +23,7 @@ import {
   type CodeToken,
 } from "@/lib/community/messages/code-highlight"
 import { cn } from "@/lib/utils"
+import { useT } from "@/lib/i18n"
 
 type TokenStyle = CSSProperties & {
   "--code-token-light"?: string
@@ -213,6 +214,7 @@ function MessageBlockSheetContent({
   onCopy: () => Promise<boolean | void>
   children: (wrap: boolean) => ReactNode
 }) {
+  const t = useT()
   const hosted = useDesktopPaneSheetEmbedded()
   const resize = useSheetResize({ defaultWidth, minWidth })
   const [wrap, setWrap] = useState(defaultWrap)
@@ -281,8 +283,8 @@ function MessageBlockSheetContent({
             variant="ghost"
             size="icon-sm"
             data-testid={copyTestId}
-            tooltip={copyState === "copied" ? "Copied" : copyState === "failed" ? "Retry copy" : copyIdleLabel}
-            aria-label={copyState === "failed" ? "Copy failed" : copyState === "copied" ? "Copied" : copyIdleLabel}
+            tooltip={copyState === "copied" ? t("machines.copied") : copyState === "failed" ? t("chat.common.retryCopy") : copyIdleLabel}
+            aria-label={copyState === "failed" ? t("machines.copyFailed") : copyState === "copied" ? t("machines.copied") : copyIdleLabel}
             onClick={() => void runCopy(onCopy)}
             className={cn(
               "size-10 rounded-lg sm:size-8",

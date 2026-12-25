@@ -14,6 +14,8 @@ import { useCanonicalCommunityIdentity } from "@/lib/community-db/projections"
 import { parseChannelRefDestination } from "@/lib/community/messages/channel-ref"
 import type { PrivateEventItem, PrivateEventKind, SystemEventIconKind } from "@/lib/community/private-events"
 import { BOT_WEBHOOK_PROVIDERS, extractChannelRefsFromText, type BotMemoryUpdatePayload, type BotWebhookProvider } from "@alook/shared"
+import { translate, useI18n, useT } from "@/lib/i18n"
+import { localizeSystemEventText, localizeWakeEventText } from "@/lib/community/system-event-text"
 
 function renderSystemSummaryWithRefs(summary: string): ReactNode {
   const refs = extractChannelRefsFromText(summary)
@@ -122,7 +124,7 @@ function stripLeadingMarkdownBullet(text: string): string {
   return text.replace(/^(?:[-*•]\s+)/, "").trim()
 }
 
-const EXPERIENCE_OP_LABELS = { added: "added", modified: "updated", deleted: "removed" } as const
+const EXPERIENCE_OP_LABELS = { added: "chat.memory.opAdded", modified: "chat.memory.opModified", deleted: "chat.memory.opDeleted" } as const
 const NOTE_TITLE_LOWER_WORDS = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"])
 const NOTE_TITLE_ACRONYMS = new Set(["ai", "api", "ci", "cli", "css", "db", "dm", "e2e", "html", "ia", "id", "js", "json", "os", "pr", "qa", "seo", "sql", "ssot", "ts", "ui", "url", "ux", "ws"])
 const NOTE_TITLE_IRREGULAR: Record<string, string> = { dms: "DMs", ids: "IDs", ios: "iOS", prs: "PRs", uiux: "UI/UX" }
@@ -135,7 +137,7 @@ function formatMemoryNoteTitle(rawPath: string): string {
     .replace(/\.md$/i, "")
     .split(/[-_/\s]+/)
     .filter(Boolean)
-  if (words.length === 0) return "Note"
+  if (words.length === 0) return translate("chat.memory.noteFallback")
   return words
     .map((word, index) => {
       const lower = word.toLowerCase()
@@ -184,12 +186,11 @@ function renderInlineEditorialText(text: string, muted = false): ReactNode {
 }
 
 function formatLineCountDetail(addedLines: number, removedLines: number): string {
-  const parts: string[] = []
-  if (addedLines > 0) parts.push(`${addedLines} added`)
-  if (removedLines > 0) parts.push(`${removedLines} removed`)
-  if (parts.length > 0) return parts.join(", ")
+  if (addedLines > 0 && removedLines > 0) return translate("chat.memory.addedRemoved", { added: addedLines, removed: removedLines })
+  if (addedLines > 0) return translate("chat.memory.addedCount", { count: addedLines })
+  if (removedLines > 0) return translate("chat.memory.removedCount", { count: removedLines })
   const total = addedLines + removedLines
-  return `${total} ${total === 1 ? "line" : "lines"} changed`
+  return total === 1 ? translate("chat.memory.line") : translate("chat.memory.lines", { count: total })
 }
 
 function MemoryUpdateEditorialBody({
@@ -199,6 +200,7 @@ function MemoryUpdateEditorialBody({
   update: BotMemoryUpdatePayload
   hasAvatar: boolean
 }) {
+  const t = useT()
   const hasSections = !update.piiFiltered && Boolean(update.sections?.length)
   const hasExperiences = Boolean(update.experiences?.length)
   const isEmpty = !update.piiFiltered && !hasSections && !hasExperiences
@@ -212,11 +214,11 @@ function MemoryUpdateEditorialBody({
         <div data-slot="memory-update-pii-hidden" className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Shield className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-            <span>Details hidden by privacy filter</span>
+            <span>{t("chat.memory.hidden")}</span>
           </div>
           {update.memoryChanged ? (
             <p className="pl-5 text-xs text-muted-foreground/75">
-              Memory · {formatLineCountDetail(update.addedLines, update.removedLines)}
+              {t("chat.memory.detail", { detail: formatLineCountDetail(update.addedLines, update.removedLines) })}
             </p>
           ) : null}
         </div>
@@ -268,18 +270,18 @@ function MemoryUpdateEditorialBody({
 
       {update.truncated ? (
         <p className="text-xs text-muted-foreground/65">
-          Earlier lines shown; remaining changes were truncated.
+          {t("chat.memory.truncated")}
         </p>
       ) : isEmpty ? (
         <p className="text-xs text-muted-foreground/65">
-          Memory updated.
+          {t("chat.memory.updated")}
         </p>
       ) : null}
 
       {hasExperiences ? (
         <div data-slot="memory-update-experiences" className="space-y-1">
           <div className="text-xs font-medium tracking-wide text-muted-foreground/75">
-            Notes
+            {t("chat.tour.notes")}
           </div>
           <ul className="space-y-1">
             {update.experiences!.map((exp) => {
@@ -293,7 +295,7 @@ function MemoryUpdateEditorialBody({
                   <span className="min-w-0 truncate text-foreground/85" title={noteTitle}>
                     {noteTitle}
                   </span>
-                  <span className="shrink-0 text-muted-foreground/65">{EXPERIENCE_OP_LABELS[exp.op]}</span>
+                  <span className="shrink-0 text-muted-foreground/65">{t(EXPERIENCE_OP_LABELS[exp.op])}</span>
                 </li>
               )
             })}
@@ -317,23 +319,28 @@ export const MutedSystemEventRow = memo(function MutedSystemEventRow({
   defaultExpanded?: boolean
   onOpenProfile?: (name: string, e: React.MouseEvent, discriminator?: string) => void
 }) {
+  const t = useT()
+  const { locale } = useI18n()
   const [overrideExpanded, setOverrideExpanded] = useState<boolean | null>(null)
   const expanded = overrideExpanded ?? defaultExpanded
   const canonicalIdentity = useCanonicalCommunityIdentity(event.actorId)
-  const source = (canonicalIdentity?.name?.trim() || event.source.trim())
-  const summary = event.summary.trim()
   const dmPeer = event.dmPeer
+  const source = (canonicalIdentity?.name?.trim() || event.source.trim())
+  const rawSummary = event.summary.trim()
+  const summary = dmPeer ? rawSummary : (event.eventKind === "system" ? localizeSystemEventText : localizeWakeEventText)(rawSummary, t)
   const memoryUpdate = event.memoryUpdate
   const showSource = (Boolean(memoryUpdate) || !hideActorName)
-    && Boolean(source && (dmPeer || source.toLowerCase() !== summary.toLowerCase()))
+    && Boolean(source && (dmPeer || source.toLowerCase() !== rawSummary.toLowerCase()))
   const showMemoryAvatar = Boolean(memoryUpdate && showSource)
   const memorySummary = showMemoryAvatar && summary
     ? `${summary[0]!.toLowerCase()}${summary.slice(1)}`
     : summary
+  const dmDirection = dmPeer ? t(dmPeer.direction === "to" ? "chat.event.to" : "chat.event.from") : ""
   const repeatCount = event.repeatCount && event.repeatCount > 1 ? event.repeatCount : null
   const timeLabel = useMemo(
     () => (!memoryUpdate && event.createdAt ? formatMessageTime(event.createdAt) : ""),
-    [memoryUpdate, event.createdAt],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- formatMessageTime reads the locale
+    [memoryUpdate, event.createdAt, locale],
   )
 
   return (
@@ -392,14 +399,14 @@ export const MutedSystemEventRow = memo(function MutedSystemEventRow({
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
           <PrivateEventIcon eventKind={event.eventKind} provider={event.provider} systemIcon={event.systemIcon} />
           {showSource ? (
-            <span className="shrink-0 whitespace-nowrap font-medium text-muted-foreground">{source}</span>
+            <span className="shrink-0 whitespace-nowrap font-medium text-muted-foreground">{dmPeer ? t("chat.event.dm") : event.eventKind === "system" ? source : localizeWakeEventText(source, t)}</span>
           ) : null}
           {dmPeer ? (
             <span
               className="inline-flex min-w-0 items-center gap-1 overflow-hidden text-muted-foreground"
-              title={event.summaryTitle ?? summary}
+              title={`${dmDirection} ${dmPeer.fullHandle}${summary ? `: ${summary}` : ""}`}
             >
-              <span className="shrink-0">{dmPeer.direction}</span>
+              <span className="shrink-0">{dmDirection}</span>
               <span className="inline-flex shrink-0 items-center">
                 <MentionPill
                   label={dmPeer.fullHandle}
@@ -461,10 +468,10 @@ export const MutedSystemEventFoldRow = memo(function MutedSystemEventFoldRow({
   onToggle?: () => void
   onToggleGroup?: (groupId: string, memberGroupIds?: readonly string[]) => void
 }) {
-  const noun = count === 1 ? "event" : "events"
+  const t = useT()
   const label = expanded
-    ? `Hide ${count} earlier ${noun}`
-    : `${count} earlier ${noun}`
+    ? t(count === 1 ? "chat.event.hideOne" : "chat.event.hideMany", { count })
+    : t(count === 1 ? "chat.event.one" : "chat.event.many", { count })
 
   return (
     <div

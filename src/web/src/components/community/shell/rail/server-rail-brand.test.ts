@@ -11,7 +11,7 @@ describe("ServerRail Home brand mark", () => {
     expect(source).toContain('aria-label={homeAriaLabel}')
     expect(source).toContain('data-testid={tid.homeButton}')
     expect(source).toContain('<TooltipContent side="right" sideOffset={8}>{homeTooltipLabel}</TooltipContent>')
-    expect(source).toContain('"Home"')
+    expect(source).toContain('t("app.home")')
     expect(source).not.toContain('>Direct Messages</TooltipContent>')
     expect(source).toContain("group/alook grid size-10")
     expect(source).toContain("relative flex min-h-0 w-14 shrink-0 flex-col items-center overflow-visible pt-3")

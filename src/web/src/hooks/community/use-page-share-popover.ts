@@ -7,8 +7,10 @@ import {
   updatePageShareState,
   type PageShareState,
 } from "@/lib/community/media/open-artifact"
+import { useT } from "@/lib/i18n"
 
 export function usePageSharePopover(pageId: string) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [share, setShare] = useState<PageShareState | null>(null)
   const [loading, setLoading] = useState(false)
@@ -40,12 +42,12 @@ export function usePageSharePopover(pageId: string) {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
-        setError(err instanceof Error && err.message ? err.message : "Could not load share settings")
+        setError(err instanceof Error && err.message ? err.message : t("chat.artifact.shareLoadFailed"))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
-  }, [loading, pageId, share])
+  }, [loading, pageId, share, t])
 
   const handleToggle = useCallback(async (nextPublic: boolean) => {
     setPending(true)
@@ -53,28 +55,28 @@ export function usePageSharePopover(pageId: string) {
     try {
       const updated = await updatePageShareState(pageId, nextPublic)
       setShare(updated)
-      toast(nextPublic ? "Public link enabled" : "Public link turned off")
+      toast(nextPublic ? t("chat.artifact.publicOn") : t("chat.artifact.publicOff"))
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : "Could not update share setting"
+      const message = err instanceof Error && err.message ? err.message : t("chat.artifact.shareUpdateFailed")
       setError(message)
       toast.error(message)
     } finally {
       setPending(false)
     }
-  }, [pageId])
+  }, [pageId, t])
 
   const handleCopy = useCallback(async () => {
     if (!share?.shareUrl) return
     try {
       await navigator.clipboard.writeText(share.shareUrl)
       setCopied(true)
-      toast("Link copied")
+      toast(t("chat.artifact.linkCopied"))
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
       copiedTimerRef.current = setTimeout(() => setCopied(false), 2000)
     } catch {
-      toast.error("Could not copy link")
+      toast.error(t("chat.artifact.linkCopyFailed"))
     }
-  }, [share?.shareUrl])
+  }, [share?.shareUrl, t])
 
   return {
     open,

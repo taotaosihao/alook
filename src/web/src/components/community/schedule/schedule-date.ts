@@ -1,4 +1,6 @@
 import type { ScheduleOccurrenceItem } from "./schedule-types"
+import { translate } from "@/lib/i18n"
+import { dateFormatter } from "@/lib/i18n/intl-format"
 
 const DEFAULT_WEEK_STARTS_ON = 1
 const DEFAULT_BLOCK_MINUTES = 60
@@ -78,15 +80,15 @@ export function formatWeekRangeLabel(days: readonly Date[]): string {
   const sameMonth = sameYear && first.getMonth() === last.getMonth()
 
   if (sameMonth) {
-    const month = new Intl.DateTimeFormat(undefined, { month: "short" }).format(first)
-    return `${month} ${first.getDate()} – ${last.getDate()}, ${last.getFullYear()}`
+    const month = dateFormatter({ month: "short" }).format(first)
+    return translate("people.schedule.rangeInMonth", { month, from: first.getDate(), to: last.getDate(), year: last.getFullYear() })
   }
   if (sameYear) {
-    const startLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(first)
-    const endLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(last)
-    return `${startLabel} – ${endLabel}, ${last.getFullYear()}`
+    const startLabel = dateFormatter({ month: "short", day: "numeric" }).format(first)
+    const endLabel = dateFormatter({ month: "short", day: "numeric" }).format(last)
+    return translate("people.schedule.rangeInYear", { from: startLabel, to: endLabel, year: last.getFullYear() })
   }
-  const full = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
+  const full = dateFormatter({ month: "short", day: "numeric", year: "numeric" })
   return `${full.format(first)} – ${full.format(last)}`
 }
 
@@ -100,17 +102,17 @@ export function formatMonthHeadingParts(days: readonly Date[], anchorDate: Date)
   const last = days[days.length - 1] ?? anchorDate
   const sameYear = first.getFullYear() === last.getFullYear()
   const sameMonth = sameYear && first.getMonth() === last.getMonth()
-  const month = new Intl.DateTimeFormat(undefined, { month: "long" }).format(anchorDate)
-  const monthShort = new Intl.DateTimeFormat(undefined, { month: "short" }).format(anchorDate)
+  const month = dateFormatter({ month: "long" }).format(anchorDate)
+  const monthShort = dateFormatter({ month: "short" }).format(anchorDate)
   const year = String(anchorDate.getFullYear())
   const rangeShort = sameMonth
-    ? `${new Intl.DateTimeFormat(undefined, { month: "short" }).format(first)} ${first.getDate()} – ${last.getDate()}`
-    : `${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(first)} – ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(last)}`
+    ? translate("people.schedule.rangeShort", { month: dateFormatter({ month: "short" }).format(first), from: first.getDate(), to: last.getDate() })
+    : `${dateFormatter({ month: "short", day: "numeric" }).format(first)} – ${dateFormatter({ month: "short", day: "numeric" }).format(last)}`
   return { month, monthShort, year, rangeShort }
 }
 
 export function formatWeekdayShort(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date)
+  return dateFormatter({ weekday: "short" }).format(date)
 }
 
 export function formatLocalTimeZoneShort(date = new Date()): string {
@@ -121,11 +123,11 @@ export function formatLocalTimeZoneShort(date = new Date()): string {
   } catch {
     // Fall back to Local below.
   }
-  return "Local"
+  return translate("people.schedule.local")
 }
 
 export function formatLocalTimeZoneFull(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "Local"
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || translate("people.schedule.local")
 }
 
 export function formatMobileDayHeading(date: Date, now: Date): string {
@@ -140,7 +142,7 @@ export function formatHourLabel(hour: number): string {
 function formatTimeShort(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ""
-  return new Intl.DateTimeFormat(undefined, {
+  return dateFormatter({
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -190,7 +192,7 @@ export function resolveOccurrenceEndAt(occurrence: ScheduleOccurrenceItem): stri
 }
 
 function formatDateTimeShort(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return dateFormatter({
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -231,22 +233,22 @@ export function formatAgendaDayLabel(date: Date, now: Date): {
   const today = startOfLocalDay(now)
   const target = startOfLocalDay(date)
   const diffDays = Math.round((target.getTime() - today.getTime()) / 86_400_000)
-  const secondary = new Intl.DateTimeFormat(undefined, {
+  const secondary = dateFormatter({
     weekday: "short",
     month: "short",
     day: "numeric",
   }).format(target)
 
-  if (diffDays === 0) return { primary: "Today", secondary, isToday: true }
-  if (diffDays === 1) return { primary: "Tomorrow", secondary, isToday: false }
-  if (diffDays === -1) return { primary: "Yesterday", secondary, isToday: false }
+  if (diffDays === 0) return { primary: translate("people.common.today"), secondary, isToday: true }
+  if (diffDays === 1) return { primary: translate("people.schedule.tomorrow"), secondary, isToday: false }
+  if (diffDays === -1) return { primary: translate("people.common.yesterday"), secondary, isToday: false }
   return {
-    primary: new Intl.DateTimeFormat(undefined, {
+    primary: dateFormatter({
       month: "short",
       day: "numeric",
       year: "numeric",
     }).format(target),
-    secondary: new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(target),
+    secondary: dateFormatter({ weekday: "long" }).format(target),
     isToday: false,
   }
 }

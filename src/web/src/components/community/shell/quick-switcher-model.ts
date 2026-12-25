@@ -4,7 +4,9 @@ import type { WorkThreadsListData } from "@/lib/community/ws/work-events"
 import { hasKnownProviderLogo } from "@/lib/community/bots/model-logo-provider"
 import { compactRuntimeLabel } from "@/lib/community/bots/runtime-label"
 import { workThreadHref, workThreadsHref } from "@/lib/community/navigation/community-route"
+import { enMessages } from "@/lib/i18n/messages/en"
 import { canonicalCommunityLeafPathname } from "@/lib/community/navigation/last-community-route"
+import { type TranslateFn, type MessageKey } from "@/lib/i18n"
 
 export type QuickSwitcherItemKind =
   | "home"
@@ -41,31 +43,46 @@ export type QuickSwitcherItem = {
   visitedRank?: number
 }
 
-export const HOME_ITEMS: readonly QuickSwitcherItem[] = [
+export const HOME_ITEMS: readonly (QuickSwitcherItem & { labelKey: MessageKey; subtitleKey?: MessageKey })[] = [
   {
     id: "home:threads",
     kind: "home",
     label: "Workbench",
+    labelKey: "app.workbench",
     subtitle: "Work Threads",
+    subtitleKey: "app.workThreads",
     href: workThreadsHref(),
     keywords: "workbench work threads folders ideas coding sessions agents",
   },
-  { id: "home:friends", kind: "home", label: "Friends", href: "/c/me", keywords: "home contacts people" },
-  { id: "home:machines", kind: "home", label: "Machines", href: "/c/me/machines", keywords: "home devices connectors hosts" },
-  { id: "home:bots", kind: "home", label: "My Bots", href: "/c/me/bots", keywords: "home agents automation" },
-  { id: "home:schedule", kind: "home", label: "Schedule", href: "/c/me/schedule", keywords: "home cron reminders timers" },
-  { id: "home:privacy", kind: "home", label: "Privacy", href: "/c/me/privacy", keywords: "home filters pii security" },
+  { id: "home:friends", kind: "home", label: "Friends", labelKey: "sidebar.friends", href: "/c/me", keywords: "home contacts people" },
+  { id: "home:machines", kind: "home", label: "Machines", labelKey: "sidebar.machines", href: "/c/me/machines", keywords: "home devices connectors hosts" },
+  { id: "home:bots", kind: "home", label: "My Bots", labelKey: "sidebar.myBots", href: "/c/me/bots", keywords: "home agents automation" },
+  { id: "home:schedule", kind: "home", label: "Schedule", labelKey: "sidebar.schedule", href: "/c/me/schedule", keywords: "home cron reminders timers" },
+  { id: "home:privacy", kind: "home", label: "Privacy", labelKey: "sidebar.privacy", href: "/c/me/privacy", keywords: "home filters pii security" },
 ]
 
-export const KIND_LABELS: Record<QuickSwitcherItemKind, string> = {
-  channel: "Channel",
-  forum: "Forum",
-  thread: "Thread",
-  work_thread: "Work",
-  dm: "DM",
-  group_dm: "Group",
-  server: "Server",
-  home: "Home",
+/** Home entries in the current language; the English name stays searchable. */
+export function homeQuickSwitcherItems(t: TranslateFn): QuickSwitcherItem[] {
+  return HOME_ITEMS.map(({ labelKey, subtitleKey, ...item }) => {
+    const label = t(labelKey)
+    return {
+      ...item,
+      label,
+      subtitle: subtitleKey ? t(subtitleKey) : item.subtitle,
+      keywords: label === item.label ? item.keywords : `${item.label} ${item.keywords ?? ""}`,
+    }
+  })
+}
+
+export const KIND_LABEL_KEYS: Record<QuickSwitcherItemKind, MessageKey> = {
+  channel: "app.kind.channel",
+  forum: "app.kind.forum",
+  thread: "app.kind.thread",
+  work_thread: "app.kind.work",
+  dm: "app.kind.dm",
+  group_dm: "app.kind.group",
+  server: "app.kind.server",
+  home: "app.home",
 }
 
 const FALLBACK_KIND_PRIORITY: Record<QuickSwitcherItemKind, number> = {
@@ -101,14 +118,15 @@ export function workRuntimeDisplayName(runtime: string): string {
   return compactRuntimeLabel(runtime)
 }
 
-export function workThreadStatusLabel(status: WorkThreadStatus | undefined): string | undefined {
-  if (status === "waiting_input") return "Needs input"
-  if (status === "running") return "Running"
+export function workThreadStatusLabel(status: WorkThreadStatus | undefined, t: TranslateFn): string | undefined {
+  if (status === "waiting_input") return t("app.needsInput")
+  if (status === "running") return t("app.status.running")
   return undefined
 }
 
 export function buildWorkThreadQuickSwitcherItems(
   data: WorkThreadsListData | undefined,
+  t: TranslateFn,
   machineNameById?: ReadonlyMap<string, string>,
 ): QuickSwitcherItem[] {
   if (!data?.threads.length) return []
@@ -123,7 +141,8 @@ export function buildWorkThreadQuickSwitcherItems(
     const gitBranch = thread.gitBranch?.trim() || undefined
     const runtimeDisplay = workRuntimeDisplayName(thread.runtime)
     const machineName = thread.machineId ? machineNameById?.get(thread.machineId)?.trim() || undefined : undefined
-    const statusLabel = workThreadStatusLabel(thread.status)
+    const statusLabel = workThreadStatusLabel(thread.status, t)
+    const englishStatus = thread.status === "running" ? enMessages["app.status.running"] : undefined
     const archived = Boolean(thread.archivedAt)
     const recentRaw = thread.lastMessageAt ?? thread.updatedAt ?? thread.createdAt
     const recentAt = recentRaw ? Date.parse(recentRaw) : 0
@@ -136,6 +155,7 @@ export function buildWorkThreadQuickSwitcherItems(
       thread.runtime && thread.runtime.toLowerCase() !== runtimeDisplay.toLowerCase() ? thread.runtime : undefined,
       machineName,
       statusLabel,
+      englishStatus !== statusLabel ? englishStatus : undefined,
       thread.status === "waiting_input" ? "waiting input" : undefined,
       archived ? "archived" : undefined,
       "work thread",
@@ -144,7 +164,7 @@ export function buildWorkThreadQuickSwitcherItems(
     items.push({
       id: `wt:${thread.channelId}`,
       kind: "work_thread",
-      label: thread.title.trim() || "New thread",
+      label: thread.title.trim() || t("app.newThread"),
       subtitle: scopeLabel,
       href: workThreadHref(thread.channelId),
       keywords: keywordParts.join(" "),

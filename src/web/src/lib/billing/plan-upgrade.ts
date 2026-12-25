@@ -1,4 +1,5 @@
 import { isSelfHostedPlan, type BillingOffer } from "@alook/shared"
+import { translate, type TranslateFn, type MessageKey } from "@/lib/i18n"
 
 export type PlanCapacityKind = "bot" | "machine"
 
@@ -27,13 +28,27 @@ const tierLimit = (tier: Pick<PlanUpgradeTier, "botLimit" | "machineLimit">, kin
 
 const isMonthly = (offer: BillingOffer) => offer.interval === "month" && offer.intervalCount === 1
 
+const PERIOD_KEYS = {
+  day: ["app.period.day", "app.period.days"],
+  week: ["app.period.week", "app.period.weeks"],
+  month: ["app.period.month", "app.period.months"],
+  year: ["app.period.year", "app.period.years"],
+} as const satisfies Record<BillingOffer["interval"], readonly [MessageKey, MessageKey]>
+
+export function formatBillingPeriod(offer: Pick<BillingOffer, "interval" | "intervalCount">, t: TranslateFn): string {
+  const [one, many] = PERIOD_KEYS[offer.interval]
+  return offer.intervalCount === 1 ? t(one) : t(many, { count: offer.intervalCount })
+}
+
 export function formatOfferCompactPrice(offer: BillingOffer): string {
   const currency = offer.currency.toUpperCase()
   const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2
   const value = offer.unitAmount / 10 ** digits
   const amount = new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: Number.isInteger(value) ? 0 : digits }).format(value)
-  const unit = offer.interval === "month" ? "mo" : offer.interval === "year" ? "yr" : offer.interval
-  return `${amount}/${offer.intervalCount === 1 ? unit : `${offer.intervalCount} ${offer.interval}s`}`
+  const period = offer.intervalCount !== 1
+    ? formatBillingPeriod(offer, translate)
+    : offer.interval === "month" ? translate("app.period.mo") : offer.interval === "year" ? translate("app.period.yr") : formatBillingPeriod(offer, translate)
+  return `${amount}/${period}`
 }
 
 export function resolveUpgradeTiers(kind: PlanCapacityKind, summary?: PlanCapacityRef | null, offers?: readonly BillingOffer[]): PlanUpgradeTier[] {

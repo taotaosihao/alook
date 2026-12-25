@@ -30,6 +30,7 @@ import {
 import type { WorkPendingInputResponse } from "./work-pending-input-card"
 import { useWorkThreadPromptRestore } from "@/hooks/community/use-work-thread-prompt-restore"
 import { resolvePendingInputAllowsFreeText } from "./work-thread-view-sections"
+import { useT } from "@/lib/i18n"
 
 export function stripPreviewObjectUrls(attachments?: SendAttachment[]): SendAttachment[] | undefined {
   if (!attachments?.length) return undefined
@@ -191,6 +192,7 @@ export function useWorkThreadSend({
   setReplyState: Dispatch<SetStateAction<{ channelId: string; target: ReplyTarget | null }>>
   onLocalSubmit: () => void
 }) {
+  const t = useT()
   const channelIdRef = useLatestRef(channelId)
   const uploadedIdsRef = useRef<{ channelId: string; map: WeakMap<File, string> }>({
     channelId,
@@ -293,8 +295,8 @@ export function useWorkThreadSend({
         if (!machineOnline) {
           toast.error(
             machineReconnecting
-              ? "Machine is reconnecting — try again in a moment."
-              : "Machine offline — reconnect to reply.",
+              ? t("chat.work.reconnectWait")
+              : t("chat.work.offlineReply"),
           )
           return false
         }
@@ -309,7 +311,7 @@ export function useWorkThreadSend({
         return true
       }
       if (attachments && attachments.length > MAX_WORK_ATTACHMENTS) {
-        toast.error(`You can attach at most ${MAX_WORK_ATTACHMENTS} files per turn.`)
+        toast.error(t("chat.work.attachLimit", { count: MAX_WORK_ATTACHMENTS }))
         return false
       }
       if (!trimmed && (!attachments || attachments.length === 0)) return false
@@ -321,10 +323,10 @@ export function useWorkThreadSend({
       if (!machineOnline && (sendMode === "send" || sendMode === "steer")) {
         toast.error(
           machineReconnecting
-            ? "Machine is reconnecting — try again in a moment."
+            ? t("chat.work.reconnectWait")
             : sendMode === "steer"
-              ? "Machine offline — reconnect to steer."
-              : "Machine offline — reconnect to send.",
+              ? t("chat.work.offlineSteer")
+              : t("chat.work.offlineSend"),
         )
         return false
       }
@@ -430,7 +432,7 @@ export function useWorkThreadSend({
             } catch (err) {
               rollbackOptimisticSend()
               restoreFailedPrompt(channelId, markdown, stripPreviewObjectUrls(attachments))
-              toastApiError(err, "Failed to upload attachment")
+              toastApiError(err, t("chat.work.uploadFailed"))
               return
             }
           }
@@ -456,7 +458,7 @@ export function useWorkThreadSend({
           } catch (err) {
             rollbackOptimisticSend()
             restoreFailedPrompt(channelId, markdown, stripPreviewObjectUrls(attachments))
-            toastApiError(err, sendMode === "queue" ? "Failed to queue prompt" : "Failed to send prompt")
+            toastApiError(err, sendMode === "queue" ? t("chat.work.queueFailed") : t("chat.work.sendFailed"))
           }
         } finally {
           if (attachments?.length && !(hasOptimisticUserBubble && registry?.runtime)) {
@@ -496,6 +498,7 @@ export function useWorkThreadSend({
       setReplyState,
       thread,
       uploadFile,
+      t,
     ],
   )
 
@@ -566,7 +569,7 @@ export function useWorkThreadSend({
         }
       } catch (err) {
         rollbackRetry()
-        toastApiError(err, "Failed to retry prompt")
+        toastApiError(err, t("chat.work.retryFailed"))
       } finally {
         optimisticIdleSendInFlightRef.current.delete(channelId)
       }
@@ -582,6 +585,7 @@ export function useWorkThreadSend({
     removeOptimisticallyClearedMessageIds,
     sendTurn,
     thread,
+    t,
   ])
 
   const optimisticQueuedPrompts = useMemo(

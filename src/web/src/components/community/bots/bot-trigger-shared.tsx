@@ -2,11 +2,9 @@
 
 import { useState, type ReactNode } from "react"
 import {
-  BOT_WEBHOOK_PROVIDER_META,
   BOT_WEBHOOK_SECRET_MAX_LENGTH,
   BOT_WEBHOOK_SECRET_MIN_LENGTH,
   BotWebhookUpdateSchema,
-  formatCoalesceSummary,
   formatPayloadFilterRule,
   isFeishuFamilyProvider,
   type BotWebhookCoalesce,
@@ -32,14 +30,16 @@ import { encodeQrCode } from "@/lib/community/qr-code"
 import { isAbortError } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 import { handleMessageExternalLinkClick } from "@/components/community/messages/markdown/message-external-link"
+import { translate, useT } from "@/lib/i18n"
+import { localizedProviderMeta } from "./webhook-provider-copy"
 
 export const TRIGGER_CONTROL_CLASS = "h-11 sm:h-8"
 const TRIGGER_COMPACT_CONTROL_CLASS = "h-10 sm:h-8"
 
 export function triggerUrlLabel(provider: BotWebhookProvider): string {
-  if (isFeishuFamilyProvider(provider)) return "Event Callback URL"
-  if (provider === "slack") return "Event Request URL"
-  return "Trigger link"
+  if (isFeishuFamilyProvider(provider)) return translate("people.bots.eventCallbackUrl")
+  if (provider === "slack") return translate("people.bots.eventRequestUrl")
+  return translate("people.bots.triggerLink")
 }
 
 function useCopyText(sourceKey: string) {
@@ -165,9 +165,10 @@ export function SetupStepsList({
   steps: readonly string[]
   boxed?: boolean
 }) {
+  const t = useT()
   return (
     <div className={boxed ? "space-y-1.5 rounded-lg bg-muted/40 p-2.5" : "space-y-2"}>
-      <p className="text-xs font-medium text-foreground">Connect in {label}</p>
+      <p className="text-xs font-medium text-foreground">{t("people.bots.connectInProvider", { provider: label })}</p>
       <ol className="list-decimal space-y-1 pl-4 text-xs leading-5 text-muted-foreground">
         {steps.map((step) => (
           <li key={step}>{step}</li>
@@ -190,6 +191,7 @@ export function CopyableWellField({
   testId: string
   compact?: boolean
 }) {
+  const t = useT()
   const { copyState, copy } = useCopyText(`webhook-copy:${id}`)
   const control = compact ? TRIGGER_COMPACT_CONTROL_CLASS : TRIGGER_CONTROL_CLASS
 
@@ -217,7 +219,7 @@ export function CopyableWellField({
           variant="ghost"
           size={compact ? "sm" : undefined}
           className={cn(control, "shrink-0 gap-1.5", compact ? "px-2.5" : "px-3")}
-          aria-label={`Copy ${label}`}
+          aria-label={t("people.bots.copyLabel", { label })}
           onClick={() => {
             void copy(value)
           }}
@@ -227,12 +229,12 @@ export function CopyableWellField({
           ) : (
             <Copy className={compact ? "size-3.5" : "size-4"} aria-hidden />
           )}
-          {copyState === "copied" ? "Copied" : "Copy"}
+          {copyState === "copied" ? t("machines.copied") : t("people.common.copy")}
         </Button>
       </div>
       {copyState === "error" ? (
         <p role="status" className="text-xs text-muted-foreground">
-          Copy failed. Select the field and copy it manually.
+          {t("people.bots.copyFailedSelectTheFieldAnd")}
         </p>
       ) : null}
     </div>
@@ -262,15 +264,16 @@ export function ExternalSecretSaveForm({
   saveTestId: string
   compact?: boolean
 }) {
+  const t = useT()
   const [error, setError] = useState<string | null>(null)
-  const meta = BOT_WEBHOOK_PROVIDER_META[provider]
+  const meta = localizedProviderMeta(provider)
   const control = compact ? TRIGGER_COMPACT_CONTROL_CLASS : TRIGGER_CONTROL_CLASS
 
   if (saved) {
     return (
       <p className={cn("flex items-center gap-2 text-foreground", compact ? "text-xs" : "text-sm")}>
         <Check className="size-4 shrink-0 text-status-online" aria-hidden />
-        <span>Verification key saved — {meta.label} triggers are active.</span>
+        <span>{t("people.bots.verificationKeySavedProviderTriggersAre", { provider: meta.label })}</span>
       </p>
     )
   }
@@ -286,7 +289,7 @@ export function ExternalSecretSaveForm({
         if (!parsed.success || !parsed.data.signingSecret) {
           setError(
             parsed.error?.issues[0]?.message ??
-              `Key must be at least ${BOT_WEBHOOK_SECRET_MIN_LENGTH} characters.`,
+              t("people.bots.keyMustBeAtLeastCount", { count: BOT_WEBHOOK_SECRET_MIN_LENGTH }),
           )
           return
         }
@@ -296,13 +299,13 @@ export function ExternalSecretSaveForm({
           })
           .catch((cause) => {
             if (!isAbortError(cause)) {
-              setError(getErrorMessage(cause, "Could not save verification key. Try again."))
+              setError(getErrorMessage(cause, t("people.bots.couldNotSaveVerificationKeyTry")))
             }
           })
       }}
     >
       <Label htmlFor={id} className={compact ? "text-xs" : undefined}>
-        Paste key from {meta.label}
+        {t("people.bots.pasteKeyFromProvider", { provider: meta.label })}
       </Label>
       <div className={compact ? "flex items-center gap-1.5" : "flex items-center gap-2"}>
         <Input
@@ -325,7 +328,7 @@ export function ExternalSecretSaveForm({
           data-testid={saveTestId}
           disabled={saving || value.trim().length === 0}
         >
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("pins.saving") : t("people.bots.save")}
         </Button>
       </div>
       {error ? (
@@ -362,8 +365,9 @@ export function ImPairingCodeWell({
   refreshTestId: string
   compact?: boolean
 }) {
+  const t = useT()
   const { copyState, setCopyState, copy } = useCopyText(sourceKey)
-  const meta = BOT_WEBHOOK_PROVIDER_META[provider]
+  const meta = localizedProviderMeta(provider)
   const formattedCode = code && code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code
   const tgHandle =
     provider === "telegram" && botUsername ? botUsername.replace(/^@/, "") : null
@@ -373,12 +377,12 @@ export function ImPairingCodeWell({
     <>
       <div className={compact ? "space-y-0.5" : "space-y-1 pt-1"}>
         <p className={cn("font-medium text-foreground", compact ? "text-xs" : "text-sm")}>
-          Verify your {meta.label} account
+          {t("people.bots.verifyYourProviderAccount", { provider: meta.label })}
         </p>
         <p className="text-xs leading-5 text-muted-foreground">
           {tgHandle
-            ? `Send this 6-digit code to @${tgHandle} in Telegram. The bot replies once verified.`
-            : `Send this 6-digit code to your ${meta.label} bot. It replies once verified.`}
+            ? t("people.bots.sendThis6DigitCodeTo", { handle: tgHandle })
+            : t("people.bots.sendThis6DigitCodeTo2", { provider: meta.label })}
         </p>
       </div>
 
@@ -402,7 +406,7 @@ export function ImPairingCodeWell({
               variant="ghost"
               size={compact ? "sm" : undefined}
               className={cn(control, "shrink-0 gap-1.5", compact ? "px-2.5" : "px-3")}
-              aria-label="Copy pairing code"
+              aria-label={t("people.bots.copyPairingCode")}
               onClick={() => {
                 void copy(code)
               }}
@@ -412,14 +416,14 @@ export function ImPairingCodeWell({
               ) : (
                 <Copy className={compact ? "size-3.5" : "size-4"} aria-hidden />
               )}
-              {copyState === "copied" ? "Copied" : "Copy"}
+              {copyState === "copied" ? t("machines.copied") : t("people.common.copy")}
             </Button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-warning" />
-              <span>Waiting for your message…</span>
+              <span>{t("people.bots.waitingForYourMessage")}</span>
             </span>
             {tgHandle ? (
               <a
@@ -431,14 +435,14 @@ export function ImPairingCodeWell({
                 }}
                 className="font-medium text-foreground underline underline-offset-2"
               >
-                Open @{tgHandle}
+                {t("people.bots.openHandle", { handle: tgHandle })}
               </a>
             ) : null}
           </div>
 
           {copyState === "error" ? (
             <p role="status" className="text-xs text-muted-foreground">
-              Copy failed. Enter {code} manually in {meta.label}.
+              {t("people.bots.copyFailedEnterCodeManuallyIn", { code, provider: meta.label })}
             </p>
           ) : null}
         </div>
@@ -446,8 +450,8 @@ export function ImPairingCodeWell({
         <div className="rounded-xl border border-border/70 bg-muted/40 p-3.5">
           <p className="text-xs leading-5 text-muted-foreground">
             {isExpired
-              ? "This pairing code expired. Generate a fresh 6-digit code to finish verifying."
-              : "Generate a one-time 6-digit code to pair your account."}
+              ? t("people.bots.thisPairingCodeExpiredGenerateA")
+              : t("people.bots.generateAOneTime6Digit")}
           </p>
         </div>
       )}
@@ -475,7 +479,7 @@ export function ImPairingCodeWell({
           }}
         >
           <RefreshCw className="size-3.5" aria-hidden />
-          {refreshing ? "Refreshing…" : "Refresh code"}
+          {refreshing ? t("people.bots.refreshing") : t("people.bots.refreshCode")}
         </Button>
       </div>
     </>
@@ -519,9 +523,10 @@ export function WeChatQrStage({
   laterAction?: ReactNode
   doneAction?: ReactNode
 }) {
+  const t = useT()
   const qrQuery = useBotImQrStatus(botId, triggerId, true)
   const qrState = qrQuery.qrState
-  const machineLabel = machineName ?? "your machine"
+  const machineLabel = machineName ?? t("people.bots.yourMachine")
   const isOffline = machineOnline === false || qrState?.connectionStatus === "machine_offline"
   const control = compact ? TRIGGER_COMPACT_CONTROL_CLASS : TRIGGER_CONTROL_CLASS
   const qrSize = compact ? 176 : 200
@@ -547,7 +552,7 @@ export function WeChatQrStage({
     return (
       <div className={compact ? "space-y-2.5" : "space-y-4"}>
         <p className={cn("text-warning", compact ? "text-xs" : "text-sm")} data-testid={statusTestId}>
-          Start {machineLabel} to link WeChat.
+          {t("people.bots.startMachineToLinkWechat", { machine: machineLabel })}
         </p>
         <div className={cn("flex gap-2", compact ? "justify-start" : "justify-end")}>
           {backAction}
@@ -559,7 +564,7 @@ export function WeChatQrStage({
             data-testid={generateTestId}
             disabled
           >
-            Generate QR code
+            {t("people.bots.generateQrCode")}
           </Button>
         </div>
       </div>
@@ -572,9 +577,9 @@ export function WeChatQrStage({
         className={cn("flex flex-col items-center", compact ? "gap-2.5 py-2" : "gap-3 py-4")}
         data-testid={statusTestId}
       >
-        <Skeleton className={`${skeletonSizeClass} rounded-xl`} aria-label="Generating QR code" />
+        <Skeleton className={`${skeletonSizeClass} rounded-xl`} aria-label={t("people.bots.generatingQrCode")} />
         <p className="text-xs text-muted-foreground">
-          Requesting WeChat QR code from {machineLabel}…
+          {t("people.bots.requestingWechatQrCodeFromMachine", { machine: machineLabel })}
         </p>
       </div>
     )
@@ -593,7 +598,7 @@ export function WeChatQrStage({
             className={cn("shrink-0 text-status-online", compact ? "size-4" : "size-5")}
             aria-hidden
           />
-          <span>Connected via {machineLabel}</span>
+          <span>{t("people.bots.connectedViaMachine", { machine: machineLabel })}</span>
         </div>
         {accountLabel ? (
           <p className="font-mono text-xs text-muted-foreground">{accountLabel}</p>
@@ -607,7 +612,7 @@ export function WeChatQrStage({
             data-testid={generateTestId}
             onClick={onGenerate}
           >
-            Re-scan QR
+            {t("people.bots.reScanQr")}
           </Button>
           {doneAction}
         </div>
@@ -628,7 +633,7 @@ export function WeChatQrStage({
             <svg
               data-testid={svgTestId}
               role="img"
-              aria-label="WeChat login QR code"
+              aria-label={t("people.bots.wechatLoginQrCode")}
               viewBox={`0 0 ${qrMatrix.size} ${qrMatrix.size}`}
               width={qrSize}
               height={qrSize}
@@ -642,21 +647,21 @@ export function WeChatQrStage({
             <div
               className={`flex ${skeletonSizeClass} items-center justify-center text-center text-xs text-black/70`}
             >
-              QR code unavailable — open link on phone
+              {t("people.bots.qrCodeUnavailableOpenLinkOn")}
             </div>
           )}
           {qrStatus === "scanned" ? (
             <div className="absolute inset-0 flex items-center justify-center p-3 text-center">
               <span className="rounded-lg bg-black/90 px-2.5 py-1 text-xs font-medium text-white">
-                Scanned — confirm on phone
+                {t("people.bots.scannedConfirmOnPhone")}
               </span>
             </div>
           ) : null}
         </div>
         <p className="text-center text-xs text-muted-foreground" data-testid={statusTestId}>
           {qrStatus === "scanned"
-            ? "Scanned — confirm login on your phone."
-            : "Scan with WeChat on your phone."}
+            ? t("people.bots.scannedConfirmLoginOnYourPhone")
+            : t("people.bots.scanWithWechatOnYourPhone")}
         </p>
         <div className={cn("flex gap-2", compact ? "justify-center" : "w-full justify-end")}>
           {laterAction}
@@ -668,7 +673,7 @@ export function WeChatQrStage({
             data-testid={generateTestId}
             onClick={onGenerate}
           >
-            Refresh QR
+            {t("people.bots.refreshQr")}
           </Button>
         </div>
       </div>
@@ -679,7 +684,7 @@ export function WeChatQrStage({
     <div className={compact ? "space-y-2.5" : "space-y-4"}>
       {qrStatus === "expired" ? (
         <p className={cn("text-warning", compact ? "text-xs" : "text-sm")} data-testid={statusTestId}>
-          {errorText || "QR code expired. Generate a new code to link WeChat."}
+          {errorText || t("people.bots.qrCodeExpiredGenerateANew")}
         </p>
       ) : errorText ? (
         <p
@@ -694,7 +699,7 @@ export function WeChatQrStage({
           className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}
           data-testid={statusTestId}
         >
-          Generate a QR code and scan it with WeChat on your phone.
+          {t("people.bots.generateAQrCodeAndScan")}
         </p>
       )}
       <div className={cn("flex gap-2", compact ? "justify-start" : "justify-end")}>
@@ -706,7 +711,7 @@ export function WeChatQrStage({
           data-testid={generateTestId}
           onClick={onGenerate}
         >
-          {qrStatus === "expired" || errorText ? "Generate new QR" : "Generate QR code"}
+          {qrStatus === "expired" || errorText ? t("people.bots.generateNewQr") : t("people.bots.generateQrCode")}
         </Button>
       </div>
     </div>
@@ -724,6 +729,7 @@ export function TriggerProposalFilterDetails({
   payloadFilter?: BotWebhookPayloadFilter | null
   coalesce?: BotWebhookCoalesce | null
 }) {
+  const t = useT()
   const showEvent = mode === "update" ? eventFilter !== undefined : Boolean(eventFilter?.length)
   const showPayload =
     mode === "update" ? payloadFilter !== undefined : Boolean(payloadFilter?.rules.length)
@@ -734,7 +740,7 @@ export function TriggerProposalFilterDetails({
     <>
       {showEvent ? (
         <div className="space-y-1">
-          <p className="text-muted-foreground">Event filter</p>
+          <p className="text-muted-foreground">{t("people.bots.eventFilter")}</p>
           {eventFilter && eventFilter.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {eventFilter.map((ev) => (
@@ -744,7 +750,7 @@ export function TriggerProposalFilterDetails({
               ))}
             </div>
           ) : (
-            <p className="text-foreground">Clear filter (accept all events)</p>
+            <p className="text-foreground">{t("people.bots.clearFilterAcceptAllEvents")}</p>
           )}
         </div>
       ) : null}
@@ -753,8 +759,8 @@ export function TriggerProposalFilterDetails({
         <div className="space-y-1">
           <p className="text-muted-foreground">
             {payloadFilter && payloadFilter.rules.length > 0
-              ? `Match rules · ${payloadFilter.match === "any" ? "Any" : "All"}`
-              : "Match rules"}
+              ? t(payloadFilter.match === "any" ? "people.bots.matchRulesAny" : "people.bots.matchRulesAll")
+              : t("people.bots.matchRules")}
           </p>
           {payloadFilter && payloadFilter.rules.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
@@ -768,16 +774,18 @@ export function TriggerProposalFilterDetails({
               ))}
             </div>
           ) : (
-            <p className="text-foreground">Clear match rules</p>
+            <p className="text-foreground">{t("people.bots.clearMatchRules")}</p>
           )}
         </div>
       ) : null}
 
       {showCoalesce ? (
         <div className="space-y-0.5">
-          <p className="text-muted-foreground">Limit duplicate alerts</p>
+          <p className="text-muted-foreground">{t("people.bots.limitDuplicateAlerts")}</p>
           <p className={cn("wrap-anywhere text-foreground", coalesce && "font-mono")}>
-            {coalesce ? formatCoalesceSummary(coalesce) : "Turn off duplicate limit"}
+            {coalesce ? (coalesce.keyPath?.trim()
+              ? t("people.bots.coalesceByKey", { seconds: coalesce.windowSec, key: coalesce.keyPath.trim() })
+              : t("people.bots.coalescePerType", { seconds: coalesce.windowSec })) : t("people.bots.turnOffDuplicateLimit")}
           </p>
         </div>
       ) : null}
@@ -817,9 +825,10 @@ export function ImProviderCredentialFields({
   values: ImCredentialFields
   onChange: (field: keyof ImCredentialFields, value: string) => void
 }) {
+  const t = useT()
   const [setupStepsOpen, setSetupStepsOpen] = useState(false)
   const [feishuSecurityOpen, setFeishuSecurityOpen] = useState(false)
-  const meta = BOT_WEBHOOK_PROVIDER_META[provider]
+  const meta = localizedProviderMeta(provider)
   const compact = mode === "card"
   const renderStepsDisclosure = (toggleLabel: string, stepsLabel: string, intro?: string) => (
     <div className={intro ? (compact ? "space-y-1.5" : "space-y-2") : "flex flex-col gap-1.5"}>
@@ -841,16 +850,16 @@ export function ImProviderCredentialFields({
       <>
         <MonoInputField
           id={`${idPrefix}-tg-token`}
-          label={compact ? (isEdit ? "New Bot Token" : "Bot Token") : hasOutboundCredentials ? "Replace Bot Token (optional)" : "Bot Token"}
+          label={compact ? (isEdit ? t("people.bots.newBotToken") : "Bot Token") : hasOutboundCredentials ? t("people.bots.replaceBotTokenOptional") : "Bot Token"}
           testId={testIds.botToken}
           value={values.botToken}
           onChange={(value) => onChange("botToken", value)}
-          placeholder={!compact && hasOutboundCredentials ? "Leave blank to keep current token" : "123456789:AA..."}
+          placeholder={!compact && hasOutboundCredentials ? t("people.bots.leaveBlankToKeepCurrentToken") : "123456789:AA..."}
           required={!isEdit}
           disabled={disabled}
           compact={compact}
         />
-        {renderStepsDisclosure("How to get a Telegram Bot Token", "Telegram")}
+        {renderStepsDisclosure(t("people.bots.howToGetATelegramBot"), "Telegram")}
       </>
     )
   }
@@ -860,7 +869,7 @@ export function ImProviderCredentialFields({
       <>
         <MonoInputField
           id={`${idPrefix}-feishu-appid`}
-          label={compact && isEdit ? "App ID (optional)" : "App ID"}
+          label={compact && isEdit ? t("people.bots.appIdOptional") : "App ID"}
           testId={testIds.feishuAppId}
           type="text"
           autoComplete="off"
@@ -873,11 +882,11 @@ export function ImProviderCredentialFields({
         />
         <MonoInputField
           id={`${idPrefix}-feishu-secret`}
-          label={compact ? (isEdit ? "New App Secret (optional)" : "App Secret") : hasOutboundCredentials ? "Replace App Secret (optional)" : "App Secret"}
+          label={compact ? (isEdit ? t("people.bots.newAppSecretOptional") : "App Secret") : hasOutboundCredentials ? t("people.bots.replaceAppSecretOptional") : "App Secret"}
           testId={testIds.feishuAppSecret}
           value={values.feishuAppSecret}
           onChange={(value) => onChange("feishuAppSecret", value)}
-          placeholder={!compact && hasOutboundCredentials ? "Leave blank to keep current secret" : meta.secretPlaceholder}
+          placeholder={!compact && hasOutboundCredentials ? t("people.bots.leaveBlankToKeepCurrentSecret") : meta.secretPlaceholder}
           required={!isEdit}
           disabled={disabled}
           compact={compact}
@@ -886,7 +895,7 @@ export function ImProviderCredentialFields({
           <DisclosureToggle
             open={feishuSecurityOpen}
             onToggle={() => setFeishuSecurityOpen((open) => !open)}
-            label="Event verification & encryption (optional)"
+            label={t("people.bots.eventVerificationEncryptionOptional")}
             compact={compact}
           />
           {feishuSecurityOpen ? (
@@ -897,7 +906,7 @@ export function ImProviderCredentialFields({
                 testId={testIds.feishuVerificationToken}
                 value={values.feishuVerificationToken}
                 onChange={(value) => onChange("feishuVerificationToken", value)}
-                placeholder="Optional Verification Token"
+                placeholder={t("people.bots.optionalVerificationToken")}
                 disabled={disabled}
                 compact
               />
@@ -907,7 +916,7 @@ export function ImProviderCredentialFields({
                 testId={testIds.feishuEncryptKey}
                 value={values.feishuEncryptKey}
                 onChange={(value) => onChange("feishuEncryptKey", value)}
-                placeholder="Optional Encrypt Key"
+                placeholder={t("people.bots.optionalEncryptKey")}
                 disabled={disabled}
                 compact
               />
@@ -916,11 +925,11 @@ export function ImProviderCredentialFields({
         </div>
         {!isEdit
           ? renderStepsDisclosure(
-              `How to get a ${meta.label} App ID & Secret`,
+              t("people.bots.howToGetAProviderApp", { provider: meta.label }),
               meta.label,
               compact
-                ? `Next: Alook creates an Event Callback URL for ${meta.label} Open Platform.`
-                : `Next: Alook creates an Event Callback URL for you to paste into ${meta.label} Open Platform.`,
+                ? t("people.bots.nextAlookCreatesAnEventCallback", { provider: meta.label })
+                : t("people.bots.nextAlookCreatesAnEventCallback2", { provider: meta.label }),
             )
           : !compact
             ? <SetupStepsList label={meta.label} steps={meta.setupSteps} />
@@ -933,12 +942,12 @@ export function ImProviderCredentialFields({
     <>
       <MonoInputField
         id={`${idPrefix}-slack-signing`}
-        label={compact ? (isEdit ? "New Signing Secret (optional)" : "Signing Secret") : hasSigningSecret ? "Replace Signing Secret (optional)" : "Signing Secret"}
+        label={compact ? (isEdit ? t("people.bots.newSigningSecretOptional") : "Signing Secret") : hasSigningSecret ? t("people.bots.replaceSigningSecretOptional") : "Signing Secret"}
         testId={testIds.signingSecret}
         value={values.signingSecret}
         onChange={(value) => onChange("signingSecret", value)}
         maxLength={BOT_WEBHOOK_SECRET_MAX_LENGTH}
-        placeholder={!compact && hasSigningSecret ? "Leave blank to keep current secret" : meta.secretPlaceholder}
+        placeholder={!compact && hasSigningSecret ? t("people.bots.leaveBlankToKeepCurrentSecret") : meta.secretPlaceholder}
         required={!isEdit}
         disabled={disabled}
         compact={compact}
@@ -947,26 +956,26 @@ export function ImProviderCredentialFields({
         id={`${idPrefix}-slack-token`}
         label={
           compact
-            ? (isEdit ? "New Bot Token (xoxb-..., optional)" : "Bot User OAuth Token (xoxb-...)")
+            ? (isEdit ? t("people.bots.newBotTokenXoxbOptional") : t("people.bots.botUserOauthTokenXoxb"))
             : hasOutboundCredentials
-              ? "Replace Bot User OAuth Token (optional)"
-              : "Bot User OAuth Token (xoxb-...)"
+              ? t("people.bots.replaceBotUserOauthTokenOptional")
+              : t("people.bots.botUserOauthTokenXoxb")
         }
         testId={testIds.botToken}
         value={values.botToken}
         onChange={(value) => onChange("botToken", value)}
-        placeholder={!compact && hasOutboundCredentials ? "Leave blank to keep current token" : "xoxb-..."}
+        placeholder={!compact && hasOutboundCredentials ? t("people.bots.leaveBlankToKeepCurrentToken") : "xoxb-..."}
         required={!isEdit}
         disabled={disabled}
         compact={compact}
       />
       {!isEdit
         ? renderStepsDisclosure(
-            "How to get a Slack Signing Secret & Bot Token",
+            t("people.bots.howToGetASlackSigning"),
             "Slack",
             compact
-              ? "Next: Alook creates an Event Request URL for Slack Event Subscriptions."
-              : "Next: Alook creates an Event Request URL to paste into Slack Event Subscriptions.",
+              ? t("people.bots.nextAlookCreatesAnEventRequest")
+              : t("people.bots.nextAlookCreatesAnEventRequest2"),
           )
         : !compact
           ? <SetupStepsList label="Slack" steps={meta.setupSteps} />

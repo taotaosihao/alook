@@ -19,6 +19,7 @@ import { normalizeTabRouteKey, type TabRouteHints } from "@/lib/community/naviga
 import { CONVERSATION_TAIL_SPACE_PX } from "@/lib/community/navigation/conversation-layout"
 import { getNativeDesktopPlatform } from "@/lib/desktop-chrome/tauri-chrome-adapter"
 import type { DesktopWindowChromeAdapter } from "@/lib/desktop-chrome/types"
+import { translate } from "@/lib/i18n"
 import { openQuickSwitcherForNewTab } from "./use-quick-switcher-shortcut"
 import { hasOpenBlockingModal, useDesktopTabShortcuts } from "./use-desktop-tab-shortcuts"
 
@@ -37,8 +38,8 @@ function withSeqParam(href: string, seq: number): string {
 
 function cappedTabToastMessage(accountId: string, tabs: readonly DesktopTab[], action: "open" | "reopen"): string {
   const hasGuarded = tabs.some(tab => !tab.pinned && isDesktopPaneGuarded(desktopSlotId(accountId, tab.id)))
-  if (hasGuarded) return `Close, unpin, or save an open tab to ${action} another`
-  return `Close or unpin a tab to ${action} another`
+  if (hasGuarded) return translate(action === "open" ? "app.tabs.limitGuardedOpen" : "app.tabs.limitGuardedReopen")
+  return translate(action === "open" ? "app.tabs.limitOpen" : "app.tabs.limitReopen")
 }
 
 function captureActiveConversationAnchor(

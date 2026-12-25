@@ -17,6 +17,8 @@ import { BotWorkingBadge } from "../../social/bot-working-badge"
 import type { DM } from "@/lib/community/models/people"
 import { tid } from "@/lib/community/testids"
 import { MessageHeader, MessageHeaderMobileBack, MessageHeaderTitlePlaceholder, type MessageHeaderTitleState } from "../message-header"
+import { useT } from "@/lib/i18n"
+import { NOTIF_LEVEL_COPY } from "@/lib/community/channels/default-notification-options"
 
 export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "ready", notifLevel, onSetNotifLevel, onRetryIdentity, retryingIdentity }: {
   dm: DM
@@ -60,7 +62,8 @@ export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "read
 }
 
 function RetryRecipient({ onRetry, retrying }: { onRetry: () => void; retrying?: boolean }) {
-  return <IconButton variant="ghost" size="icon-sm" className="size-11 sm:size-7" tooltip="Retry recipient" disabled={retrying}
+  const t = useT()
+  return <IconButton variant="ghost" size="icon-sm" className="size-11 sm:size-7" tooltip={t("chat.dm.retryRecipient")} disabled={retrying}
     onClick={onRetry}><RotateCcw className="size-4" /></IconButton>
 }
 
@@ -68,22 +71,23 @@ const DM_NOTIF_OPTIONS = NOTIF_LEVELS.filter((option) => option.value !== "menti
 const DM_LEGACY_MENTIONS_LEVEL: NotifLevel = NOTIF_LEVELS.find((option) => option.value === "mentions")!.display
 
 function DmNotifDropdown({ level, onSetLevel }: { level: NotifLevel; onSetLevel?: (level: NotifLevel) => void }) {
+  const t = useT()
   const hoverCapable = useHoverCapable()
   const muted = level === "Nothing"
   const legacyMentions = level === DM_LEGACY_MENTIONS_LEVEL
   const notifState = muted ? "muted" : legacyMentions ? "mentions" : "all"
   const tooltipLabel = muted
-    ? "Direct message notifications · Muted"
+    ? t("chat.dm.notifMuted")
     : legacyMentions
-      ? "Direct message notifications · Replies only (legacy)"
-      : "Direct message notifications · Every message"
+      ? t("chat.dm.notifReplies")
+      : t("chat.dm.notifAll")
   const triggerButton = (
     <Button
       variant="ghost"
       size="icon-sm"
       data-notif-state={notifState}
       className={muted ? "text-destructive" : legacyMentions ? "text-foreground" : "text-muted-foreground hover:text-foreground"}
-      aria-label="Direct message notifications"
+      aria-label={t("chat.dm.notif")}
     />
   )
   const triggerIcon = muted ? (
@@ -119,7 +123,7 @@ function DmNotifDropdown({ level, onSetLevel }: { level: NotifLevel; onSetLevel?
       <DropdownMenuContent align="end" className="w-60">
         {legacyMentions && (
           <div className="px-2 py-1.5 text-xs text-muted-foreground">
-            Currently set to replies only. Choose Every message or Muted to update.
+            {t("chat.dm.notifLegacy")}
           </div>
         )}
         <DropdownMenuRadioGroup
@@ -129,8 +133,8 @@ function DmNotifDropdown({ level, onSetLevel }: { level: NotifLevel; onSetLevel?
           {DM_NOTIF_OPTIONS.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.display} closeOnClick>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm">{option.label}</span>
-                <span className="text-xs text-muted-foreground">{option.hint}</span>
+                <span className="text-sm">{t(NOTIF_LEVEL_COPY[option.value].label)}</span>
+                <span className="text-xs text-muted-foreground">{t(NOTIF_LEVEL_COPY[option.value].hint)}</span>
               </span>
             </DropdownMenuRadioItem>
           ))}

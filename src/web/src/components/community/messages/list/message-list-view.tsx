@@ -17,6 +17,7 @@ import type { MessageSelectionQuoteHost, ResolvedMessageSelectionQuote } from "@
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import type { MessageListController } from "./message-list-controller"
 import type { ResolvedMessageListProps } from "./message-list-types"
+import { translate } from "@/lib/i18n"
 
 const loadShellOverlaysBundle = () => import("../../shell/shell-overlays-bundle")
 
@@ -136,13 +137,13 @@ export function renderMessageListView(
           alert
           open
           onOpenChange={(open) => { if (!open) controller.closeDeleteDialog() }}
-          title={controller.deletingMessageHasThread ? "Delete message and thread?" : "Delete message?"}
+          title={controller.deletingMessageHasThread ? translate("chat.msg.deleteConfirmThread") : translate("chat.msg.deleteConfirm")}
           description={controller.deletingMessageHasThread
-            ? "This will permanently delete this message and its entire side thread, including all replies inside it. This action cannot be undone."
-            : "This permanently deletes the message for everyone in this conversation."}
+            ? translate("chat.msg.deleteDescThread")
+            : translate("chat.msg.deleteDesc")}
           error={controller.deletingError}
-          confirmLabel={controller.deletingMessageHasThread ? "Delete message & thread" : "Delete message"}
-          loadingLabel="Deleting…"
+          confirmLabel={controller.deletingMessageHasThread ? translate("chat.msg.deleteBoth") : translate("chat.msg.delete")}
+          loadingLabel={translate("todos.deleting")}
           loading={controller.deletingPending}
           onConfirm={controller.confirmDeleteMessage}
         />
@@ -199,7 +200,7 @@ export function renderMessageListView(
                         <div className="mt-auto flex flex-col">
                           {!props.historyStartKnown && props.isFetchingOlder ? (
                             <div className="flex h-8 items-center justify-center text-xs text-muted-foreground">
-                              <span role="status">Loading older messages…</span>
+                              <span role="status">{translate("chat.msg.loadingOlder")}</span>
                             </div>
                           ) : props.historyStartKnown ? <div className="mb-6">{renderMessageListHero(props)}</div> : null}
                         </div>

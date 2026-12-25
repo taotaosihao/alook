@@ -80,6 +80,7 @@ import { cn } from "@/lib/utils"
 import { readCommunityProfile } from "@/lib/community/social/profile-read"
 import { avatarInitial } from "@/lib/community/media/avatar"
 import { flattenMessageItems } from "@/lib/community/messages/message-list-items"
+import { useT, translate } from "@/lib/i18n"
 import { useInboxCardExit } from "@/hooks/community/use-inbox-card-exit"
 import { useInboxCardScrollMemory } from "@/hooks/community/use-inbox-card-scroll-memory"
 import styles from "./community-inbox-popover.module.css"
@@ -148,7 +149,7 @@ function copyInboxMessageText(message: RenderMsg, selectedText?: string) {
   const content = selectedText ?? message.content ?? ""
   if (!content) return
   void navigator.clipboard?.writeText(content)
-  toast("Copied to clipboard")
+  toast(translate("app.copiedToClipboard"))
 }
 
 function InboxUnreadMessagesSlot({
@@ -233,6 +234,7 @@ function UnreadDeckCard({
   onScrollOffsetChange?: (scrollTop: number) => void
   children: ReactNode
 }) {
+  const t = useT()
   const [replyingTo, setReplyingTo] = useState<InboxMessageReplyTarget | null>(null)
   const composerRef = useRef<ComposerHandle | null>(null)
   const { viewportRef, handleScroll } = useInboxCardScrollMemory({
@@ -253,7 +255,7 @@ function UnreadDeckCard({
     </InboxIdentityBadge>
   )
   const pending = read?.status === "pending"
-  const resolvedReplyPlaceholder = replyPlaceholder ?? `Reply in /${name}…`
+  const resolvedReplyPlaceholder = replyPlaceholder ?? t("app.reply.placeholderChannel", { name })
   const mark = (seq: number) => {
     if (!pending) void onMarkChannelRead?.(channelId, seq).catch(() => undefined)
   }
@@ -281,7 +283,7 @@ function UnreadDeckCard({
             tabIndex={isActive ? undefined : -1}
             className="relative size-8 shrink-0 rounded-full focus-visible:ring-inset"
             data-testid={tid.inboxMarkChannelRead(channelId)}
-            tooltip={isPreviewOnly ? undefined : `Mark ${name} read`}
+            tooltip={isPreviewOnly ? undefined : t("app.inboxCard.markRead", { name })}
             disabled={!onMarkChannelRead || throughSeq <= 0 || pending}
             onClick={() => mark(throughSeq)}
           >
@@ -294,16 +296,16 @@ function UnreadDeckCard({
           role="alert"
           className="mx-3.5 mb-1 flex shrink-0 items-center justify-between gap-2 rounded-xl bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
         >
-          <span>Couldn&apos;t update read status</span>
+          <span>{t("app.inboxCard.markReadError")}</span>
           <Button
             variant="ghost"
             size="sm"
             tabIndex={isActive ? undefined : -1}
             className="h-7 px-2 text-xs text-destructive hover:bg-destructive/12 hover:text-destructive"
-            aria-label={`Retry marking ${name} read`}
+            aria-label={t("app.inboxCard.retryMarkRead", { name })}
             onClick={() => mark(read.throughSeq)}
           >
-            Retry
+            {t("app.retry")}
           </Button>
         </div>
       )}
@@ -314,7 +316,7 @@ function UnreadDeckCard({
         onScroll={handleScroll}
         contentClassName="px-3.5 py-1.5"
       >
-        <section aria-label={`Unread messages in ${name}`} className="min-w-0">
+        <section aria-label={t("app.inboxCard.unreadIn", { name })} className="min-w-0">
           <InboxUnreadMessagesSlot
             renderUnreadMessages={renderUnreadMessages}
             channelId={channelId}
@@ -458,6 +460,7 @@ function UnreadsTab({
   getScrollOffset?: (cardKey?: string) => number
   onScrollOffsetChange?: (scrollTop: number, cardKey?: string) => void
 }) {
+  const t = useT()
   const [selection, setSelection] = useState<{
     key: string | null
     fallbackIndex: number
@@ -497,7 +500,7 @@ function UnreadsTab({
     return (
       <div data-testid={tid.inboxUnreadMessages(input.channelId)}>
         {flattened.length === 0
-          ? <p className="py-1.5 text-sm text-muted-foreground">No unread messages</p>
+          ? <p className="py-1.5 text-sm text-muted-foreground">{t("app.inboxCard.noUnread")}</p>
           : <MessageOverlayHostProvider>
               <div data-slot="inbox-card-messages" className={cn("flex min-w-0 flex-col gap-1", styles.messagesReveal)}>
                 {flattened.map((item, index) => {
@@ -515,7 +518,7 @@ function UnreadsTab({
                   const mention = mentionByMessageId.get(item.m.id)
                   const resolvedAuthorName = (item.m.authorId ? profilesByUserId.get(item.m.authorId)?.name : undefined)
                     ?? item.m.authorName
-                    ?? "Unknown user"
+                    ?? t("app.unknownUser")
                   return <InboxMessagePreview key={mention?.id ?? item.key} message={item.m}
                     continuation={input.continuation}
                     first={index === 0}
@@ -752,10 +755,10 @@ function UnreadsTab({
       const context = todo.serverId
         ? (location ? `${serverName} › ${location}` : serverName)
         : isGroupDmThread
-          ? (peer?.name ?? (todo.server || "Group chat"))
+          ? (peer?.name ?? (todo.server || t("app.groupChatLower")))
           : isGroupDm
-            ? "Group chat"
-            : "Direct Messages"
+            ? t("app.groupChatLower")
+            : t("app.directMessages")
       const authorProfile = todo.m.authorId ? profilesByUserId.get(todo.m.authorId) : undefined
       const authorName = authorProfile?.name ?? todo.m.authorName ?? ""
       const timestamp = todo.m.createdAt ? formatMessageTime(todo.m.createdAt) : ""
@@ -847,7 +850,7 @@ function UnreadsTab({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-foreground/6 px-2 text-xs font-medium text-muted-foreground dark:bg-white/10">
-                Question
+                {t("app.inboxCard.question")}
               </span>
               {onDismissTodo && (
                 <IconButton
@@ -856,8 +859,8 @@ function UnreadsTab({
                   size="icon-sm"
                   tabIndex={meta.isActive ? undefined : -1}
                   data-testid={tid.inboxTodoDismiss(todo.messageId)}
-                  aria-label="Dismiss question"
-                  tooltip="Dismiss"
+                  aria-label={t("app.inboxCard.dismissQuestion")}
+                  tooltip={t("app.dismiss")}
                   onClick={() => {
                     latchActiveSelection()
                     onDismissTodo(todo)
@@ -891,8 +894,8 @@ function UnreadsTab({
               className="min-w-0 shrink-0 px-3 pt-1 pb-3"
             >
               <InboxInlineReply
-                placeholder="Or reply directly…"
-                inputLabel="Reply directly to question"
+                placeholder={t("app.reply.direct")}
+                inputLabel={t("app.reply.directLabel")}
                 inputTestId={tid.inboxTodoReplyInput(todo.messageId)}
                 sendTestId={tid.inboxTodoReplySend(todo.messageId)}
                 disabled={!meta.isActive}
@@ -902,7 +905,7 @@ function UnreadsTab({
                   if (receipt.replyToId !== todo.messageId) {
                     return {
                       accepted: false,
-                      error: "Your reply couldn't be attached to this question. Refresh the page and try again.",
+                      error: t("app.reply.attachError"),
                     }
                   }
                 }}
@@ -919,7 +922,7 @@ function UnreadsTab({
       const profile = isGroupDm ? null : readCommunityProfile(profilesByUserId.get(dm.otherUserId), dm.otherUserId)
       const parentName = isGroupDm ? (peer?.name || dm.otherUserName) : profile!.name
       const displayName = isGroupDmThread
-        ? `${parentName} · ${dm.threadName || "Thread"}`
+        ? `${parentName} · ${dm.threadName || t("app.kind.thread")}`
         : parentName
       const groupMembers = isGroupDm ? (dm.memberPreviews ?? peer?.memberPreviews ?? []) : undefined
       return (
@@ -949,7 +952,7 @@ function UnreadsTab({
             ? (messageId) => onOpenReplyTarget({ channelId: dm.channelId, serverId: null, messageId })
             : undefined}
           read={channelReadActions?.get(dm.channelId)}
-          replyPlaceholder={isGroupDm ? `Reply in ${displayName}…` : `Reply to ${displayName}…`}
+          replyPlaceholder={isGroupDm ? t("app.reply.inName", { name: displayName }) : t("app.reply.toName", { name: displayName })}
           onReply={onReplyChannel ? (content, nonce, options) => handleReplyChannel(dm.channelId, content, nonce, options) : undefined}
           getScrollOffset={getScrollOffset ? () => getScrollOffset(entry.key) : undefined}
           onScrollOffsetChange={onScrollOffsetChange ? (scrollTop) => onScrollOffsetChange(scrollTop, entry.key) : undefined}
@@ -1005,7 +1008,7 @@ function UnreadsTab({
             ? (messageId) => onOpenReplyTarget({ channelId: channel.channelId, serverId: server.serverId, messageId })
             : undefined}
           read={channelReadActions?.get(channel.channelId)}
-          replyPlaceholder={`Reply in /${channel.channelName}…`}
+          replyPlaceholder={t("app.reply.placeholderChannel", { name: channel.channelName })}
           onReply={onReplyChannel && channel.type !== "forum" ? (content, nonce, options) => handleReplyChannel(channel.channelId, content, nonce, options) : undefined}
           getScrollOffset={getScrollOffset ? () => getScrollOffset(entry.key) : undefined}
           onScrollOffsetChange={onScrollOffsetChange ? (scrollTop) => onScrollOffsetChange(scrollTop, entry.key) : undefined}
@@ -1053,7 +1056,7 @@ function UnreadsTab({
             ? (messageId) => onOpenReplyTarget({ channelId: child.channelId, serverId: server.serverId, messageId })
             : undefined}
           read={channelReadActions?.get(child.channelId)}
-          replyPlaceholder={`Reply in /${child.channelName}…`}
+          replyPlaceholder={t("app.reply.placeholderChannel", { name: child.channelName })}
           onReply={onReplyChannel ? (content, nonce, options) => handleReplyChannel(child.channelId, content, nonce, options) : undefined}
           getScrollOffset={getScrollOffset ? () => getScrollOffset(entry.key) : undefined}
           onScrollOffsetChange={onScrollOffsetChange ? (scrollTop) => onScrollOffsetChange(scrollTop, entry.key) : undefined}
@@ -1071,7 +1074,7 @@ function UnreadsTab({
           <ScrollAreaViewport className="max-h-36 overflow-x-hidden overflow-y-auto overscroll-contain">
             <ScrollAreaContent className="flex flex-col gap-1.5 px-4 py-1 sm:px-8">
               <div className={cn("w-fit rounded-full px-2.5 py-0.5 text-xs font-medium text-muted-foreground", styles.floatingPill)}>
-                Friend requests — {friendRequests.length}
+                {t("app.friend.requests", { count: friendRequests.length })}
               </div>
               {friendRequests.map((item) => {
                 const request = item.row
@@ -1113,8 +1116,8 @@ function UnreadsTab({
                       data-testid={tid.inboxFriendRequestAccept(request.id)}
                       disabled={pending}
                       onClick={() => onAcceptFriendRequest?.(item)}
-                      tooltip="Accept"
-                      aria-label={`Accept ${profile.name}'s friend request`}
+                      tooltip={t("app.friend.accept")}
+                      aria-label={t("app.friend.acceptName", { name: profile.name })}
                       className="text-muted-foreground"
                     >
                       {pending && item.action === "accept"
@@ -1125,8 +1128,8 @@ function UnreadsTab({
                       data-testid={tid.inboxFriendRequestReject(request.id)}
                       disabled={pending}
                       onClick={() => onRejectFriendRequest?.(item)}
-                      tooltip="Reject"
-                      aria-label={`Reject ${profile.name}'s friend request`}
+                      tooltip={t("app.friend.reject")}
+                      aria-label={t("app.friend.rejectName", { name: profile.name })}
                       className="text-muted-foreground"
                     >
                       {pending && item.action === "reject"
@@ -1138,7 +1141,7 @@ function UnreadsTab({
                 {item.error && (
                   <div role="status" aria-live="polite" className="mt-1 flex items-center justify-end gap-2 text-xs text-destructive">
                     <span>{item.error}</span>
-                    <Button variant="ghost" size="sm" className="min-h-11 min-w-11 font-medium underline sm:min-h-0 sm:min-w-0" onClick={() => onRetryFriendRequest?.(item)}>Retry</Button>
+                    <Button variant="ghost" size="sm" className="min-h-11 min-w-11 font-medium underline sm:min-h-0 sm:min-w-0" onClick={() => onRetryFriendRequest?.(item)}>{t("app.retry")}</Button>
                   </div>
                 )}
               </div>
@@ -1156,8 +1159,8 @@ function UnreadsTab({
       {!loading && !error && nothingUnread && (
         <InboxEmptyCard
           icon={Check}
-          label="Caught up"
-          description="New mentions and replies land here."
+          label={t("app.inboxCard.caughtUp")}
+          description={t("app.inboxCard.caughtUpDesc")}
         />
       )}
       {deckEntries.length > 0 && (
@@ -1324,6 +1327,7 @@ export const InboxPopover = memo(function InboxPopover({
   showBackdrop?: boolean
   showHeaderTitle?: boolean
 }) {
+  const t = useT()
   const channelIds = useMemo(
     () => collectInboxChannelIds({ unreads, unreadDms, unreadWorkThreads, mentions, todos, marked }),
     [marked, mentions, todos, unreadDms, unreadWorkThreads, unreads],
@@ -1352,13 +1356,9 @@ export const InboxPopover = memo(function InboxPopover({
   const pendingQuestionCount = todos.length + needsInputWorkCount
   const allUnreadItemsArePendingQuestions = unreadDeckCount > 0 && pendingQuestionCount === unreadDeckCount
   const unreadTabBadgeLabel = allUnreadItemsArePendingQuestions
-    ? `${unreadDeckCount}${todosTruncated ? "+" : ""} pending ${unreadDeckCount === 1 && !todosTruncated ? "question" : "questions"}`
-    : `${unreadDeckCount}${todosTruncated ? "+" : ""} unread ${unreadDeckCount === 1 && !todosTruncated ? "item" : "items"}`
-  const unreadTabBadgeText = unreadDeckCount > 99
-    ? "99+"
-    : todosTruncated
-      ? `${unreadDeckCount}+`
-      : String(unreadDeckCount)
+    ? t(unreadDeckCount === 1 && !todosTruncated ? "app.inboxTab.pendingOne" : "app.inboxTab.pendingMany", { count: `${unreadDeckCount}${todosTruncated ? "+" : ""}` })
+    : t(unreadDeckCount === 1 && !todosTruncated ? "app.inboxTab.unreadOne" : "app.inboxTab.unreadMany", { count: `${unreadDeckCount}${todosTruncated ? "+" : ""}` })
+  const unreadTabBadgeText = unreadDeckCount > 99 ? "99+" : `${unreadDeckCount}${todosTruncated ? "+" : ""}`
   const showUnreadDot = selectUnreadPresentation({
     accountUnread: hasUnreads || hasOutstandingFriendRequest || pendingQuestionCount > 0,
   }).showDot
@@ -1480,10 +1480,10 @@ export const InboxPopover = memo(function InboxPopover({
         {showHeaderTitle ? (
           <div className="flex shrink-0 items-center gap-1.5">
             <Inbox className="size-4 shrink-0 text-muted-foreground" />
-            <h2 className="text-sm font-semibold leading-none tracking-tight text-foreground">Inbox</h2>
+            <h2 className="text-sm font-semibold leading-none tracking-tight text-foreground">{t("app.inbox")}</h2>
           </div>
         ) : (
-          <h2 className="sr-only">Inbox</h2>
+          <h2 className="sr-only">{t("app.inbox")}</h2>
         )}
         <TabsList
           data-testid={tid.inboxTabList}
@@ -1492,7 +1492,7 @@ export const InboxPopover = memo(function InboxPopover({
         >
           <TabsTrigger value="unreads">
             <span className="inline-flex items-center gap-1.5">
-              Unreads
+              {t("app.inboxTab.unreads")}
               {unreadDeckCount > 0 ? (
                 <TabsCount aria-label={unreadTabBadgeLabel}>
                   {unreadTabBadgeText}
@@ -1502,14 +1502,14 @@ export const InboxPopover = memo(function InboxPopover({
               ) : null}
             </span>
           </TabsTrigger>
-          <TabsTrigger value="pinned">Pinned</TabsTrigger>
-          <TabsTrigger value="marked">Marked</TabsTrigger>
+          <TabsTrigger value="pinned">{t("app.pinnedTab.title")}</TabsTrigger>
+          <TabsTrigger value="marked">{t("app.inboxTab.marked")}</TabsTrigger>
         </TabsList>
         {showMarkAllRead && (
           <IconButton
             variant="ghost"
             size="icon-sm"
-            tooltip="Mark all read"
+            tooltip={t("app.inboxTab.markAll")}
             onClick={onMarkAllRead}
             className="relative size-8 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/7 hover:text-foreground dark:hover:bg-foreground/9 after:absolute after:-inset-1.5 after:rounded-full sm:after:hidden"
           >
