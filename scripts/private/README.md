@@ -94,3 +94,26 @@ alook file download <文件ID> --out ./received.zip
 ```
 
 下载不会覆盖已有文件。只在本地终端使用机器配对凭据，受管 Bot 与工作线程不能直接调用这组文件命令。
+
+## 通话快思考
+
+通话分两路。快思考由云端快模型立即回应并边生成边朗读；慢思考是 Bot 本身，收到原话、清晰画面和快思考说过的内容，只在有遗漏或错误时补充、纠正，需要动手的事做完再说结果。未配置快模型时只由 Bot 回应。
+
+在 Workers 服务的环境变量中设置，重启后生效：
+
+- `CALL_QUICK_BASE_URL`：兼容 OpenAI Chat Completions 的地址，到 `/v1` 或同级为止，不含 `/chat/completions`。
+- `CALL_QUICK_API_KEY`：该服务的密钥。只保存在服务端，不发给浏览器，勿写入仓库。
+- `CALL_QUICK_MODEL`：模型名。视频通话需要能看图的模型，选首字延迟低、可关闭推理的。
+- `CALL_QUICK_OPTIONS`：可选，附加到请求的 JSON，例如用来关闭推理。各家参数名不同，以其文档为准。
+
+2026-12 的推荐配置（务必关闭推理，否则首字会慢数秒）：
+
+```
+CALL_QUICK_BASE_URL=https://api.openai.com/v1
+CALL_QUICK_MODEL=gpt-6-luna
+CALL_QUICK_OPTIONS={"reasoning_effort":"none"}
+```
+
+Claude 的 OpenAI 兼容接口会忽略 `reasoning_effort`，目前不适合用在这里。
+
+只有 Bot 的所有者能使用，每人每分钟最多 40 次。启用后，说的话、通话前最近 6 条私聊、本次通话最近的对话，以及最多 3 张画面小图会发送给该服务。

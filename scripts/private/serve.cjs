@@ -32,6 +32,11 @@ const workers = Object.entries(ports).map(([key, port]) => {
   if (process.env.ALOOK_WEB_ORIGIN) options.bindings.ALOOK_WEB_ORIGIN = process.env.ALOOK_WEB_ORIGIN
   if (process.env.ALOOK_PUBLIC_SHARE_ORIGIN) options.bindings.ALOOK_PUBLIC_SHARE_ORIGIN = process.env.ALOOK_PUBLIC_SHARE_ORIGIN
   if (process.env.ALOOK_EMBED_ORIGINS) options.bindings.ALOOK_EMBED_ORIGINS = process.env.ALOOK_EMBED_ORIGINS
+  if (key === 'api') {
+    for (const name of ['CALL_QUICK_BASE_URL', 'CALL_QUICK_API_KEY', 'CALL_QUICK_MODEL', 'CALL_QUICK_OPTIONS']) {
+      if (process.env[name]) options.bindings[name] = process.env[name]
+    }
+  }
   if (key !== 'web') options.unsafeDirectSockets = [{ host: '127.0.0.1', port }]
   return { ...options, name: `alook-${key}`, modules: true, script, scriptPath: path.join(directory, 'worker.mjs') }
 })

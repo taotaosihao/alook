@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { speechLanguage, splitSpeech, toSpokenText } from "./spoken-text"
+import { speechLanguage, splitSpeech, takeSentences, toSpokenText } from "./spoken-text"
 
 describe("spoken text", () => {
   it("reads a reply without markup, links or code", () => {
@@ -23,5 +23,12 @@ describe("spoken text", () => {
     expect(speechLanguage("用 React 写", "en-US")).toBe("zh-CN")
     expect(speechLanguage("All done", "zh-CN")).toBe("en-US")
     expect(speechLanguage("42", "zh-CN")).toBe("zh-CN")
+  })
+
+  it("takes only finished sentences from an answer that is still arriving", () => {
+    expect(takeSentences("版本是 3.5。还", false)).toEqual({ ready: "版本是 3.5。", rest: "还" })
+    expect(takeSentences("It is 3.", false)).toEqual({ ready: "", rest: "It is 3." })
+    expect(takeSentences("看起来没问题，我再", true)).toEqual({ ready: "看起来没问题，", rest: "我再" })
+    expect(takeSentences("看起来没问题，我再", false).ready).toBe("")
   })
 })

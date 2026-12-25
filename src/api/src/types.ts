@@ -55,6 +55,10 @@ export interface ApiEnv {
   STRIPE_RETURN_ORIGIN?: string
   STRIPE_PORTAL_CONFIGURATION_ID?: string
   GA4_API_SECRET?: string
+  CALL_QUICK_BASE_URL?: string
+  CALL_QUICK_API_KEY?: string
+  CALL_QUICK_MODEL?: string
+  CALL_QUICK_OPTIONS?: string
 }
 
 export interface ApiHumanAuthContext {

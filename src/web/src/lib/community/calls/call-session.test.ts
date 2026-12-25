@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CallSession } from "./call-session"
 import type { CallSpeech, CallSpeechEvents } from "./call-speech"
 
-function setup() {
+type Quick = NonNullable<ConstructorParameters<typeof CallSession>[0]["quick"]>
+
+function setup(quick?: Quick) {
   let events!: CallSpeechEvents
   let finish: () => void = () => {}
   const log: string[] = []
@@ -13,14 +15,14 @@ function setup() {
     hush: () => { log.push("hush"); finish() },
     end: () => { log.push("end") },
   }
-  const send = vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true)
+  const send = vi.fn<(text: string, quick: string) => Promise<boolean>>().mockResolvedValue(true)
   const call = new CallSession({
-    language: "zh-CN", codeNotice: "", send,
+    language: "zh-CN", codeNotice: "", send, quick,
     createSpeech: (next) => { events = next; return speech },
   })
   events.onListening()
   const settle = () => vi.advanceTimersByTimeAsync(0)
-  return { call, events, log, send, finishSpeaking: async () => { finish(); await settle() } }
+  return { call, events, log, send, finishSpeaking: async () => { await settle(); finish(); await settle() } }
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -35,7 +37,7 @@ describe("CallSession", () => {
     events.onFinal("然后修掉")
     expect(send).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_200)
-    expect(send.mock.calls).toEqual([["帮我看下日志 然后修掉"]])
+    expect(send.mock.calls).toEqual([["帮我看下日志 然后修掉", ""]])
     expect(call.getState()).toMatchObject({ waiting: true, said: "帮我看下日志 然后修掉", hearing: "" })
     call.end()
   })
@@ -60,7 +62,7 @@ describe("CallSession", () => {
     call.receive([{ id: "1", text: "回复" }])
     expect(log).toEqual([])
     await vi.advanceTimersByTimeAsync(1_200)
-    expect(send).toHaveBeenCalledWith("还有")
+    expect(send).toHaveBeenCalledWith("还有", "")
     expect(log).toEqual(["pause", "speak 回复"])
     call.end()
   })
@@ -80,7 +82,7 @@ describe("CallSession", () => {
     events.onError("unavailable")
     expect(call.getState()).toMatchObject({ phase: "typing", error: "unavailable" })
     call.say(" 你好 ")
-    expect(send).toHaveBeenCalledWith("你好")
+    expect(send).toHaveBeenCalledWith("你好", "")
     log.length = 0
     call.receive([{ id: "1", text: "在" }])
     await finishSpeaking()
@@ -111,6 +113,7 @@ describe("CallSession", () => {
     call.receive([{ id: "1", text: "完成了" }])
     expect(log).toEqual([])
     call.resume()
+    await vi.advanceTimersByTimeAsync(0)
     expect(log).toEqual(["pause", "speak 完成了"])
     call.end()
   })
@@ -122,5 +125,114 @@ describe("CallSession", () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(send).not.toHaveBeenCalled()
     expect(log.at(-1)).toBe("end")
+  })
+})
+
+/** A quick model whose answers the test writes piece by piece. */
+function quickModel() {
+  const turns: { text: string; history: unknown[]; signal: AbortSignal; write: (piece: string) => Promise<void>; finish: () => Promise<void> }[] = []
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+  const quick: Quick = (text, history, signal) => {
+    let controller!: ReadableStreamDefaultController<string>
+    const stream = new ReadableStream<string>({ start(next) { controller = next } })
+    signal.addEventListener("abort", () => controller.error(new DOMException("stopped", "AbortError")))
+    turns.push({
+      text, history, signal,
+      write: async (piece) => { controller.enqueue(piece); await settle() },
+      finish: async () => { controller.close(); await settle() },
+    })
+    return stream as unknown as AsyncIterable<string>
+  }
+  return { quick, turns }
+}
+
+describe("CallSession with quick answers", () => {
+  it("reads the quick answer while it is written, then lets the bot correct it", async () => {
+    const { quick, turns } = quickModel()
+    const { call, events, log, send, finishSpeaking } = setup(quick)
+    events.onFinal("这是什么螺丝")
+    await vi.advanceTimersByTimeAsync(700)
+    log.length = 0
+    await turns[0]!.write("看着像 M4 的，")
+    expect(log).toEqual(["pause", "speak 看着像 M4 的，"])
+    expect(send).not.toHaveBeenCalled()
+    await turns[0]!.write("我再确认一下。")
+    await turns[0]!.finish()
+    expect(send.mock.calls).toEqual([["这是什么螺丝", "看着像 M4 的，我再确认一下。"]])
+    await finishSpeaking()
+    call.receive([{ id: "1", text: "等等，刚才说得不对，是 M5。" }])
+    await finishSpeaking()
+    await finishSpeaking()
+    expect(log.slice(2)).toEqual(["speak 我再确认一下。", "speak 等等，刚才说得不对，是 M5。", "listen"])
+    expect(call.getState()).toMatchObject({ quick: "看着像 M4 的，我再确认一下。", reply: "等等，刚才说得不对，是 M5。", waiting: false })
+
+    events.onFinal("那买哪个")
+    await vi.advanceTimersByTimeAsync(700)
+    expect(turns[1]!.history).toEqual([
+      { role: "user", text: "这是什么螺丝" },
+      { role: "assistant", text: "看着像 M4 的，我再确认一下。" },
+      { role: "assistant", text: "等等，刚才说得不对，是 M5。" },
+    ])
+    call.end()
+  })
+
+  it("takes an unheard answer back when the person goes on talking", async () => {
+    const { quick, turns } = quickModel()
+    const { call, events, log, send } = setup(quick)
+    events.onFinal("帮我看看这个")
+    await vi.advanceTimersByTimeAsync(700)
+    events.onPartial("红色的")
+    expect(turns[0]!.signal.aborted).toBe(true)
+    events.onFinal("红色的那个")
+    await vi.advanceTimersByTimeAsync(700)
+    expect(turns[1]!.text).toBe("帮我看看这个 红色的那个")
+    await turns[1]!.write("好的。")
+    await turns[1]!.finish()
+    expect(send.mock.calls).toEqual([["帮我看看这个 红色的那个", "好的。"]])
+    expect(log.filter((line) => line.startsWith("speak"))).toEqual(["speak 好的。"])
+    call.end()
+  })
+
+  it("tells the bot only what was heard when interrupted", async () => {
+    const { quick, turns } = quickModel()
+    const { call, log, send } = setup(quick)
+    call.say("讲讲这个")
+    await turns[0]!.write("第一句。")
+    await turns[0]!.write("第二句。")
+    call.interrupt()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls).toEqual([["讲讲这个", "第一句。"]])
+    expect(log.filter((line) => line.startsWith("speak"))).toEqual(["speak 第一句。"])
+    expect(log.at(-1)).toBe("listen")
+    call.end()
+  })
+
+  it("leaves it to the bot when the quick model stays silent, and then waits longer for pauses", async () => {
+    const { quick, turns } = quickModel()
+    const { call, events, send } = setup(quick)
+    events.onFinal("在吗")
+    await vi.advanceTimersByTimeAsync(700 + 5_000)
+    expect(turns[0]!.signal.aborted).toBe(true)
+    expect(send.mock.calls).toEqual([["在吗", ""]])
+    expect(call.getState()).toMatchObject({ waiting: true, quick: "" })
+    events.onFinal("第二句")
+    await vi.advanceTimersByTimeAsync(700)
+    expect(turns).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(turns).toHaveLength(2)
+    call.end()
+  })
+
+  it("still sends what was said when the call ends or the next message comes first", async () => {
+    const { quick, turns } = quickModel()
+    const { call, send } = setup(quick)
+    call.say("去改一下")
+    call.say("再跑测试")
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls).toEqual([["去改一下", ""]])
+    await turns[1]!.write("好")
+    call.end()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls[1]).toEqual(["再跑测试", "好"])
   })
 })

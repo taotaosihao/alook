@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { CALL_QUICK_MAX_TEXT } from "@alook/shared/call-quick"
+import { useBotWorkingBadgeState } from "@/hooks/community/use-bot-clones"
 import { useBotCall } from "@/hooks/community/use-bot-call"
 import { useCallCamera } from "@/hooks/community/use-call-camera"
 import { useHoverCapable } from "@/hooks/use-hover-capable"
@@ -42,19 +44,25 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
 }) {
   const t = useT()
   const hoverCapable = useHoverCapable()
-  const { source, facing, failed, attach, capture, start, stop, flip } = useCallCamera(mode === "video")
+  const { source, facing, failed, attach, capture, recentFrames, start, stop, flip } = useCallCamera(mode === "video")
   const [draft, setDraft] = useState("")
   const needsChat = t("call.needsChat")
   const replies = useMemo(() => messages
     .filter((message) => message.authorId === dm.userId && (message.seq ?? 0) > startSeq)
     .map((message) => ({ id: message.id, text: message.content?.trim() || needsChat })), [dm.userId, messages, needsChat, startSeq])
-  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ replies, capture, sendMessage: onSend })
+  const history = useMemo(() => messages
+    .filter((message) => (message.seq ?? 0) <= startSeq && message.content?.trim())
+    .slice(-6)
+    .map((message) => ({ role: message.authorId === dm.userId ? "assistant" as const : "user" as const, text: message.content!.trim().slice(0, CALL_QUICK_MAX_TEXT) })), [dm.userId, messages, startSeq])
+  const { isWorking } = useBotWorkingBadgeState(dm.userId)
+  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, capture, recentFrames, sendMessage: onSend })
   const speaking = state.phase === "speaking"
   const canShareScreen = hoverCapable && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia)
   const status = speaking ? t("call.speaking", { name: dm.name })
-    : state.waiting ? t("call.waiting", { name: dm.name })
+    : state.waiting && !state.quick ? t("call.waiting", { name: dm.name })
     : state.phase === "typing" ? t("call.typing")
     : state.muted ? t("call.muted")
+    : state.waiting && isWorking ? t("call.thinkingOn", { name: dm.name })
     : state.phase === "connecting" ? t("call.connecting") : t("call.listening")
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -97,9 +105,12 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
           {(state.hearing || state.said) && (
             <p className="line-clamp-2 text-center text-sm text-muted-foreground" data-testid="bot-call-said">{state.hearing || state.said}</p>
           )}
-          {state.reply && (
-            <ScrollArea className="max-h-28 rounded-lg bg-muted">
-              <p className="p-3 text-sm whitespace-pre-wrap" data-testid="bot-call-reply">{state.reply}</p>
+          {(state.quick || state.reply) && (
+            <ScrollArea className="max-h-36 rounded-lg bg-muted">
+              <div className="flex flex-col gap-2 p-3 text-sm whitespace-pre-wrap">
+                {state.quick && <p className={cn(state.reply && "text-muted-foreground")} data-testid="bot-call-quick">{state.quick}</p>}
+                {state.reply && <p data-testid="bot-call-reply">{state.reply}</p>}
+              </div>
             </ScrollArea>
           )}
           {source && <p className="text-center text-xs text-muted-foreground">{t("call.pictureHint")}</p>}

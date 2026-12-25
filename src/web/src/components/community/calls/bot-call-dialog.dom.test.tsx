@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@/test/react-dom-harnes
 import { BotCallDialog } from "./bot-call-dialog"
 
 const dm: DM = { id: "dm", userId: "bot", name: "Coder", discriminator: "0042", avatar: "C", avatarVersion: 0, status: "online", preview: "", peerKind: "bot" }
+const fetchQuick = vi.fn<typeof fetch>()
 const recognizers: FakeRecognition[] = []
 const spoken: string[] = []
 
@@ -24,6 +25,8 @@ class FakeRecognition {
 
 beforeEach(() => {
   recognizers.length = spoken.length = 0
+  fetchQuick.mockReset().mockImplementation(() => Promise.resolve(Response.json({}, { status: 501 })))
+  vi.stubGlobal("fetch", fetchQuick)
   vi.stubGlobal("SpeechRecognition", FakeRecognition)
   vi.stubGlobal("SpeechSynthesisUtterance", class { onend?: () => void; lang = ""; constructor(readonly text: string) {} })
   vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (utterance: { text: string; onend?: () => void }) => { spoken.push(utterance.text); utterance.onend?.() } })
@@ -75,9 +78,36 @@ it("opens the camera for a video call and closes it at the end", async () => {
   const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
   expect(await screen.findByRole("button", { name: "Turn off camera" })).toBeVisible()
   expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }))
-  expect(screen.getByText("A picture of this view is sent each time you speak.")).toBeVisible()
+  expect(screen.getByText("What this view shows is sent when you speak.")).toBeVisible()
   view.unmount()
   expect(stopTrack).toHaveBeenCalled()
   Reflect.deleteProperty(navigator, "mediaDevices")
   Reflect.deleteProperty(HTMLMediaElement.prototype, "srcObject")
+})
+
+it("answers at once and hands the bot what was already said", async () => {
+  fetchQuick.mockImplementation(() => Promise.resolve(new Response("Looks fine. Let me check.")))
+  const send = vi.fn().mockResolvedValue(true)
+  render(<BotCallDialog dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
+  await screen.findByText("Listening")
+  act(() => recognizers.at(-1)!.hear("Is the build ok?"))
+  await waitFor(() => expect(spoken.join(" ")).toBe("Looks fine. Let me check."), { timeout: 3_000 })
+  expect(screen.getByTestId("bot-call-quick")).toHaveTextContent("Looks fine. Let me check.")
+  expect(JSON.parse(String(fetchQuick.mock.calls[0]![1]!.body))).toEqual({
+    botUserId: "bot", text: "Is the build ok?", pictures: [], history: [{ role: "assistant", text: "Earlier reply" }],
+  })
+  await waitFor(() => expect(send).toHaveBeenCalledOnce())
+  expect(send.mock.calls[0]![0]).toMatch(/^🎙️ Is the build ok\?\n\n> ⚡ Looks fine\. Let me check\.\n\n\(⚡ is your quick thinking/)
+})
+
+it("stops asking for quick answers when the server has none", async () => {
+  vi.stubGlobal("SpeechRecognition", undefined)
+  const send = vi.fn().mockResolvedValue(true)
+  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={send} onEnd={vi.fn()} />)
+  for (const text of ["One", "Two"]) {
+    fireEvent.change(await screen.findByRole("textbox", { name: "Type a message" }), { target: { value: text } })
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.stringContaining(`🎙️ ${text}`), undefined))
+  }
+  expect(fetchQuick).toHaveBeenCalledOnce()
 })

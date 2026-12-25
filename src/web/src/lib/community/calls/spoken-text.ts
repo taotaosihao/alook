@@ -34,6 +34,15 @@ export function splitSpeech(text: string): string[] {
   return chunks
 }
 
+/** Takes the finished sentences off the front of an answer that is still arriving. The first piece may be a clause, so speech starts sooner. */
+export function takeSentences(text: string, first: boolean): { ready: string; rest: string } {
+  const end = /[。！？!?\n]|\.(?=\s)/g
+  let cut = 0
+  for (const match of text.matchAll(end)) cut = match.index + 1
+  if (cut === 0 && first) cut = (/^.{5,}?[，、；：]|^.{12,}?[,;:](?=\s)/su.exec(text)?.[0].length) ?? 0
+  return { ready: text.slice(0, cut), rest: text.slice(cut) }
+}
+
 export function speechLanguage(text: string, fallback: CallLanguage): CallLanguage {
   if (/\p{Script=Han}/u.test(text)) return "zh-CN"
   return /[a-z]/i.test(text) ? "en-US" : fallback

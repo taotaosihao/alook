@@ -1,17 +1,31 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { CALL_QUICK_MAX_PICTURES } from "@alook/shared/call-quick"
 import type { SendAttachment } from "@/lib/community/models/message"
 
 type CallPictureSource = "camera" | "screen"
 type Facing = "user" | "environment"
 
 const MAX_PICTURE_SIDE = 1_280
+/** Small stills for the instant answer: enough to see what is going on and what moves. */
+const FRAME_SIDE = 512
+const FRAME_INTERVAL_MS = 1_000
+
+function draw(element: HTMLVideoElement, side: number) {
+  const scale = Math.min(1, side / Math.max(element.videoWidth, element.videoHeight))
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.round(element.videoWidth * scale)
+  canvas.height = Math.round(element.videoHeight * scale)
+  canvas.getContext("2d")?.drawImage(element, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
 
 /** Shows the camera or a shared screen, and takes a still of it for each thing said. */
 export function useCallCamera(startWithCamera: boolean) {
   const video = useRef<HTMLVideoElement | null>(null)
   const stream = useRef<MediaStream | null>(null)
+  const frames = useRef<string[]>([])
   const request = useRef(0)
   const [source, setSource] = useState<CallPictureSource | null>(null)
   const [facing, setFacing] = useState<Facing>("user")
@@ -70,18 +84,35 @@ export function useCallCamera(startWithCamera: boolean) {
   const capture = useCallback(async (): Promise<SendAttachment | null> => {
     const element = video.current
     if (!stream.current || !element?.videoWidth) return null
-    const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(element.videoWidth, element.videoHeight))
-    const width = Math.round(element.videoWidth * scale)
-    const height = Math.round(element.videoHeight * scale)
-    const canvas = document.createElement("canvas")
-    canvas.width = width
-    canvas.height = height
-    canvas.getContext("2d")?.drawImage(element, 0, 0, width, height)
+    const canvas = draw(element, MAX_PICTURE_SIDE)
+    const { width, height } = canvas
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8))
     return blob && { file: new File([blob], "call.jpg", { type: "image/jpeg" }), width, height }
   }, [])
 
+  const grabFrame = useCallback(() => {
+    const element = video.current
+    if (!stream.current || !element?.videoWidth) return
+    const frame = draw(element, FRAME_SIDE).toDataURL("image/jpeg", 0.6).split(",")[1]
+    if (frame) frames.current = [...frames.current, frame].slice(-CALL_QUICK_MAX_PICTURES)
+  }, [])
+
+  useEffect(() => {
+    if (!source) return
+    const timer = setInterval(grabFrame, FRAME_INTERVAL_MS)
+    return () => {
+      clearInterval(timer)
+      frames.current = []
+    }
+  }, [grabFrame, source])
+
+  /** The last seconds of the picture, oldest first, ending with this moment. */
+  const recentFrames = useCallback(() => {
+    grabFrame()
+    return frames.current
+  }, [grabFrame])
+
   const flip = useCallback(() => start("camera", facing === "user" ? "environment" : "user"), [facing, start])
 
-  return { source, facing, failed, attach, capture, start, stop, flip }
+  return { source, facing, failed, attach, capture, recentFrames, start, stop, flip }
 }
