@@ -81,7 +81,7 @@ Linux 用户服务在 systemd 250 及以上使用前台 daemon 和 ExitType=cgro
 
 ## 虚拟屏预览、Linux 窗口和设备文件
 
-手机操作见 [Android 使用说明](android/README.md)。虚拟屏预览需要同时更新 Web、API、WS DO 和 APK。文件收件箱需要先应用 `0167_community_device_files.sql`，API 使用已有的 `COMMUNITY_MEDIA` 存储桶。对外站点地址由 `ALOOK_PUBLIC_URL` 指定。私服启动器和托管 Worker 的定时任务每 15 分钟分批清理到期文件，满 24 小时的条目即不可再下载。收件箱只列出最近 100 条未过期文件。
+手机操作见 [Android 使用说明](android/README.md)。虚拟屏预览需要同时更新 Web、API、WS DO 和 APK。文件收件箱需要先应用 `0167_community_device_files.sql` 与 `0170_community_device_file_sender.sql`，并把 Nginx 对 `/api/` 的 `client_max_body_size` 设为 `100m` 以上，否则较大的文件会被拒绝（413）。手机 APK、`alook` 命令行与服务端须一起更新，旧版客户端无法读取超过 16 MiB 的文件。API 使用已有的 `COMMUNITY_MEDIA` 存储桶。对外站点地址由 `ALOOK_PUBLIC_URL` 指定。私服启动器和托管 Worker 的定时任务每 15 分钟分批清理到期文件，满 24 小时的条目即不可再下载。收件箱只列出最近 100 条未过期文件。
 
 在已配对机器的本地终端运行以下命令。多个配对时在 `file` 后增加 `--machine <本机配对ID>`。所有接收设备（包括 Android 手机）都使用 targets 返回的实际配对 ID。
 

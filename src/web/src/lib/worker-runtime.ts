@@ -22,7 +22,7 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "frame-ancestors 'self'",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
-  "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=()",
+  "Permissions-Policy": "camera=(self), geolocation=(), payment=(), usb=()",
 }
 const INVITE_TOKEN_PATH_PATTERN = /^\/c\/invite\/[A-Za-z0-9_-]{6,64}\/?$/
 const BLOG_WORKER_PREFIXES = ["/blog", "/og/blog", "/guides", "/tutorials", "/usecases"] as const

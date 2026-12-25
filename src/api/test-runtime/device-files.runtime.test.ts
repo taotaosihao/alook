@@ -2,7 +2,7 @@
 
 import { Buffer } from "node:buffer"
 import { env, exports } from "cloudflare:workers"
-import { BUSINESS_SCHEMA_VERSION, COMMUNITY_BOT_ACTOR_HEADER, COMMUNITY_CONTRACT_HEADER } from "@alook/shared"
+import { BUSINESS_SCHEMA_VERSION, COMMUNITY_BOT_ACTOR_HEADER, COMMUNITY_CONTRACT_HEADER, DEVICE_FILE_MAX_BYTES } from "@alook/shared"
 import { queries, schema } from "@alook/shared/db"
 import { afterEach, describe, expect, it } from "vitest"
 import { getPrimaryDb } from "../src/services/db"
@@ -73,7 +73,13 @@ function fileApi(base: string) {
     send(headers: Record<string, string>, target: string, name: string, sha256: string, body: BodyInit | null) {
       const query = new URLSearchParams({ target, name, sha256 })
       return worker.fetch(new Request(`${base}/send?${query}`, {
-        method: "POST", headers: { "Content-Type": "application/octet-stream", ...headers }, body,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          ...(body instanceof ReadableStream ? {} : { "Content-Length": String(body === null ? 0 : (body as Uint8Array).byteLength) }),
+          ...headers,
+        },
+        body,
       }))
     },
   }
@@ -194,7 +200,9 @@ describe("device files in workerd", () => {
     await expect((await web.read(`/inbox?target=${phone.machineId}`, desktop)).json()).resolves.toEqual({ files: [toWeb] })
     await expectDownload(toWeb, desktop, fromPhone, web.read)
     expect((await read(`/${toWeb.id}/download`, phone.headers)).status).toBe(404)
-    await expect((await read("/inbox?target=web", phone.headers)).json()).resolves.toEqual({ files: [toPhone] })
+    await expect((await read("/inbox?target=web", phone.headers)).json()).resolves.toEqual({
+      files: [{ ...toPhone, downloadedAtMs: expect.any(Number) }],
+    })
 
     const otherFile = await sent(await send(otherPhone.headers, webTarget.id, "other.txt", phoneHash, fromPhone), outsider.user.id)
     await expect((await web.read("/inbox", outsider.headers())).json()).resolves.toEqual({ files: [otherFile] })
@@ -204,7 +212,7 @@ describe("device files in workerd", () => {
     const self = await sent(await web.send(write, webTarget.id, "saved.txt", browserHash, fromBrowser), owner.user.id)
     const { files } = await (await web.read("/inbox", desktop)).json() as { files: DeviceFile[] }
     expect(files).toHaveLength(2)
-    expect(files).toEqual(expect.arrayContaining([toWeb, self]))
+    expect(files).toEqual(expect.arrayContaining([{ ...toWeb, downloadedAtMs: expect.any(Number) }, self]))
     await expectDownload(self, desktop, fromBrowser, web.read)
   })
 
@@ -252,26 +260,20 @@ describe("device files in workerd", () => {
     await expect((await web.read("/inbox", nextAccount.headers())).json()).resolves.toEqual({ files: [] })
   })
 
-  it("verifies SHA-256 and bounds declared and streamed uploads while accepting empty and 16 MiB files", async () => {
+  it("verifies SHA-256 and bounds declared uploads while accepting empty and larger files", async () => {
     const owner = await human("Device File Limits")
     const machine = await pair(owner.user.id, "Limits", "linux")
-    const data = new Uint8Array(16 * 1024 * 1024)
+    const data = new Uint8Array(24 * 1024 * 1024)
     data[data.length - 1] = 42
     const checksum = await hash(data)
     const short = data.slice(-1)
 
     expect((await send(machine.headers, machine.machineId, "../secret.txt", checksum, short)).status).toBe(400)
     expect((await send(machine.headers, machine.machineId, "mismatch.bin", checksum, short)).status).toBe(400)
-    expect((await send({ ...machine.headers, "Content-Length": String(data.length + 1) }, machine.machineId, "length.bin", checksum, short)).status).toBe(413)
-    const chunk = new Uint8Array(1024 * 1024)
-    let remainingChunks = 17
-    const oversized = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (remainingChunks-- > 0) controller.enqueue(chunk)
-        else controller.close()
-      },
-    })
-    expect((await send(machine.headers, machine.machineId, "stream.bin", checksum, oversized)).status).toBe(413)
+    expect((await send({ ...machine.headers, "Content-Length": String(DEVICE_FILE_MAX_BYTES + 1) }, machine.machineId, "large.bin", checksum, short)).status).toBe(413)
+    expect((await send({ ...machine.headers, "Content-Length": "5" }, machine.machineId, "length.bin", checksum, short)).status).toBe(400)
+    const unsized = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(short); controller.close() } })
+    expect((await send(machine.headers, machine.machineId, "stream.bin", checksum, unsized)).status).toBe(411)
     await expect((await read("/inbox", machine.headers)).json()).resolves.toEqual({ files: [] })
     await expect(runtimeEnv.DB.prepare("SELECT id FROM community_device_file WHERE owner_user_id = ?").bind(owner.user.id).first()).resolves.toBeNull()
 
@@ -284,7 +286,7 @@ describe("device files in workerd", () => {
     await expectDownload(emptyFile, machine.headers, empty)
   })
 
-  it("lets only the receiving mailbox delete a file and its stored bytes", async () => {
+  it("lets the receiver delete a file and the sender take it back, with its stored bytes", async () => {
     const owner = await human("Device File Delete")
     const phone = await pair(owner.user.id, "Phone", "android")
     const browser = owner.headers({ Origin: origin, [API_SESSION_ACCOUNT_HEADER]: owner.user.id })
@@ -294,11 +296,17 @@ describe("device files in workerd", () => {
     const toWeb = await sent(await web.send(browser, webTarget.id, "web.txt", sha256, bytes), owner.user.id)
     const remove = (base: string, id: string, headers: Record<string, string>) =>
       worker.fetch(new Request(`${origin}${base}/${id}`, { method: "DELETE", headers }))
-    expect((await remove("/api/community/device-files", toPhone.id, browser)).status).toBe(404)
+    const toSelf = await sent(await send(phone.headers, phone.machineId, "self.txt", sha256, bytes), owner.user.id)
+    expect((await remove("/api/community/device-files", toSelf.id, browser)).status).toBe(404)
     expect((await remove("/api/device-files", toWeb.id, phone.headers)).status).toBe(404)
     expect((await remove("/api/community/device-files", toWeb.id, owner.headers({ Origin: "https://untrusted.alook.ai" }))).status).toBe(403)
     expect((await remove("/api/community/device-files", toWeb.id, browser)).status).toBe(200)
-    expect((await remove("/api/device-files", toPhone.id, phone.headers)).status).toBe(200)
+    await expect((await web.read("/sent", browser)).json()).resolves.toEqual({ files: [toPhone] })
+    await expectDownload(toPhone, phone.headers, bytes)
+    const { files: [seen] } = await (await web.read("/sent", browser)).json() as { files: DeviceFile[] }
+    expect(seen?.downloadedAtMs).toBeGreaterThan(Date.now() - 60_000)
+    expect((await remove("/api/community/device-files", toPhone.id, browser)).status).toBe(200)
+    expect((await remove("/api/device-files", toSelf.id, phone.headers)).status).toBe(200)
     await expect((await web.read("/inbox", browser)).json()).resolves.toEqual({ files: [] })
     await expect((await read("/inbox", phone.headers)).json()).resolves.toEqual({ files: [] })
     await expect(runtimeEnv.COMMUNITY_MEDIA.head(deviceFileObjectKey(owner.user.id, toWeb.id))).resolves.toBeNull()

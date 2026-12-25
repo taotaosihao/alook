@@ -9,7 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => fixture.sqlite.close());
 
-const item = { id: "first", name: "report", size: 8, sha256: "a".repeat(64), targetMachineId: "phone", expiresAtMs: 100 };
+const item = { id: "first", name: "report", size: 8, sha256: "a".repeat(64), targetMachineId: "phone", expiresAtMs: 100, sourceMachineId: "web", downloadedAtMs: null };
 function plan() {
   const rows = fixture.sqlite.prepare("EXPLAIN QUERY PLAN " + last.query).all(...last.params) as Array<{ detail: string }>;
   expect(rows.some(row => row.detail.startsWith("SCAN "))).toBe(false);
@@ -35,7 +35,7 @@ it("uses scoped inbox and bounded expiry indexes even with unrelated and unfinis
   await files.publishDeviceFile(db, "a", item.id, 1);
   for (const count of [0, 10000]) {
     sqlite.exec(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<${count})
-      INSERT INTO community_device_file SELECT 'other-'||i,'b','phone','n',1,'a',200,1 FROM seq WHERE i<=${count}`);
+      INSERT INTO community_device_file SELECT 'other-'||i,'b','phone','n',1,'a',200,1,'web',NULL FROM seq WHERE i<=${count}`);
     expect(await files.listDeviceFileInbox(db, "a", "phone", 1)).toEqual([item]);
     expect(plan()).toContain("owner_user_id=? AND target_machine_id=? AND ready=? AND expires_at_ms>?");
   }
@@ -50,13 +50,32 @@ it("uses scoped inbox and bounded expiry indexes even with unrelated and unfinis
   expect(await files.listDeviceFileInbox(db, "a", "phone", 50)).toEqual([item]);
 });
 
-it("deletes a file only from its own mailbox", async () => {
+it("lets the receiver or the sender remove a file, and nobody else", async () => {
   const { db } = fixture;
   await files.reserveDeviceFile(db, { ...item, ownerUserId: "a" });
   await files.publishDeviceFile(db, "a", item.id, 1);
-  await files.deleteDeviceFile(db, "b", "phone", item.id);
-  await files.deleteDeviceFile(db, "a", "other", item.id);
+  expect(await files.getRemovableDeviceFile(db, "a", "phone", item.id, 1)).toEqual({ id: item.id });
+  expect(await files.getRemovableDeviceFile(db, "a", "web", item.id, 1)).toEqual({ id: item.id });
+  expect(await files.getRemovableDeviceFile(db, "a", "other", item.id, 1)).toBeNull();
+  expect(await files.getRemovableDeviceFile(db, "b", "phone", item.id, 1)).toBeNull();
+  expect(await files.getRemovableDeviceFile(db, "a", "phone", item.id, 100)).toBeNull();
+  await files.deleteDeviceFile(db, "b", item.id);
   expect(await files.listDeviceFileInbox(db, "a", "phone", 1)).toEqual([item]);
-  await files.deleteDeviceFile(db, "a", "phone", item.id);
+  await files.deleteDeviceFile(db, "a", item.id);
   expect(await files.listDeviceFileInbox(db, "a", "phone", 1)).toEqual([]);
+});
+
+it("shows the sender what was sent and when it was first downloaded", async () => {
+  const { db } = fixture;
+  await files.reserveDeviceFile(db, { ...item, ownerUserId: "a" });
+  expect(await files.listSentDeviceFiles(db, "a", "web", 1)).toEqual([]);
+  await files.publishDeviceFile(db, "a", item.id, 1);
+  expect(await files.listSentDeviceFiles(db, "a", "web", 1)).toEqual([item]);
+  expect(plan()).toContain("idx_community_device_file_sent");
+  expect(await files.listSentDeviceFiles(db, "a", "phone", 1)).toEqual([]);
+  expect(await files.listSentDeviceFiles(db, "b", "web", 1)).toEqual([]);
+  expect(await files.markDeviceFileDownloaded(db, "b", item.id, 5)).toBe(false);
+  expect(await files.markDeviceFileDownloaded(db, "a", item.id, 5)).toBe(true);
+  expect(await files.markDeviceFileDownloaded(db, "a", item.id, 9)).toBe(false);
+  expect(await files.listSentDeviceFiles(db, "a", "web", 1)).toEqual([{ ...item, downloadedAtMs: 5 }]);
 });

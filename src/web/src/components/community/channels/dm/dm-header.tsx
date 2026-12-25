@@ -1,3 +1,4 @@
+import { Phone, Video } from "lucide-react"
 import { AtSign, Bell, BellOff, RotateCcw } from "@/components/icons/lucide";
 import { NOTIF_LEVELS, type NotifLevel } from "@alook/shared"
 import { Button } from "@/components/ui/button"
@@ -15,11 +16,15 @@ import { useHoverCapable } from "@/hooks/use-hover-capable"
 import { Avatar } from "../../community-avatar"
 import { BotWorkingBadge } from "../../social/bot-working-badge"
 import type { DM } from "@/lib/community/models/people"
+import { useT } from "@/lib/i18n"
+import type { CallMode } from "../../calls/bot-call-dialog"
 import { tid } from "@/lib/community/testids"
 import { MessageHeader, MessageHeaderMobileBack, MessageHeaderTitlePlaceholder, type MessageHeaderTitleState } from "../message-header"
 
-export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "ready", notifLevel, onSetNotifLevel, onRetryIdentity, retryingIdentity }: {
+export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "ready", notifLevel, onSetNotifLevel, onRetryIdentity, retryingIdentity, onCall }: {
   dm: DM
+  /** Present only for a bot that can be messaged. */
+  onCall?: (mode: CallMode) => void
   onBack?: () => void
   titleAs?: "h1" | "div"
   titleState?: MessageHeaderTitleState
@@ -28,6 +33,7 @@ export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "read
   onRetryIdentity?: () => void
   retryingIdentity?: boolean
 }) {
+  const t = useT()
   return (
     <MessageHeader
       testId={tid.dmHeader}
@@ -53,7 +59,12 @@ export function DmHeader({ dm, onBack, titleAs: Title = "h1", titleState = "read
           ) : <MessageHeaderTitlePlaceholder state={titleState} />}
         </>
       )}
-      actions={onRetryIdentity || notifLevel ? <>{onRetryIdentity && <RetryRecipient onRetry={onRetryIdentity} retrying={retryingIdentity} />}
+      actions={onRetryIdentity || notifLevel || onCall ? <>
+        {onCall && <>
+          <IconButton variant="ghost" size="icon-sm" className="size-11 sm:size-7" tooltip={t("call.voice")} onClick={() => onCall("voice")}><Phone className="size-4" /></IconButton>
+          <IconButton variant="ghost" size="icon-sm" className="size-11 sm:size-7" tooltip={t("call.video")} onClick={() => onCall("video")}><Video className="size-4" /></IconButton>
+        </>}
+        {onRetryIdentity && <RetryRecipient onRetry={onRetryIdentity} retrying={retryingIdentity} />}
         {notifLevel && <DmNotifDropdown level={notifLevel} onSetLevel={onSetNotifLevel} />}</> : undefined}
     />
   )

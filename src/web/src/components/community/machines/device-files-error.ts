@@ -1,6 +1,7 @@
+import { DEVICE_FILE_MAX_LABEL } from "@alook/shared"
 import { enMessages, type MessageKey } from "@/lib/i18n/messages/en"
 
-export const DEVICE_FILE_LIMIT = "16 MiB"
+export const DEVICE_FILE_LIMIT = DEVICE_FILE_MAX_LABEL
 
 export type DeviceFileErrorKey = Extract<MessageKey, `files.error.${string}`>
 

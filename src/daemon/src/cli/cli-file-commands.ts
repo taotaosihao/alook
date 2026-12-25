@@ -2,17 +2,18 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { link, lstat, mkdtemp, open, opendir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { DEVICE_FILE_MAX_BYTES as MAX_FILE_BYTES, DEVICE_FILE_MAX_LABEL } from "@alook/shared/device-file";
 import { createPageZip, type PageZipInputEntry } from "@alook/shared/page-zip";
 import type { Command } from "commander";
 import { z } from "zod";
 import { CliError, printEnvelope } from "./cli-runtime.js";
 import { silentCommand } from "./command-helpers.js";
 
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const ZIP_ENTRY_HEADER_BYTES = 30 + 46;
 const ZIP_DIRECTORY_END_BYTES = 22;
 const ZIP_UINT16_MAX = 0xffff;
 const REQUEST_TIMEOUT_MS = 120_000;
+const TRANSFER_TIMEOUT_MS = 30 * 60_000;
 const SEND_OUTCOME_HINT = "Check the target inbox before retrying.";
 const AGENT_ENV = ["ALOOK_ID", "ALOOK_AGENT_ID", "ALOOK_WORK_THREAD_ID", "ALOOK_PROXY_CONFIG", "ALOOK_PROXY_URL", "ALOOK_PROXY_TOKEN_FILE"];
 
@@ -31,6 +32,8 @@ const FileEntry = z.object({
   sha256: Hash,
   targetMachineId: Identifier,
   expiresAtMs: z.number().int().positive(),
+  sourceMachineId: Identifier.nullish(),
+  downloadedAtMs: z.number().int().positive().nullish(),
 });
 const Targets = z.object({ targets: z.array(z.object({ id: Identifier, name: z.string() })) });
 const Inbox = z.object({ files: z.array(FileEntry) });
@@ -76,7 +79,7 @@ async function deviceFileRequest(options: FileCommandOptions, agent: unknown) {
         },
         body: upload?.bytes,
         redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(upload || endpoint.endsWith("/download") ? TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new CliError("Could not complete the file request to the paired server.", upload ? SEND_OUTCOME_HINT : undefined);
@@ -94,11 +97,11 @@ async function readSourceFile(path: string, maxBytes: number) {
   try {
     const info = await file.stat();
     if (!info.isFile()) throw new CliError("Transfer sources must be regular files or directories.");
-    if (info.size > maxBytes) throw new CliError("Transfer source exceeds 16 MiB.");
+    if (info.size > maxBytes) throw new CliError(`Transfer source exceeds ${DEVICE_FILE_MAX_LABEL}.`);
     const chunks: Buffer[] = [];
     for await (const chunk of file.createReadStream({ end: maxBytes, autoClose: false })) chunks.push(chunk);
     const bytes = Buffer.concat(chunks);
-    if (bytes.length > maxBytes) throw new CliError("Transfer source exceeds 16 MiB.");
+    if (bytes.length > maxBytes) throw new CliError(`Transfer source exceeds ${DEVICE_FILE_MAX_LABEL}.`);
     return bytes;
   } finally {
     await file.close();
@@ -140,7 +143,7 @@ async function archiveDirectory(root: string, rootName: string) {
 
   await walk(root, rootName);
   const bytes = createPageZip(entries, "");
-  if (bytes.byteLength > MAX_FILE_BYTES) throw new CliError("ZIP archive exceeds 16 MiB.");
+  if (bytes.byteLength > MAX_FILE_BYTES) throw new CliError(`ZIP archive exceeds ${DEVICE_FILE_MAX_LABEL}.`);
   return Buffer.from(bytes);
 }
 
@@ -227,7 +230,12 @@ export function registerFileCommands(program: Command): void {
     printEnvelope({ success: await readFileServiceJson(response, Inbox) });
   });
 
-  silentCommand(file, "send <path>", "send a file or ZIP a directory (up to 16 MiB)")
+  silentCommand(file, "sent", "list files sent from this pairing and whether they were downloaded").action(async () => {
+    const request = await openClient();
+    printEnvelope({ success: await readFileServiceJson(await request("sent"), Inbox) });
+  });
+
+  silentCommand(file, "send <path>", `send a file or ZIP a directory (up to ${DEVICE_FILE_MAX_LABEL})`)
     .requiredOption("--target <id>", "target id from alook file targets")
     .action(async (path: string, { target }: { target: string }) => {
       const send = await openClient();

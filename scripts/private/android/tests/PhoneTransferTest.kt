@@ -36,7 +36,7 @@ class PhoneTransferTest {
         }
     }
 
-    @Test fun allowsExactlySixteenMiBAndRejectsTheNextByte() {
+    @Test fun allowsExactlyTheLimitAndRejectsTheNextByte() {
         val limit = MAX_DEVICE_FILE_BYTES.toInt()
         val data = ByteArray(limit + 1)
         OutputStream.nullOutputStream().use { output ->
@@ -46,6 +46,16 @@ class PhoneTransferTest {
             }
             assertEquals("device_file_too_large", error.message)
         }
+    }
+
+    @Test fun reportsEachPercentageOnceAndTreatsAnEmptyFileAsDone() {
+        val seen = mutableListOf<Int>()
+        val report = percentOf(400) { seen += it }
+        listOf(1L, 3L, 4L, 200L, 399L, 400L).forEach(report)
+        assertEquals(listOf(0, 1, 50, 99, 100), seen)
+        seen.clear()
+        percentOf(0) { seen += it }(0)
+        assertEquals(listOf(100), seen)
     }
 
     @Test fun acceptsDisplayNamesWithoutTreatingThemAsPaths() {

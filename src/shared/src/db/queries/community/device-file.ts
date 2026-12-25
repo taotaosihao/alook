@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import type { Database } from "../../index";
 import { communityDeviceFile } from "../../community-device-file-schema";
 
@@ -9,6 +9,8 @@ const fileFields = {
   sha256: communityDeviceFile.sha256,
   targetMachineId: communityDeviceFile.targetMachineId,
   expiresAtMs: communityDeviceFile.expiresAtMs,
+  sourceMachineId: communityDeviceFile.sourceMachineId,
+  downloadedAtMs: communityDeviceFile.downloadedAtMs,
 };
 
 export type DeviceFile = Pick<typeof communityDeviceFile.$inferSelect, keyof typeof fileFields>;
@@ -49,6 +51,32 @@ export function listDeviceFileInbox(db: Database, ownerUserId: string, targetMac
     .limit(INBOX_LIMIT);
 }
 
+export function listSentDeviceFiles(db: Database, ownerUserId: string, sourceMachineId: string, nowMs: number) {
+  return db.select(fileFields)
+    .from(communityDeviceFile)
+    .where(and(
+      eq(communityDeviceFile.ownerUserId, ownerUserId),
+      eq(communityDeviceFile.sourceMachineId, sourceMachineId),
+      eq(communityDeviceFile.ready, true),
+      gt(communityDeviceFile.expiresAtMs, nowMs),
+    ))
+    .orderBy(desc(communityDeviceFile.expiresAtMs), desc(communityDeviceFile.id))
+    .limit(INBOX_LIMIT);
+}
+
+/** Keeps the time of the first download. */
+export async function markDeviceFileDownloaded(db: Database, ownerUserId: string, id: string, nowMs: number) {
+  const rows = await db.update(communityDeviceFile)
+    .set({ downloadedAtMs: nowMs })
+    .where(and(
+      eq(communityDeviceFile.id, id),
+      eq(communityDeviceFile.ownerUserId, ownerUserId),
+      isNull(communityDeviceFile.downloadedAtMs),
+    ))
+    .returning({ id: communityDeviceFile.id });
+  return rows.length > 0;
+}
+
 export async function getDeviceFile(db: Database, ownerUserId: string, targetMachineId: string, id: string, nowMs: number) {
   const [file] = await db.select(fileFields)
     .from(communityDeviceFile)
@@ -57,11 +85,25 @@ export async function getDeviceFile(db: Database, ownerUserId: string, targetMac
   return file ?? null;
 }
 
-export async function deleteDeviceFile(db: Database, ownerUserId: string, targetMachineId: string, id: string) {
+/** The receiver can remove a file and the sender can take it back. */
+export async function getRemovableDeviceFile(db: Database, ownerUserId: string, mailboxId: string, id: string, nowMs: number) {
+  const [file] = await db.select({ id: communityDeviceFile.id })
+    .from(communityDeviceFile)
+    .where(and(
+      eq(communityDeviceFile.id, id),
+      eq(communityDeviceFile.ownerUserId, ownerUserId),
+      eq(communityDeviceFile.ready, true),
+      gt(communityDeviceFile.expiresAtMs, nowMs),
+      or(eq(communityDeviceFile.targetMachineId, mailboxId), eq(communityDeviceFile.sourceMachineId, mailboxId)),
+    ))
+    .limit(1);
+  return file ?? null;
+}
+
+export async function deleteDeviceFile(db: Database, ownerUserId: string, id: string) {
   await db.delete(communityDeviceFile).where(and(
     eq(communityDeviceFile.id, id),
     eq(communityDeviceFile.ownerUserId, ownerUserId),
-    eq(communityDeviceFile.targetMachineId, targetMachineId),
   ));
 }
 

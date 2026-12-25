@@ -1864,8 +1864,12 @@ describe("Desktop updater release", () => {
   it("keeps local ad-hoc signing while release builds use Developer ID notarization", () => {
     expect(desktopMacConfig.bundle?.macOS?.signingIdentity).toBe("-")
     expect(desktopMacConfig.bundle?.macOS?.hardenedRuntime).toBe(true)
-    expect(desktopMacConfig.bundle?.macOS?.entitlements).toBeUndefined()
-    expect(existsSync(desktopEntitlementsPath)).toBe(false)
+    expect(desktopMacConfig.bundle?.macOS?.entitlements).toBe("entitlements.plist")
+    // Calls with bots need the microphone and camera, which the hardened runtime blocks otherwise. Nothing else is allowed.
+    expect([...readFileSync(desktopEntitlementsPath, "utf8").matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1])).toEqual([
+      "com.apple.security.device.audio-input",
+      "com.apple.security.device.camera",
+    ])
     expect(desktopReleaseWorkflow).toContain("APPLE_CERTIFICATE:")
     expect(desktopReleaseWorkflow).toContain("APPLE_CERTIFICATE_PASSWORD:")
     expect(desktopReleaseWorkflow).toContain("APPLE_SIGNING_IDENTITY:")

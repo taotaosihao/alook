@@ -18,7 +18,8 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import org.json.JSONObject
 
-internal const val MAX_DEVICE_FILE_BYTES = 16L * 1024 * 1024
+internal const val MAX_DEVICE_FILE_BYTES = 100_000_000L
+internal const val MAX_DEVICE_FILES_PER_SEND = 20
 
 internal class DeviceFileHttpException(val status: Int) : IOException()
 
@@ -53,14 +54,27 @@ internal fun validPhoneTransferName(name: String): Boolean =
 
 internal fun copyPhoneTransfer(
     input: InputStream, output: OutputStream, checkActive: () -> Unit, expected: PhoneTransferIntegrity? = null,
+    progress: (Long) -> Unit = {},
 ): PhoneTransferIntegrity {
     val digest = MessageDigest.getInstance("SHA-256")
     val limit = expected?.size ?: MAX_DEVICE_FILE_BYTES
     require(limit in 0..MAX_DEVICE_FILE_BYTES) { "device_file_too_large" }
     val error = if (expected == null) "device_file_too_large" else "device_file_mismatch"
-    val size = copyPhoneBytes(DigestInputStream(input, digest), output, limit, error, checkActive)
+    val size = copyPhoneBytes(DigestInputStream(input, digest), output, limit, error, checkActive, progress)
     return PhoneTransferIntegrity(size, digest.digest().toHexString()).also {
         check(expected == null || expected == it) { "device_file_mismatch" }
+    }
+}
+
+/** Reports whole percentages, each at most once, so a fast copy does not flood the screen with updates. */
+internal fun percentOf(total: Long, report: (Int) -> Unit): (Long) -> Unit {
+    var shown = -1
+    return { done ->
+        val percent = if (total <= 0) 100 else (done * 100 / total).coerceAtMost(100).toInt()
+        if (percent != shown) {
+            shown = percent
+            report(percent)
+        }
     }
 }
 
@@ -72,8 +86,8 @@ private object DiscardPhoneTransferBytes : OutputStream() {
 internal class PhoneTransfer(private val context: Context, val session: AndroidMachine.DeviceFileSession) {
     private val resolver = context.contentResolver
 
-    private fun json(route: String, checkActive: () -> Unit, upload: File? = null): JSONObject =
-        session.request(route, upload, checkActive) {
+    private fun json(route: String, checkActive: () -> Unit, upload: File? = null, progress: (Long) -> Unit = {}): JSONObject =
+        session.request(route, upload, checkActive, progress = progress) {
             JSONObject(it.bufferedReader().use { reader -> reader.readText() })
         }
 
@@ -115,14 +129,14 @@ internal class PhoneTransfer(private val context: Context, val session: AndroidM
         return PhoneTransferSource(uri, name, folder)
     }
 
-    fun send(source: PhoneTransferSource, target: PhoneTransferTarget, checkActive: () -> Unit) {
+    fun send(source: PhoneTransferSource, target: PhoneTransferTarget, checkActive: () -> Unit, progress: (Int) -> Unit = {}) {
         session.requireCurrent()
         val staged = File.createTempFile("device-file-", ".tmp", context.cacheDir)
         try {
             val directory = source.directory
             val integrity = if (directory != null) {
                 val folder = PhoneFolder(resolver, source.uri)
-                zipPhoneFiles(folder, listOf(directory.name to directory), staged, checkActive)
+                zipPhoneFiles(folder, listOf(directory.name to directory), staged, MAX_DEVICE_FILE_BYTES, checkActive)
                 staged.inputStream().use { copyPhoneTransfer(it, DiscardPhoneTransferBytes, checkActive) }
             } else {
                 checkNotNull(resolver.openInputStream(source.uri)).use { input ->
@@ -130,7 +144,7 @@ internal class PhoneTransfer(private val context: Context, val session: AndroidM
                 }
             }
             val route = "send?target=${Uri.encode(target.id)}&name=${Uri.encode(source.name)}&sha256=${integrity.sha256}"
-            val file = parseFile(json(route, checkActive, staged).getJSONObject("file"))
+            val file = parseFile(json(route, checkActive, staged, percentOf(integrity.size, progress)).getJSONObject("file"))
             check(file.name == source.name && file.targetMachineId == target.id && file.integrity == integrity)
         } finally { staged.delete() }
     }
@@ -144,7 +158,7 @@ internal class PhoneTransfer(private val context: Context, val session: AndroidM
         }
     }
 
-    fun download(file: PhoneTransferFile, checkActive: () -> Unit) {
+    fun download(file: PhoneTransferFile, checkActive: () -> Unit, progress: (Int) -> Unit = {}) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw UnsupportedOperationException()
         session.requireCurrent()
         require(file.targetMachineId == session.machineId)
@@ -159,7 +173,7 @@ internal class PhoneTransfer(private val context: Context, val session: AndroidM
         try {
             checkNotNull(resolver.openOutputStream(uri, "w")).use { output ->
                 session.request("${Uri.encode(file.id)}/download", checkActive = checkActive) { input ->
-                    copyPhoneTransfer(input, output, checkActive, file.integrity)
+                    copyPhoneTransfer(input, output, checkActive, file.integrity, percentOf(file.integrity.size, progress))
                 }
             }
             checkActive()

@@ -2887,6 +2887,36 @@
       "reason": "The indicated original component is mounted in this named product region. Its supported local inputs are examples; runtime rendering and interactions still need qualification."
     },
     {
+      "source": "src/web/src/components/community/calls/bot-call-dialog-lazy.tsx",
+      "application": "Web",
+      "candidates": [
+        "BotCallDialog"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-bot-call--voice",
+          "region": "Preloadable lazy loader wrapper for BotCallDialog"
+        }
+      ],
+      "reason": "Thin dynamic-import wrapper around BotCallDialog with no standalone UI surface."
+    },
+    {
+      "source": "src/web/src/components/community/calls/bot-call-dialog.tsx",
+      "application": "Web",
+      "candidates": [
+        "BotCallDialog"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-bot-call--voice",
+          "region": "Call status, transcript, replies and call controls"
+        }
+      ],
+      "reason": "The story mounts the actual call dialog with a local reply source. Speech recognition, spoken replies and camera frames depend on the browser and require separate runtime evidence."
+    },
+    {
       "source": "src/web/src/components/community/channels/channel-following-bots.tsx",
       "application": "Web",
       "candidates": [
@@ -3817,6 +3847,21 @@
         }
       ],
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+    },
+    {
+      "source": "src/web/src/components/community/machines/device-files-sent.tsx",
+      "application": "Web",
+      "candidates": [
+        "DeviceFilesSent"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--file-transfer",
+          "region": "Sent files with download state and take back"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
     },
     {
       "source": "src/web/src/components/community/machines/device-files.tsx",
@@ -12392,6 +12437,18 @@
       "title": "Web/Business/Attachments and rich content",
       "name": "Inline Content",
       "source": "src/storybook/stories/business/attachments.stories.tsx"
+    },
+    {
+      "id": "web-business-bot-call--voice",
+      "title": "Web/Business/Bot Call",
+      "name": "Voice",
+      "source": "src/storybook/stories/business/bot-call.stories.tsx"
+    },
+    {
+      "id": "web-business-bot-call--video-call",
+      "title": "Web/Business/Bot Call",
+      "name": "Video Call",
+      "source": "src/storybook/stories/business/bot-call.stories.tsx"
     },
     {
       "id": "web-business-boterrorcard--with-model-and-scope",

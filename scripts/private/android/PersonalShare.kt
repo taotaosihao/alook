@@ -59,7 +59,8 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         }
 
     fun <T> requestDeviceFile(
-        route: String, machineCredential: String, upload: File?, checkActive: () -> Unit, delete: Boolean = false, read: (InputStream) -> T,
+        route: String, machineCredential: String, upload: File?, checkActive: () -> Unit, delete: Boolean = false,
+        progress: (Long) -> Unit = {}, read: (InputStream) -> T,
     ): T {
         checkActive()
         require(machineCredential.startsWith("cmk_"))
@@ -76,7 +77,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
                 conn.setRequestProperty("Content-Type", "application/octet-stream")
                 upload.inputStream().use { input ->
                     conn.outputStream.use { output ->
-                        check(copyPhoneBytes(input, output, size, "device_file_mismatch", checkActive) == size) {
+                        check(copyPhoneBytes(input, output, size, "device_file_mismatch", checkActive, progress) == size) {
                             "device_file_mismatch"
                         }
                     }

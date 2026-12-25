@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useRef, useState, type ChangeEvent, type DragEvent, type SubmitEvent } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, ArrowUp, Download, FileIcon, Folder, Inbox, LoaderCircle, RefreshCw, Trash2, X } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -22,9 +22,9 @@ import type { MessageKey } from "@/lib/i18n/messages/en"
 import { cn } from "@/lib/utils"
 import { useCommunityPreviewNavigation } from "../shell/community-preview-navigation"
 import { DEVICE_FILE_LIMIT, DeviceFileError } from "./device-files-error"
+import { DeviceFilesSent } from "./device-files-sent"
 import {
   DEVICE_FILES_API,
-  DEVICE_FILE_CONTENT_TYPE,
   DEVICE_FILE_TIMEOUT_MS,
   WEB_DEVICE_FILE_TARGET,
   deviceFileInboxSchema,
@@ -32,8 +32,8 @@ import {
   downloadDeviceFile,
   prepareDeviceFile,
   selectDeviceFileSource,
-  sentDeviceFileSchema,
-  type WebInboxFile,
+  uploadDeviceFile,
+  type DeviceFileEntry,
   type DeviceFileSource,
 } from "./device-files-transfer"
 
@@ -61,6 +61,7 @@ function TransferFeedback({ feedback }: { feedback: Feedback | null }) {
 
 function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
   const t = useT()
+  const queryClient = useQueryClient()
   const origin = useCommunityMutationOrigin()
   const view = useCommunityViewSource("device-files")
   const canPickFolder = useHydratedClient() && "webkitdirectory" in HTMLInputElement.prototype
@@ -77,10 +78,11 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [dragging, setDragging] = useState(false)
   const [sendStatus, setSendStatus] = useState<Feedback | null>(null)
-  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null)
+  const [progress, setProgress] = useState<{ current: number; total: number; percent: number } | null>(null)
+  const stopSending = useRef<AbortController | null>(null)
   const [downloading, setDownloading] = useState<{ id: string; percent: number } | null>(null)
   const [downloadStatus, setDownloadStatus] = useState<Feedback | null>(null)
-  const [deleting, setDeleting] = useState<WebInboxFile | null>(null)
+  const [deleting, setDeleting] = useState<DeviceFileEntry | null>(null)
   const [deletePending, setDeletePending] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
@@ -102,6 +104,8 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
     refetchInterval: INBOX_REFRESH_MS,
     refetchOnWindowFocus: true,
   })
+  const deviceName = (id: string | null | undefined) => id === WEB_DEVICE_FILE_TARGET ? t("files.webInbox")
+    : targets.data?.find((device) => device.id === id)?.name ?? t("files.unknownDevice")
   const names = new Map<string, number>()
   for (const { name } of targets.data ?? []) names.set(name, (names.get(name) ?? 0) + 1)
   const choices = (targets.data ?? []).map(({ id, name }) => ({
@@ -153,30 +157,29 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
     if (queue.length === 0 || !destination || sendLock.current) return
     const lease = view.tryCapture()
     if (!lease) return
-    const { token } = origin.begin()
     const { value: target, label: device } = destination
     const items = queue
+    const stop = stopSending.current = new AbortController()
     const patch = (key: number, change: Partial<QueueItem>) => setQueue((current) => current.map((item) => item.key === key ? { ...item, ...change } : item))
     sendLock.current = true
     setSendStatus(null)
     let sent = 0
     try {
       for (const [index, { key, source }] of items.entries()) {
-        setProgress({ current: index + 1, total: items.length })
+        setProgress({ current: index + 1, total: items.length, percent: 0 })
         patch(key, { step: "preparing", error: null })
         let posted = false
         try {
-          const { bytes, hash } = await prepareDeviceFile(source, lease.assertOwner)
+          const { bytes, hash } = await prepareDeviceFile(source, () => { lease.assertOwner(); stop.signal.throwIfAborted() })
           patch(key, { step: "sending" })
           posted = true
-          const query = new URLSearchParams({ target, name: source.name, sha256: hash })
-          const { file } = sentDeviceFileSchema.parse(await origin.request<unknown>(token, `${DEVICE_FILES_API}/send?${query}`, {
-            method: "POST",
-            body: bytes,
-            headers: { "Content-Type": DEVICE_FILE_CONTENT_TYPE },
-            redirect: "error",
-            signal: AbortSignal.any([lease.signal, AbortSignal.timeout(DEVICE_FILE_TIMEOUT_MS)]),
-            assertActive: lease.assertOwner,
+          const file = await origin.runForAccount((options) => uploadDeviceFile({ target, name: source.name, hash, bytes }, {
+            ...options,
+            signal: AbortSignal.any([lease.signal, stop.signal, ...options.signal ? [options.signal] : []]),
+            onProgress: (bytesSent) => {
+              const percent = source.size === 0 ? 100 : Math.min(100, Math.floor(bytesSent / source.size * 100))
+              setProgress((current) => current && current.percent !== percent ? { ...current, percent } : current)
+            },
           }))
           if (file.name !== source.name || file.size !== source.size || file.sha256 !== hash || file.targetMachineId !== target) {
             throw new Error("Mismatched transfer receipt")
@@ -184,6 +187,11 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
           sent += 1
           setQueue((current) => current.filter((item) => item.key !== key))
         } catch (error) {
+          if (stop.signal.aborted && !lease.signal.aborted) {
+            patch(key, { step: "queued" })
+            setSendStatus({ text: t("files.stopped") })
+            return
+          }
           if (lease.signal.aborted || isAbortError(error)) return
           const targetGone = error instanceof ApiError && error.status === 404
           patch(key, { step: "queued", error: error instanceof DeviceFileError ? error : new DeviceFileError(
@@ -205,14 +213,16 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
       } else if (sent > 0) {
         setSendStatus({ error: true, text: t("files.sentSome", { count: sent }) })
       }
+      if (sent > 0) void queryClient.invalidateQueries({ queryKey: ["device-files", scopeId, "sent"] })
       if (sent > 0 && target === WEB_DEVICE_FILE_TARGET) void inbox.refetch()
     } finally {
       sendLock.current = false
+      stopSending.current = null
       if (!lease.signal.aborted) setProgress(null)
     }
   }
 
-  async function download(file: WebInboxFile) {
+  async function download(file: DeviceFileEntry) {
     if (downloadLock.current) return
     const lease = view.tryCapture()
     if (!lease) return
@@ -220,7 +230,7 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
     setDownloading({ id: file.id, percent: 0 })
     setDownloadStatus(null)
     try {
-      const result = await origin.run(async (options) => {
+      const result = await origin.runForAccount(async (options) => {
         const signal = options.signal ? AbortSignal.any([options.signal, lease.signal]) : lease.signal
         const blob = await downloadDeviceFile(file, {
           ...options,
@@ -336,7 +346,7 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium" title={source.name}>{source.name}</div>
                           <div className="text-xs text-muted-foreground">
-                            {source.kind === "folder" && `${t("files.folderZip")} · `}{formatAttachmentSize(source.size)} · {t(step === "queued" ? "files.queued" : step === "preparing" ? "files.preparing" : "files.sending")}
+                            {source.kind === "folder" && `${t("files.folderZip")} · `}{formatAttachmentSize(source.size)} · {step === "sending" && progress ? t("files.uploading", { percent: progress.percent }) : t(step === "preparing" ? "files.preparing" : "files.queued")}
                           </div>
                           {error && <FieldError>{describe(error)}</FieldError>}
                         </div>
@@ -354,6 +364,9 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
             <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
               {t(canPickFolder ? "files.limitFolders" : "files.limit", { size: DEVICE_FILE_LIMIT })}
             </p>
+            {sending && (
+              <Button type="button" variant="ghost" className={actionSize} onClick={() => stopSending.current?.abort()}>{t("files.stop")}</Button>
+            )}
             <Button type="submit" className={actionSize} data-testid="device-files-send" disabled={queue.length === 0 || !destination || sending}>
               {sending ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : <ArrowUp aria-hidden="true" />}
               {progress ? (progress.total > 1 ? t("files.sendingCount", progress) : t("files.sending"))
@@ -399,6 +412,7 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
                       <div className="truncate text-sm font-medium" title={file.name}>{file.name}</div>
                       <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                         <span>{formatAttachmentSize(file.size)}</span>
+                        {file.sourceMachineId && <span>{t("files.from", { device: deviceName(file.sourceMachineId) })}</span>}
                         {active ? <span>{t("files.downloading", { percent: downloading.percent })}</span>
                           : <time dateTime={new Date(file.expiresAtMs).toISOString()}>{t("files.expires", { time: dateTime.format(file.expiresAtMs) })}</time>}
                       </div>
@@ -449,6 +463,7 @@ function DeviceFileTransfers({ scopeId }: { scopeId: string }) {
         </div>
         <TransferFeedback feedback={downloadStatus} />
       </section>
+      <DeviceFilesSent scopeId={scopeId} deviceName={deviceName} />
       <ConfirmDialog
         alert
         open={deleting !== null}

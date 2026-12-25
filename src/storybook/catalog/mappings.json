@@ -7509,5 +7509,35 @@
       }
     ],
     "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
+  },
+  "src/web/src/components/community/calls/bot-call-dialog.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-bot-call--voice",
+        "region": "Call status, transcript, replies and call controls"
+      }
+    ],
+    "reason": "The story mounts the actual call dialog with a local reply source. Speech recognition, spoken replies and camera frames depend on the browser and require separate runtime evidence."
+  },
+  "src/web/src/components/community/calls/bot-call-dialog-lazy.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-bot-call--voice",
+        "region": "Preloadable lazy loader wrapper for BotCallDialog"
+      }
+    ],
+    "reason": "Thin dynamic-import wrapper around BotCallDialog with no standalone UI surface."
+  },
+  "src/web/src/components/community/machines/device-files-sent.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--file-transfer",
+        "region": "Sent files with download state and take back"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
   }
 }

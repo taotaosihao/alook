@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { DEVICE_FILE_MAX_BYTES } from "@alook/shared/device-file";
 import { contentDisposition } from "@alook/shared/content-disposition";
 import { extractPageZipEntry, readPageZipEntries } from "@alook/shared/page-zip";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,7 +15,7 @@ import { main } from "./index.js";
 
 const desktop = "cm_local_desktop";
 const laptop = "cm_other_laptop";
-const byteLimit = 16 * 1024 * 1024;
+const byteLimit = DEVICE_FILE_MAX_BYTES;
 const canTestUnzip = process.platform !== "win32" && spawnSync("unzip", ["-v"], { stdio: "ignore" }).status === 0;
 const servers: Server[] = [];
 let root: string;
@@ -224,10 +225,10 @@ it("rejects oversize sources, oversize ZIP output, and directory symlinks before
   const source = join(directory, "noise");
   await mkdir(directory);
   await writeFile(source, randomBytes(byteLimit));
-  expect((await file("send", directory, "--target", "phone")).error).toMatch(/ZIP archive exceeds 16 MiB/);
+  expect((await file("send", directory, "--target", "phone")).error).toMatch(/ZIP archive exceeds 100 MB/);
   await truncate(source, byteLimit + 1);
-  expect((await file("send", source, "--target", "phone")).error).toMatch(/source exceeds 16 MiB/);
-  expect((await file("send", directory, "--target", "phone")).error).toMatch(/source exceeds 16 MiB/);
+  expect((await file("send", source, "--target", "phone")).error).toMatch(/source exceeds 100 MB/);
+  expect((await file("send", directory, "--target", "phone")).error).toMatch(/source exceeds 100 MB/);
   if (process.platform !== "win32") {
     await rm(source);
     await symlink(join(root, "daemon"), source);

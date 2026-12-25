@@ -57,6 +57,7 @@ internal fun copyPhoneBytes(
     limit: Long,
     limitError: String,
     check: () -> Unit,
+    progress: (Long) -> Unit = {},
 ): Long {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var total = 0L
@@ -67,5 +68,6 @@ internal fun copyPhoneBytes(
         total += count
         require(total <= limit) { limitError }
         output.write(buffer, 0, count)
+        progress(total)
     }
 }

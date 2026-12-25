@@ -159,7 +159,7 @@ describe("HTTP cache configuration", () => {
       expect(matchingHeaders("public/_headers", pathname, "Content-Security-Policy")).toEqual(["frame-ancestors 'self'"])
       expect(matchingHeaders("public/_headers", pathname, "Referrer-Policy")).toEqual(["strict-origin-when-cross-origin"])
       expect(matchingHeaders("public/_headers", pathname, "Cross-Origin-Opener-Policy")).toEqual(["same-origin-allow-popups"])
-      expect(matchingHeaders("public/_headers", pathname, "Permissions-Policy")).toEqual(["camera=(), geolocation=(), payment=(), usb=()"])
+      expect(matchingHeaders("public/_headers", pathname, "Permissions-Policy")).toEqual(["camera=(self), geolocation=(), payment=(), usb=()"])
     }
 
     for (const toolPath of ["/tools/agents-md-generator", "/tools/claude-code-guardrails-builder", "/tools/claude-context-window-calculator", "/tools/mcp-config-converter", "/tools/skill-md-generator"]) {

@@ -29,7 +29,8 @@ internal class PhoneFileCreation(private val folder: FolderAccess, private val c
 }
 
 internal fun zipPhoneFiles(
-    folder: FolderAccess, paths: List<Pair<String, PhoneEntry>>, temporary: File, check: () -> Unit,
+    folder: FolderAccess, paths: List<Pair<String, PhoneEntry>>, temporary: File,
+    maxBytes: Long = MAX_ARCHIVE_BYTES, check: () -> Unit,
 ) {
     var bytes = 0L
     val entries = HashSet<String>()
@@ -42,7 +43,7 @@ internal fun zipPhoneFiles(
             zip.putNextEntry(ZipEntry(if (entry.directory) "$path/" else path))
             if (!entry.directory) {
                 bytes += folder.input(entry).use { input ->
-                    copyPhoneBytes(input, zip, MAX_ARCHIVE_BYTES - bytes, "archive_too_large", check)
+                    copyPhoneBytes(input, zip, maxBytes - bytes, "archive_too_large", check)
                 }
             }
             zip.closeEntry()
@@ -59,7 +60,7 @@ internal fun zipPhoneFiles(
         }
         for ((path, entry) in paths) add(path, entry)
     }
-    require(temporary.length() <= MAX_ARCHIVE_BYTES) { "archive_too_large" }
+    require(temporary.length() <= maxBytes) { "archive_too_large" }
 }
 internal fun phoneZipLayout(zip: ZipFile): Map<String, ZipEntry?> {
     require(zip.size() <= MAX_ARCHIVE_ENTRIES) { "archive_too_large" }

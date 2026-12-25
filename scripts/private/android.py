@@ -135,7 +135,7 @@ permissions = "".join(
         "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "ACCESS_NETWORK_STATE",
         "ACCESS_WIFI_STATE", "BLUETOOTH_CONNECT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION", "MODIFY_AUDIO_SETTINGS", "ACCESS_NOTIFICATION_POLICY", "WRITE_SETTINGS",
-        "MANAGE_EXTERNAL_STORAGE",
+        "MANAGE_EXTERNAL_STORAGE", "RECORD_AUDIO",
     ]
 ) + '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
 text = (
@@ -143,7 +143,7 @@ text = (
     .replace(
         "    <application", permissions + '    <application android:allowBackup="false"'
     )
-    .replace("    <application", '    <queries><package android:name="moe.shizuku.privileged.api"/><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>\n    <application')
+    .replace("    <application", '    <queries><package android:name="moe.shizuku.privileged.api"/><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent><intent><action android:name="android.speech.RecognitionService"/></intent><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n    <application')
     .replace(
         "</application>", (native / "entries.xml").read_text() + "    </application>"
     )

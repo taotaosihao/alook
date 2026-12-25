@@ -66,7 +66,7 @@ describe("thin edge Worker runtime", () => {
       expect(response.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'self'")
       expect(response.headers.get("Referrer-Policy")).toBe(referrerPolicy)
       expect(response.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin-allow-popups")
-      expect(response.headers.get("Permissions-Policy")).toBe("camera=(), geolocation=(), payment=(), usb=()")
+      expect(response.headers.get("Permissions-Policy")).toBe("camera=(self), geolocation=(), payment=(), usb=()")
     }
 
     const channel = await handler.fetch!(

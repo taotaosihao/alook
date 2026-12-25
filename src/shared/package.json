@@ -64,6 +64,7 @@
     "./page-viewer": "./src/community/page-viewer.ts",
     "./page-publish": "./src/community/page-publish.ts",
     "./page-zip": "./src/community/page-zip.ts",
+    "./device-file": "./src/community/device-file.ts",
     "./page-cover": "./src/community/page-cover.ts",
     "./auth-status-page": "./src/lib/auth-status-page.ts",
     "./child-env": "./src/lib/child-env.ts",

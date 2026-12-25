@@ -513,7 +513,7 @@ internal object PhoneFiles {
             ))
             require(paths.all { (path, entry) -> existing(path) == entry }) { "file_changed" }
             return temporaryZip { temporary ->
-                zipPhoneFiles(folder, paths, temporary, check)
+                zipPhoneFiles(folder, paths, temporary, check = check)
                 createEntries { creation ->
                     checkDestination(dest)
                     val target = creation.create(dest.parent, dest.name, directory = false)

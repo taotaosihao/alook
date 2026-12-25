@@ -58,7 +58,7 @@ class PhoneInbox : Activity() {
         val column = AlookUi.page(
             this,
             tr("文件传输", "File transfer"),
-            tr("手机与桌面收件箱互传 · 单次最多 16 MiB", "Transfer between phone and desktop · Up to 16 MiB"),
+            tr("手机与桌面收件箱互传 · 单个文件最多 100 MB", "Transfer between phone and desktop · Up to 100 MB per file"),
         ) { finish() }
 
         val actionCard = AlookUi.card(this, palette, paddingDp = 14)
@@ -155,6 +155,7 @@ class PhoneInbox : Activity() {
         pickerSession = updateSession()?.session ?: return
         val picker = if (directory) Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         try {
             startActivityForResult(
                 picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
@@ -173,7 +174,12 @@ class PhoneInbox : Activity() {
         val expected = pickerSession
         pickerSession = null
         if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        val picked = data?.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } } ?: listOfNotNull(data?.data)
+        if (picked.isEmpty()) return
+        if (picked.size > MAX_DEVICE_FILES_PER_SEND) {
+            setStatusText(tr("一次最多选 $MAX_DEVICE_FILES_PER_SEND 个文件", "Choose up to $MAX_DEVICE_FILES_PER_SEND files at a time"))
+            return
+        }
         val client = updateSession() ?: return
         if (client.session !== expected) {
             setStatusText(tr("设备连接已变化，请重新选择文件", "Device connection changed; please pick the file again"))
@@ -182,11 +188,11 @@ class PhoneInbox : Activity() {
         perform(
             tr("正在读取接收设备…", "Loading recipient devices…"),
             tr("无法读取文件或设备，请检查文件访问权限和网络", "Could not read file or devices. Check permissions and network."),
-            { c, check -> c.source(uri, requestCode == PICK_DEVICE_DIRECTORY) to c.targets(check) },
-        ) { (source, targets) -> chooseTarget(source, targets) }
+            { c, check -> picked.map { c.source(it, requestCode == PICK_DEVICE_DIRECTORY) } to c.targets(check) },
+        ) { (sources, targets) -> chooseTarget(sources, targets) }
     }
 
-    private fun chooseTarget(source: PhoneTransferSource, targets: List<PhoneTransferTarget>) {
+    private fun chooseTarget(sources: List<PhoneTransferSource>, targets: List<PhoneTransferTarget>) {
         val sender = transfer ?: return
         if (targets.isEmpty()) {
             setStatusText(tr("此账号暂无可接收文件的设备", "No devices available to receive files on this account"))
@@ -196,16 +202,28 @@ class PhoneInbox : Activity() {
         val repeated = targets.groupingBy { it.name }.eachCount()
         val labels = targets.map { if (repeated[it.name] == 1) it.name else "${it.name} · ${it.id.takeLast(6)}" }
         targetDialog = AlertDialog.Builder(this)
-            .setTitle(tr("将 ${source.name} 发送到", "Send ${source.name} to"))
+            .setTitle(sources.singleOrNull()?.let { tr("将 ${it.name} 发送到", "Send ${it.name} to") }
+                ?: tr("将 ${sources.size} 个文件发送到", "Send ${sources.size} files to"))
             .setItems(labels.toTypedArray()) { _, index ->
                 if (updateSession() !== sender) return@setItems
                 val target = targets[index]
+                var sent = 0
                 perform(
-                    tr("正在发送 ${source.name}…", "Sending ${source.name}…"),
+                    tr("正在准备发送…", "Getting ready to send…"),
                     tr("发送未确认，请查看接收设备后再重试", "Send unconfirmed. Check the receiving device and retry."),
-                    { client, check -> client.send(source, target, check) },
+                    { client, check ->
+                        sources.forEachIndexed { position, source ->
+                            val count = if (sources.size > 1) " (${position + 1}/${sources.size})" else ""
+                            client.send(source, target, check) { percent ->
+                                showProgress(client, tr("正在发送 ${source.name}$count… $percent%", "Sending ${source.name}$count… $percent%"))
+                            }
+                            sent = position + 1
+                        }
+                    },
+                    { if (sent > 0) tr("已发送 $sent/${sources.size} 个。", "Sent $sent of ${sources.size}. ") else "" },
                 ) {
-                    val receipt = tr("已发送到 ${target.name}", "Sent to ${target.name}")
+                    val receipt = if (sources.size == 1) tr("已发送到 ${target.name}", "Sent to ${target.name}")
+                    else tr("已将 ${sources.size} 个文件发送到 ${target.name}", "Sent ${sources.size} files to ${target.name}")
                     if (target.id == sender.session.machineId) refresh(receipt) else setStatusText(receipt)
                 }
             }
@@ -223,6 +241,7 @@ class PhoneInbox : Activity() {
             tr("$receipt。收件箱暂时无法刷新", "$receipt. Could not refresh inbox.")
         }
         perform(tr("正在读取收件箱…", "Loading inbox…"), failure, PhoneTransfer::inbox) { files ->
+            clearDeviceFileNotice(this)
             showFiles(files)
             setStatusText(receipt ?: if (files.isEmpty()) tr("还没有发到手机的文件", "No files sent to this phone yet") else "")
         }
@@ -320,14 +339,23 @@ class PhoneInbox : Activity() {
         perform(
             tr("正在下载 ${file.name}…", "Downloading ${file.name}…"),
             tr("下载失败，请检查网络和存储空间后重试", "Download failed. Check network and storage."),
-            { client, check -> client.download(file, check) },
+            { client, check ->
+                client.download(file, check) { percent ->
+                    showProgress(client, tr("正在下载 ${file.name}… $percent%", "Downloading ${file.name}… $percent%"))
+                }
+            },
         ) { setStatusText(tr("已保存到系统下载目录中的 Alook 文件夹", "Saved to Downloads/Alook")) }
+    }
+
+    private fun showProgress(client: PhoneTransfer, message: String) {
+        runOnUiThread { if (operation != null && transfer === client) setStatusText(message) }
     }
 
     private fun <T> perform(
         progress: String,
         failure: String,
         action: (PhoneTransfer, () -> Unit) -> T,
+        partial: () -> String = { "" },
         complete: (T) -> Unit,
     ) {
         val client = updateSession() ?: return
@@ -349,15 +377,15 @@ class PhoneInbox : Activity() {
             outcome.onSuccess(complete).onFailure { error ->
                 val httpStatus = (error as? DeviceFileHttpException)?.status
                 setStatusText(
-                    when {
+                    partial() + when {
                         httpStatus == 401 || error.message == "device_file_pairing_required" -> {
                             showFiles(emptyList())
                             connectDeviceMessage()
                         }
                         httpStatus == 403 -> tr("当前账号没有操作权限，刷新后重试", "No permission on this account. Refresh and retry.")
                         httpStatus == 404 || httpStatus == 410 -> tr("设备或文件已不可用，刷新后重试", "Device or file unavailable. Refresh and retry.")
-                        httpStatus == 413 || error.message == "device_file_too_large" -> tr("文件超过 16 MiB", "File exceeds 16 MiB limit")
-                        error.message == "archive_too_large" -> tr("文件夹超出 16 MiB 或 1024 项", "Folder exceeds 16 MiB or 1024 items")
+                        httpStatus == 413 || error.message == "device_file_too_large" -> tr("文件超过 100 MB", "File exceeds 100 MB limit")
+                        error.message == "archive_too_large" -> tr("文件夹超出 100 MB 或 1024 项", "Folder exceeds 100 MB or 1024 items")
                         error.message == "device_file_invalid_name" -> tr("文件名不受支持，改名后重试", "Unsupported file name. Rename and retry.")
                         error.message == "device_file_mismatch" -> tr("文件校验失败", "File checksum mismatch")
                         else -> failure

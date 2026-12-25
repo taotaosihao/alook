@@ -743,5 +743,6 @@ export { RecordFirstHumanMessageSchema, RecordUserAttributionSchema } from "./sc
 
 export * from "./community/todo";
 export * from "./community/pinned-page";
+export * from "./community/device-file";
 
 export * from "./community/daemon-autostart";

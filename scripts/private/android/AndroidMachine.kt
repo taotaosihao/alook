@@ -62,14 +62,14 @@ internal object AndroidMachine {
             check(current()) { "device_file_pairing_required" }
         }
 
-        fun <T> request(route: String, upload: File? = null, checkActive: () -> Unit, delete: Boolean = false, read: (InputStream) -> T): T {
+        fun <T> request(route: String, upload: File? = null, checkActive: () -> Unit, delete: Boolean = false, progress: (Long) -> Unit = {}, read: (InputStream) -> T): T {
             checkActive()
             requireCurrent()
             return try {
                 api.requestDeviceFile(route, bearer, upload, {
                     checkActive()
                     check(connected()) { "device_file_pairing_required" }
-                }, delete) { input ->
+                }, delete, progress) { input ->
                     requireCurrent()
                     read(input)
                 }
@@ -274,6 +274,10 @@ internal object AndroidMachine {
                                 control.executePhoneTool(msg) { result ->
                                     replyTool(200, result = result)
                                 }
+                            }
+                            else if (msg.optString("type") == "machine:device_file") main.post {
+                                if (socket !== webSocket || !online() || owner != user || machineId != id) return@post
+                                if (msg.optString("machineId") == id && msg.optString("ownerUserId") == user) notifyDeviceFile(app, msg)
                             }
                             else if (msg.optString("type")=="machine:heartbeat")
                                 webSocket.send(JSONObject().put("type","machine_heartbeat_ack").put("nonce",msg.optString("nonce")).toString())

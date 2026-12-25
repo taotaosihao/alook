@@ -45,25 +45,27 @@ export function useCommunityMutationOrigin() {
     }
     registry.assertOnlineAccount()
   }
-  const runWith = async <T,>(token: ReturnType<typeof begin>["token"], load: (options: ApiRequestOptions) => Promise<T>): Promise<T> => {
-    assert(token)
+  const runWith = async <T,>(token: ReturnType<typeof begin>["token"], load: (options: ApiRequestOptions) => Promise<T>, check = assert): Promise<T> => {
+    check(token)
     const controller = new AbortController()
-    const changed = () => { try { assert(token) } catch { controller.abort() } }
+    const changed = () => { try { check(token) } catch { controller.abort() } }
     const subscription = registry!.runtime.lifecycle.subscribe(changed)
     try {
       await registry!.ready
-      assert(token)
-      const data = await load(communityRequestOptions(qc, token, controller.signal, () => assert(token)))
-      assert(token)
+      check(token)
+      const data = await load(communityRequestOptions(qc, token, controller.signal, () => check(token)))
+      check(token)
       return data
     } catch (error) {
-      assert(token)
+      check(token)
       throw error
     } finally { subscription.unsubscribe() }
   }
   const request = <T,>(token: ReturnType<typeof begin>["token"], path: string, options?: ApiRequestOptions) => runWith<T>(token, (origin) => apiFetch<T>(path, { ...options, ...origin, signal: options?.signal && origin.signal ? AbortSignal.any([options.signal, origin.signal]) : options?.signal ?? origin.signal, assertActive: () => { origin.assertActive?.(); options?.assertActive?.() } }))
   return {
     registry, begin, assert, assertOwner, request, runWith,
+    /** For work that belongs to the account, not to a channel: changes in channel access do not end it. */
+    runForAccount: <T,>(load: (options: ApiRequestOptions) => Promise<T>) => runWith(begin().token, load, assertOwner),
     run: <T,>(load: (options: ApiRequestOptions) => Promise<T>) => runWith(begin().token, load),
     fetch: <T,>(path: string, options?: ApiRequestOptions) => request<T>(begin().token, path, options),
   }

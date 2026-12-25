@@ -58,7 +58,8 @@ targets:
         CFBundleVersion: "1"
         NSPhotoLibraryAddUsageDescription: Allow Alook to save shared message images to Photos.
         NSCameraUsageDescription: Allow Alook to take photos and videos to send in messages.
-        NSMicrophoneUsageDescription: Allow Alook to record audio when taking videos to send in messages.
+        NSMicrophoneUsageDescription: Allow Alook to record audio when taking videos to send in messages, and to hear you during calls with bots.
+        NSSpeechRecognitionUsageDescription: Allow Alook to turn what you say during calls with bots into messages.
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).ai.alook
             CFBundleURLSchemes: [ai.alook]

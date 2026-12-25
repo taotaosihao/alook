@@ -26,6 +26,7 @@ internal class MainTools(
     private val resizeWebView: () -> Unit,
 ) {
     private var rail: LinearLayout? = null
+    private var speech: CallSpeech? = null
     private var legacyVisible = false
     private var opening = false
     private var closed = false
@@ -60,6 +61,7 @@ internal class MainTools(
                 else PhoneTool.fromAction(action)?.let { tool -> open { PhoneSettings.open(activity, tool) } }
             }
             listening = true
+            speech = CallSpeech.attach(activity, webView)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 script = WebViewCompat.addDocumentStartJavaScript(webView, LEGACY_NAVIGATION_SCRIPT, origins)
             }
@@ -105,6 +107,8 @@ internal class MainTools(
 
     fun close() {
         closed = true
+        speech?.close()
+        speech = null
         script?.remove()
         if (listening) WebViewCompat.removeWebMessageListener(webView, "alookPhoneTools")
         if (navigating) WebViewCompat.removeNavigationListener(webView, navigationListener)

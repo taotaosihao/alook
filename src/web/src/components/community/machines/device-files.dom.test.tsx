@@ -59,13 +59,49 @@ function routeRequests(files: () => unknown = () => []) {
     if (path === `${prefix}/targets`) {
       return Promise.resolve(json({ targets: [{ id: "web", name: "Web / Desktop" }, { id: "phone-1", name: "K70" }] }))
     }
+    if (path === `${prefix}/sent`) return Promise.resolve(json({ files: [] }))
     if (path === `${prefix}/inbox`) return Promise.resolve(json({ files: files() }))
     return Promise.reject(new Error(`Unexpected request ${String(path)}`))
   })
   return fetchFiles.getMockImplementation()!
 }
 
+/** Sends XMLHttpRequest uploads through the same mocked fetch as every other request. */
+class FetchBackedXhr {
+  static hold: Promise<void> | null = null
+  upload: { onprogress?: (event: { loaded: number }) => void } = {}
+  status = 0
+  responseText = ""
+  timeout = 0
+  onload?: () => void
+  onerror?: () => void
+  onabort?: () => void
+  ontimeout?: () => void
+  private aborted = false
+  private url = ""
+  private method = ""
+  private readonly headers = new Headers()
+  private response?: Response
+  open(method: string, url: string) { this.method = method; this.url = url }
+  setRequestHeader(name: string, value: string) { this.headers.set(name, value) }
+  getResponseHeader(name: string) { return this.response?.headers.get(name) ?? null }
+  abort() { this.aborted = true; this.onabort?.() }
+  send(body: ArrayBuffer) {
+    void (async () => {
+      this.upload.onprogress?.({ loaded: Math.floor(body.byteLength / 2) })
+      await FetchBackedXhr.hold
+      if (this.aborted) return
+      this.response = await fetch(this.url, { method: this.method, headers: this.headers, body })
+      this.status = this.response.status
+      this.responseText = await this.response.text()
+      this.onload?.()
+    })().catch(() => this.onerror?.())
+  }
+}
+
 beforeEach(() => {
+  FetchBackedXhr.hold = null
+  vi.stubGlobal("XMLHttpRequest", FetchBackedXhr)
   vi.stubGlobal("fetch", fetchFiles)
   vi.stubGlobal("crypto", webcrypto)
   vi.stubGlobal("File", NodeFile)
@@ -265,5 +301,58 @@ describe("Device files", () => {
     expect(fetchFiles.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false)
     fireEvent.click(dialog.getByRole("button", { name: "Delete file" }))
     expect(await screen.findByText("No files yet")).toBeVisible()
+  })
+
+  it("shows upload progress and keeps the file ready when sending is stopped", async () => {
+    let release!: () => void
+    FetchBackedXhr.hold = new Promise((resolve) => { release = resolve })
+    routeRequests()
+    render(withOwner(await createCommunityQueryOwner(accountId)))
+    await chooseDestination("K70")
+    fireEvent.change(screen.getByTestId("device-files-source"), { target: { files: [transferFile("big.bin", "12345678")] } })
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText(/Sending 50%/)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Stop sending" }))
+    expect(await screen.findByText("Stopped. Unsent files are still in the list.")).toBeVisible()
+    release()
+    expect(within(screen.getByTestId("device-files-queue")).getByText("big.bin")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
+    expect(fetchFiles.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false)
+  })
+
+  it("finishes sending when channel access changes during the upload", async () => {
+    const file = fileEntry()
+    const handle = routeRequests()
+    fetchFiles.mockImplementation((path, init) => init?.method === "POST" ? Promise.resolve(json({ file }, 201)) : handle(path, init))
+    let release!: () => void
+    FetchBackedXhr.hold = new Promise((resolve) => { release = resolve })
+    const owner = await createCommunityQueryOwner(accountId)
+    render(withOwner(owner))
+    await chooseDestination("Web / Desktop")
+    fireEvent.change(screen.getByTestId("device-files-source"), { target: { files: [transferFile(file.name, payload)] } })
+    fireEvent.click(await screen.findByRole("button", { name: "Send" }))
+    await screen.findByText(/Sending 44%/)
+    act(() => { owner.registry.runtime.ws.setState((state) => ({ ...state, accessEpoch: state.accessEpoch + 1 })) })
+    release()
+    expect(await screen.findByText(/^Sent notes\.txt/)).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Stop sending" })).toBeNull()
+  })
+
+  it("lists sent files with their state and takes one back after confirmation", async () => {
+    let sent = [{ ...fileEntry("plan.pdf", payload, "phone-1"), sourceMachineId: "web", downloadedAtMs: null }]
+    const handle = routeRequests()
+    fetchFiles.mockImplementation(async (path, init) => {
+      if (path === `${prefix}/sent`) return json({ files: sent })
+      if (init?.method !== "DELETE") return handle(path, init)
+      sent = []
+      return json({ ok: true })
+    })
+    render(withOwner(await createCommunityQueryOwner(accountId)))
+    const list = within(await screen.findByTestId("device-files-sent"))
+    expect(await list.findByText("To K70")).toBeVisible()
+    expect(list.getByText("Not downloaded yet")).toBeVisible()
+    fireEvent.click(list.getByRole("button", { name: "Take back plan.pdf" }))
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Take back file" }))
+    await waitFor(() => expect(screen.queryByTestId("device-files-sent")).toBeNull())
   })
 })
