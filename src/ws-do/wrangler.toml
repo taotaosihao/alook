@@ -45,6 +45,10 @@ class_name = "RateLimitDurableObject"
 name = "OWNER_SCHEDULE_DO"
 class_name = "OwnerScheduleDurableObject"
 
+[[durable_objects.bindings]]
+name = "CALL_DO"
+class_name = "CallDurableObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["WebSocketDurableObject"]
@@ -56,6 +60,10 @@ new_sqlite_classes = ["RateLimitDurableObject"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["OwnerScheduleDurableObject"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["CallDurableObject"]
 
 [triggers]
 crons = []
@@ -81,3 +89,7 @@ class_name = "RateLimitDurableObject"
 [[env.staging.durable_objects.bindings]]
 name = "OWNER_SCHEDULE_DO"
 class_name = "OwnerScheduleDurableObject"
+
+[[env.staging.durable_objects.bindings]]
+name = "CALL_DO"
+class_name = "CallDurableObject"

@@ -44,7 +44,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
 }) {
   const t = useT()
   const hoverCapable = useHoverCapable()
-  const { source, facing, failed, attach, capture, recentFrames, start, stop, flip } = useCallCamera(mode === "video")
+  const { source, facing, failed, attach, capture, recentFrames, view, start, stop, flip } = useCallCamera(mode === "video")
   const [draft, setDraft] = useState("")
   const needsChat = t("call.needsChat")
   const replies = useMemo(() => messages
@@ -55,10 +55,10 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
     .slice(-6)
     .map((message) => ({ role: message.authorId === dm.userId ? "assistant" as const : "user" as const, text: message.content!.trim().slice(0, CALL_QUICK_MAX_TEXT) })), [dm.userId, messages, startSeq])
   const { isWorking } = useBotWorkingBadgeState(dm.userId)
-  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, capture, recentFrames, sendMessage: onSend })
+  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, capture, recentFrames, view, sendMessage: onSend })
   const speaking = state.phase === "speaking"
   const canShareScreen = hoverCapable && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia)
-  const status = speaking ? t("call.speaking", { name: dm.name })
+  const status = speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: dm.name })
     : state.waiting && !state.quick ? t("call.waiting", { name: dm.name })
     : state.phase === "typing" ? t("call.typing")
     : state.muted ? t("call.muted")

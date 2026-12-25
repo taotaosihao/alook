@@ -329,6 +329,7 @@ describe("OpenNext and Wrangler refresh", () => {
         { name: '"WS_DO"', class_name: '"WebSocketDurableObject"' },
         { name: '"RATE_LIMIT_DO"', class_name: '"RateLimitDurableObject"' },
         { name: '"OWNER_SCHEDULE_DO"', class_name: '"OwnerScheduleDurableObject"' },
+        { name: '"CALL_DO"', class_name: '"CallDurableObject"' },
       ])
     })
 

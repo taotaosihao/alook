@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
-import type { ApiEnv } from "../types"
-import { getQuickModel, streamQuickAnswer } from "./call-quick"
+import { decideReply, getQuickModel, streamQuickAnswer } from "./call-model"
 
-const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' } as ApiEnv
+const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -58,4 +57,37 @@ it("gives up on a model that does not start in time, and reports one that fails"
   await expect(slow).resolves.toBeNull()
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad key", { status: 401 })))
   await expect(streamQuickAnswer(getQuickModel(env)!, "Coder", request)).rejects.toThrow("401")
+})
+
+it("stops asking when the caller goes on talking", async () => {
+  vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal!.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")))
+  })))
+  const stop = new AbortController()
+  const answer = streamQuickAnswer(getQuickModel(env)!, "Coder", request, stop.signal)
+  stop.abort()
+  await expect(answer).rejects.toThrow("stopped")
+})
+
+it("decides about a slow result, and speaks it when the model cannot say", async () => {
+  const fetchModel = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(events("cor", "rect.")))
+  vi.stubGlobal("fetch", fetchModel)
+  const slow = { history: [{ role: "assistant" as const, text: "Wednesday." }], reply: "It is Thursday.", pictures: { then: "/9j/AAAA", now: "/9j/BBBB" } }
+  await expect(decideReply(getQuickModel(env)!, slow)).resolves.toBe("CORRECT")
+  const { messages } = JSON.parse(String(fetchModel.mock.calls[0]![1]!.body)) as { messages: { content: { type: string }[] }[] }
+  expect(messages[1]!.content.map(({ type }) => type)).toEqual(["image_url", "image_url", "text"])
+
+  fetchModel.mockResolvedValueOnce(new Response(events("I would say so")))
+  await expect(decideReply(getQuickModel(env)!, slow)).resolves.toBe("ADD")
+  fetchModel.mockRejectedValueOnce(new Error("offline"))
+  await expect(decideReply(getQuickModel(env)!, slow)).resolves.toBe("ADD")
+})
+
+it("does not follow a redirect with the key", async () => {
+  const fetchModel = vi.fn((_url: string, _init: RequestInit) => Promise.resolve(new Response(null, { status: 302, headers: { Location: "https://elsewhere.test" } })))
+  vi.stubGlobal("fetch", fetchModel)
+  const model = getQuickModel({ CALL_QUICK_BASE_URL: "https://model.test/v1", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast" })!
+  await expect(streamQuickAnswer(model, "Coder", { text: "Hi", history: [], pictures: [] })).rejects.toThrow("302")
+  expect(fetchModel).toHaveBeenCalledOnce()
+  expect(fetchModel.mock.calls[0]![1].redirect).toBe("manual")
 })

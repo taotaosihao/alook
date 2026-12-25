@@ -1,0 +1,197 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { runInDurableObject } from "cloudflare:test"
+import { env, exports } from "cloudflare:workers"
+import { unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+const runtimeEnv = env as unknown as Env
+const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default
+const realFetch = globalThis.fetch
+const names = ["CALL_QUICK_BASE_URL", "CALL_QUICK_API_KEY", "CALL_QUICK_MODEL", "CALL_EARS_API_KEY", "CALL_VOICE_API_KEY", "CALL_VOICE_ID", "CALL_LIVE_API_KEY"] as const
+
+type Service = { url: URL; headers: Headers; socket: WebSocket; got: Record<string, unknown>[]; soundBytes: number }
+let services: Service[] = []
+let modelAnswers: string[] = []
+let refuse: string[] = []
+
+function call(id: string) {
+  return worker.fetch(new Request(`https://ws.test/api/ws/call?id=${id}`, { headers: { Upgrade: "websocket" } }))
+}
+
+function prepare(id: string) {
+  return runtimeEnv.CALL_DO.get(runtimeEnv.CALL_DO.idFromName(id)).fetch("http://internal/prepare", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ botName: "Coder" }),
+  })
+}
+
+async function openCall() {
+  const id = crypto.randomUUID()
+  expect((await prepare(id)).status).toBe(200)
+  const response = await call(id)
+  expect(response.status).toBe(101)
+  const socket = response.webSocket!
+  const got: CallServerMessage[] = []
+  const sounds: { id: number; bytes: number }[] = []
+  socket.binaryType = "arraybuffer"
+  socket.accept()
+  socket.addEventListener("message", ({ data }) => {
+    if (typeof data === "string") got.push(JSON.parse(data) as CallServerMessage)
+    else {
+      const { id: piece, sound } = unpackCallSound(data as ArrayBuffer)
+      sounds.push({ id: piece, bytes: sound.byteLength })
+    }
+  })
+  const send = (message: CallClientMessage) => { socket.send(JSON.stringify(message)) }
+  send({ type: "start", language: "zh-CN", history: [] })
+  return { id, socket, got, sounds, send }
+}
+
+/** A provider's connection belongs to the call's object, so it is used from there. */
+const within = (id: string, act: () => void) => runInDurableObject(runtimeEnv.CALL_DO.get(runtimeEnv.CALL_DO.idFromName(id)), act)
+
+const service = (host: string) => vi.waitFor(() => {
+  const found = services.find(({ url }) => url.host.includes(host))
+  if (!found) throw new Error(`${host} was not reached`)
+  return found
+})
+const sees = (got: unknown[], wanted: Record<string, unknown>) => vi.waitFor(() => { expect(got).toContainEqual(expect.objectContaining(wanted)) })
+
+beforeEach(() => {
+  services = []
+  modelAnswers = []
+  refuse = []
+  Object.assign(runtimeEnv, { CALL_QUICK_BASE_URL: "https://model.test/v1", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_EARS_API_KEY: "ears", CALL_VOICE_API_KEY: "voice", CALL_VOICE_ID: "v1" })
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.host === "model.test") {
+      // Rejects options that this runtime does not support, which a stub would hide.
+      void new Request(url, { ...init, signal: null })
+      const content = modelAnswers.shift()
+      if (content === undefined) return Promise.resolve(new Response(null, { status: 500 }))
+      return Promise.resolve(new Response(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`))
+    }
+    if (!/deepgram|cartesia|openai/.test(url.host)) return realFetch(input, init)
+    if (refuse.some((host) => url.host.includes(host))) return Promise.resolve(new Response("no", { status: 401 }))
+    const { 0: client, 1: server } = new WebSocketPair()
+    server.binaryType = "arraybuffer"
+    server.accept()
+    const found: Service = { url, headers: new Headers(init?.headers), socket: server, got: [], soundBytes: 0 }
+    services.push(found)
+    server.addEventListener("message", ({ data }) => {
+      if (typeof data !== "string") {
+        found.soundBytes += (data as ArrayBuffer).byteLength
+        return
+      }
+      const message = JSON.parse(data) as Record<string, unknown>
+      found.got.push(message)
+      if (message.type === "session.start") server.send(JSON.stringify({ type: "session.started", session: { id: "s" } }))
+      if (typeof message.transcript === "string") {
+        server.send(JSON.stringify({ type: "chunk", data: btoa("\u0001\u0002".repeat(2_400)), context_id: message.context_id, done: false }))
+        server.send(JSON.stringify({ type: "done", context_id: message.context_id, done: true }))
+      }
+    })
+    return Promise.resolve(new Response(null, { status: 101, webSocket: client }))
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  for (const name of names) delete runtimeEnv[name]
+})
+
+const turn = (event: string, transcript: string) => JSON.stringify({ type: "TurnInfo", event, transcript, turn_index: 0 })
+
+it("hears, answers at once in its own voice, and fits the bot's correction in", async () => {
+  const { id, socket, got, sounds, send } = await openCall()
+  await sees(got, { type: "ready", duplex: true })
+  const ears = await service("deepgram")
+  expect(ears.headers.get("Authorization")).toBe("Token ears")
+  expect(ears.url.searchParams.getAll("language_hint")).toEqual(["zh-CN", "en"])
+  socket.send(new Uint8Array(3_840))
+  await vi.waitFor(() => { expect(ears.soundBytes).toBe(3_840) })
+
+  modelAnswers.push("会议在周三。", "CORRECT")
+  await within(id, () => { ears.socket.send(turn("Update", "会议")) })
+  await sees(got, { type: "hearing", text: "会议" })
+  await within(id, () => { ears.socket.send(turn("EagerEndOfTurn", "会议哪天")) })
+  await within(id, () => { ears.socket.send(turn("EndOfTurn", "会议哪天")) })
+  await sees(got, { type: "answered", text: "会议哪天", quick: "会议在周三。" })
+  await sees(got, { type: "said", id: 1 })
+  expect(sounds).toEqual([{ id: 1, bytes: 4_800 }])
+  const mouth = await service("cartesia")
+  expect(mouth.headers.get("X-API-Key")).toBe("voice")
+  expect(mouth.got[0]).toMatchObject({ transcript: "会议在周三。", language: "zh", voice: "v1", continue: false })
+
+  send({ type: "spoken", id: 1 })
+  send({ type: "reply", text: "是周四。" })
+  await sees(got, { type: "say", text: "刚才说得不对，是周四。", device: false })
+  socket.close(1000)
+  await vi.waitFor(() => { expect(ears.got).toContainEqual({ type: "CloseStream" }) })
+})
+
+it("lets the phone read when the voice service refuses", async () => {
+  refuse = ["cartesia"]
+  const { got, send, socket } = await openCall()
+  await sees(got, { type: "ready" })
+  modelAnswers.push("你好！")
+  send({ type: "say", text: "你好" })
+  await sees(got, { type: "say", text: "你好！", device: true })
+  socket.close(1000)
+})
+
+it("opens each prepared call once, and none that was not prepared", async () => {
+  const { id, socket } = await openCall()
+  expect((await call(id)).status).toBe(404)
+  expect((await call(crypto.randomUUID())).status).toBe(404)
+  expect((await call("not-an-id")).status).toBe(400)
+  socket.close(1000)
+  delete runtimeEnv.CALL_EARS_API_KEY
+  expect((await prepare(crypto.randomUUID())).status).toBe(501)
+})
+
+it("says that the call is over when hearing breaks off", async () => {
+  const { id, got } = await openCall()
+  await sees(got, { type: "ready" })
+  const ears = await service("deepgram")
+  await within(id, () => { ears.socket.close(1011) })
+  await sees(got, { type: "over", reason: "lost" })
+})
+
+it("holds the call with a live model, which hands work to the bot", async () => {
+  runtimeEnv.CALL_LIVE_API_KEY = "live"
+  const { id, got, send, socket, sounds } = await openCall()
+  await sees(got, { type: "ready", duplex: true })
+  const live = await service("openai")
+  expect(live.got[0]).toMatchObject({ type: "session.start", session: { model: "gpt-live-1.2", delegation: { type: "client" } } })
+  expect(services).toHaveLength(1)
+  socket.send(new Uint8Array(480).fill(9))
+  await sees(live.got, { type: "session.input_audio.append" })
+
+  const say = (message: unknown) => within(id, () => { live.socket.send(JSON.stringify(message)) })
+  send({ type: "frame", picture: "/9j/AAAA" })
+  modelAnswers.push("像是电容。", "ADD", "SKIP")
+  await say({ type: "session.input_transcript.delta", delta: "这是" })
+  await say({ type: "session.delegation.created", delegation: { id: "d1", target: "client" } })
+  await say({ type: "session.input_transcript.delta", delta: "什么" })
+  await say({ type: "session.output_transcript.delta", delta: "我看看。" })
+  await say({ type: "session.output_audio.delta", delta: btoa("\u0001\u0010".repeat(240)) })
+  await sees(got, { type: "answered", text: "这是什么", quick: "我看看。 像是电容。" })
+  await sees(live.got, { type: "session.commentary.append", delegation_id: "d1", content: "像是电容。" })
+  expect(sounds).toEqual([{ id: 0, bytes: 480 }])
+
+  send({ type: "reply", text: "是 10 微法的电容。" })
+  await sees(live.got, { type: "session.commentary.append", content: "是 10 微法的电容。" })
+  send({ type: "reply", text: "没有要补充的。" })
+  await sees(live.got, { type: "session.thinking.append", content: "没有要补充的。" })
+  socket.close(1000)
+  await sees(live.got, { type: "session.close" })
+})
+
+it("goes on in separate steps when the live model refuses", async () => {
+  runtimeEnv.CALL_LIVE_API_KEY = "live"
+  refuse = ["openai"]
+  const { got, socket } = await openCall()
+  await sees(got, { type: "ready" })
+  await service("deepgram")
+  socket.close(1000)
+})

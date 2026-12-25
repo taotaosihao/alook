@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { speechLanguage, splitSpeech, takeSentences, toSpokenText } from "./spoken-text"
+import { speechLanguage, splitSpeech, takeSentences, toSpokenText } from "./call-text"
 
 describe("spoken text", () => {
   it("reads a reply without markup, links or code", () => {

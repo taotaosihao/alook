@@ -26,7 +26,9 @@ class FakeRecognition {
 beforeEach(() => {
   recognizers.length = spoken.length = 0
   fetchQuick.mockReset().mockImplementation(() => Promise.resolve(Response.json({}, { status: 501 })))
-  vi.stubGlobal("fetch", fetchQuick)
+  vi.stubGlobal("fetch", (...request: Parameters<typeof fetch>) => String(request[0]).endsWith("/calls/session")
+    ? Promise.resolve(Response.json({}, { status: 501 }))
+    : fetchQuick(...request))
   vi.stubGlobal("SpeechRecognition", FakeRecognition)
   vi.stubGlobal("SpeechSynthesisUtterance", class { onend?: () => void; lang = ""; constructor(readonly text: string) {} })
   vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (utterance: { text: string; onend?: () => void }) => { spoken.push(utterance.text); utterance.onend?.() } })

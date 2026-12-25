@@ -19,6 +19,8 @@ const NON_D1_WRITE_MUTATION_ALLOWLIST: Readonly<Record<string, string>> = {
     "Reads bot wake context and dispatches WS agent:nap (zero D1 writes)",
   "src/api/src/routes/calls.ts:ALL":
     "Marks call answers as not cacheable (zero D1 writes)",
+  "src/api/src/routes/calls.ts:POST:/session":
+    "Reads bot ownership and prepares an ephemeral call object (zero D1 writes)",
   "src/api/src/routes/calls.ts:POST:/quick":
     "Reads bot ownership and streams a model answer (zero D1 writes)",
   "src/api/src/routes/channels/participants-batch.ts:POST:/participants/batch":

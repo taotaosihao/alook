@@ -1,4 +1,4 @@
-import type { CallLanguage } from "./spoken-text"
+import type { CallLanguage } from "@alook/shared/call-text"
 
 export type CallSpeechError = "denied" | "network" | "unavailable"
 

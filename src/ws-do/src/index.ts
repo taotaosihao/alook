@@ -31,6 +31,7 @@ import {
 } from "./routes/community-machine-switch"
 import { handleHealth } from "./routes/health"
 import { handleOwnerSchedule } from "./routes/owner-schedule"
+import { handleCallPrepare } from "./routes/calls"
 import { handleBatchPresence } from "./routes/presence"
 import { handleRateLimit } from "./routes/rate-limit"
 import { log, type RouterContext } from "./router-context"
@@ -39,6 +40,7 @@ import { handleUpgrade } from "./routes/upgrade"
 export { WebSocketDurableObject } from "./ws-durable"
 export { RateLimitDurableObject } from "./rate-limit-do"
 export { OwnerScheduleDurableObject } from "./owner-schedule-do"
+export { CallDurableObject } from "./call-do"
 
 const BODYLESS_CONTROL_PATH_RE =
   /^\/community-machine\/(?:[^/]+\/force-close|by-id\/[^/]+\/forward-(?:stop|refresh|update))$/
@@ -145,6 +147,8 @@ export default {
     response = await handleMachineForceClose(context)
     if (response) return response
     response = await handleOwnerSchedule(context)
+    if (response) return response
+    response = await handleCallPrepare(context)
     if (response) return response
 
     return handleUpgrade(context)

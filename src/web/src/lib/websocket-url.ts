@@ -1,4 +1,4 @@
-export type WebSocketTarget = "user" | "community-daemon"
+export type WebSocketTarget = "user" | "community-daemon" | "call"
 
 export function websocketUrl(
   target: WebSocketTarget,

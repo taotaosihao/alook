@@ -1,16 +1,42 @@
 import { CallQuickRequestSchema, createLogger } from "@alook/shared"
+import { getQuickModel, streamQuickAnswer } from "@alook/shared/call-model"
+import type { CallPreparation } from "@alook/shared/call-live"
 import { queries } from "@alook/shared/db"
 import { Hono } from "hono"
 import { requireHumanAuth } from "../middleware/auth"
-import { getQuickModel, streamQuickAnswer } from "../services/call-quick"
 import { getDb } from "../services/db"
 import { checkRateLimit } from "../services/rate-limit"
+import { wsDoFetch } from "../services/ws-do-client"
 import type { AppEnv } from "../types"
 import { parseValidatedJsonBody } from "./route-helpers"
+import { z } from "zod"
 
 const log = createLogger({ service: "api-community-calls-routes" })
 
+const CallSessionRequestSchema = z.object({ botUserId: z.string().min(1).max(100) })
+
 export const callsRoutes = new Hono<AppEnv>()
+  .post("/session", requireHumanAuth(), async (c) => {
+    const [body, error] = await parseValidatedJsonBody(c.req.raw, CallSessionRequestSchema, "invalid call request", "invalid JSON")
+    if (error) return error
+    const { userId } = c.get("humanAuth")!
+    const [bot, rate] = await Promise.all([
+      queries.communityBot.getBotOwnedBy(getDb(c.env.DB), body.botUserId, userId),
+      checkRateLimit(c.env, "community:callSession", userId),
+    ])
+    if (!bot) return c.json({ error: "bot not found" }, 404)
+    if (!rate.allowed) return c.json({ error: "too many requests" }, 429)
+    const id = crypto.randomUUID()
+    const prepared = await wsDoFetch(c.env, `/calls/${id}/prepare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ botName: bot.name } satisfies CallPreparation),
+    }, { label: "call", type: "prepare" })
+    await prepared.body?.cancel()
+    if (prepared.status === 501) return c.json({ error: "live calls are not set up" }, 501)
+    if (!prepared.ok) return c.json({ error: "call could not start" }, 502)
+    return c.json({ id }, 201, { "Cache-Control": "no-store" })
+  })
   .post("/quick", requireHumanAuth(), async (c) => {
     const model = getQuickModel(c.env)
     if (!model) return c.json({ error: "quick answers are not set up" }, 501)

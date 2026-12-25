@@ -45,3 +45,35 @@ it("streams a quick answer only to the bot's owner", async () => {
   const unset = ask(owner, body)
   expect((await getRuntimeWorker(exports).fetch(new Request(`${origin}/api/community/calls/quick`, unset))).status).toBe(501)
 })
+
+it("opens a live session only for the bot's owner", async () => {
+  const owner = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Live Owner" })
+  const other = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Live Other" })
+  const db = getPrimaryDb(runtimeEnv.DB)
+  const { tokenId } = await queries.communityMachine.createPairingToken(db, owner.user.id)
+  const machine = await queries.communityMachineSession.transitionMachineSessionEpoch(db, { type: "rotate", tokenId, metadata: { hostname: "live-host", platform: "linux" } })
+  const { botId } = await queries.communityBot.createBot(db, { ownerId: owner.user.id, machineId: machine.machineId, name: "Live Bot", runtime: "claude" })
+  let status = 200
+  const prepared: { path: string; body: unknown }[] = []
+  const service = {
+    fetch: (url: string, init: RequestInit) => {
+      if (url.includes("/rate-limit/")) return runtimeEnv.WS_DO_WORKER!.fetch(url, init)
+      prepared.push({ path: new URL(url).pathname, body: JSON.parse(String(init.body)) })
+      return Promise.resolve(Response.json({}, { status }))
+    },
+  }
+  const open = (session: typeof owner) => callsRoutes.fetch(new Request(`${origin}/session`, {
+    method: "POST",
+    headers: session.headers({ Origin: origin, "Content-Type": "application/json" }),
+    body: JSON.stringify({ botUserId: botId }),
+  }), { ...runtimeEnv, WS_DO_WORKER: service })
+
+  const response = await open(owner)
+  expect(response.status).toBe(201)
+  const { id } = await response.json<{ id: string }>()
+  expect(prepared).toEqual([{ path: `/calls/${id}/prepare`, body: { botName: "Live Bot" } }])
+  expect((await open(other)).status).toBe(404)
+  expect(prepared).toHaveLength(1)
+  status = 501
+  expect((await open(owner)).status).toBe(501)
+})

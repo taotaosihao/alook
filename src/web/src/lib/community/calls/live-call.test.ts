@@ -1,0 +1,181 @@
+import { packCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import type { CallAudio, CallAudioEvents } from "./call-audio"
+import { LiveCall } from "./live-call"
+
+class Socket {
+  readyState = 0
+  binaryType = ""
+  sent: (CallClientMessage | ArrayBuffer)[] = []
+  onopen: (() => void) | null = null
+  onclose: (() => void) | null = null
+  onmessage: ((event: { data: string | ArrayBuffer }) => void) | null = null
+  send(data: string | ArrayBuffer) { this.sent.push(typeof data === "string" ? JSON.parse(data) as CallClientMessage : data) }
+  open() { this.readyState = 1; this.onopen?.() }
+  say(message: CallServerMessage) { this.onmessage?.({ data: JSON.stringify(message) }) }
+  sound(id: number) { this.onmessage?.({ data: packCallSound(id, new Uint8Array(4)).buffer as ArrayBuffer }) }
+  close() { this.readyState = 3; this.onclose?.() }
+}
+
+const calls: LiveCall[] = []
+
+async function setup({ connect, microphone = () => Promise.resolve() }: { connect?: () => Promise<WebSocket>; microphone?: () => Promise<void> } = {}) {
+  const sockets: Socket[] = []
+  let heard!: CallAudioEvents
+  const audio = { openMicrophone: vi.fn(microphone), setMuted: vi.fn(), play: vi.fn(), finish: vi.fn(), clear: vi.fn(), resume: vi.fn(), close: vi.fn() } satisfies CallAudio
+  let finishReading = () => {}
+  const speech = { listen: vi.fn(), pause: vi.fn(), hush: vi.fn(() => { finishReading() }), end: vi.fn(), speak: vi.fn(() => new Promise<void>((resolve) => { finishReading = resolve })) }
+  let view: string | null = null
+  const options = {
+    language: "zh-CN" as const,
+    history: [{ role: "user" as const, text: "早" }],
+    connect: vi.fn(connect ?? (() => {
+      const socket = new Socket()
+      sockets.push(socket)
+      return Promise.resolve(socket as unknown as WebSocket)
+    })),
+    isFinal: (error: unknown) => (error as Error).message === "501",
+    openAudio: (events: CallAudioEvents) => { heard = events; return Promise.resolve(audio) },
+    createSpeech: () => speech,
+    look: vi.fn(),
+    send: vi.fn(() => Promise.resolve(true)),
+    view: () => view,
+    onUnavailable: vi.fn(),
+  }
+  const call = new LiveCall(options)
+  calls.push(call)
+  await vi.advanceTimersByTimeAsync(0)
+  return { call, sockets, audio, speech, options, heard: () => heard, show: (next: string | null) => { view = next }, readOut: () => { finishReading() } }
+}
+
+async function ready(duplex = true) {
+  const parts = await setup()
+  const socket = parts.sockets[0]!
+  socket.open()
+  socket.say({ type: "ready", duplex })
+  return { ...parts, socket }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal("WebSocket", { OPEN: 1 })
+})
+afterEach(() => {
+  for (const call of calls.splice(0)) call.end()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it("streams the microphone, plays the answer and posts the talk to the chat", async () => {
+  const { call, socket, heard, audio, options } = await ready()
+  expect(socket.sent[0]).toEqual({ type: "start", language: "zh-CN", history: [{ role: "user", text: "早" }] })
+  const sound = new ArrayBuffer(8)
+  heard().onSound(sound)
+  expect(socket.sent.at(-1)).toBe(sound)
+
+  socket.say({ type: "hearing", text: "会议" })
+  expect(call.getState()).toMatchObject({ phase: "listening", hearing: "会议", duplex: true })
+  socket.say({ type: "asked", text: "会议哪天" })
+  expect(options.look).toHaveBeenCalledOnce()
+  socket.say({ type: "quick", text: "周三。" })
+  socket.say({ type: "answered", text: "会议哪天", quick: "周三。", cut: "刚" })
+  expect(options.send).toHaveBeenCalledWith("会议哪天", "周三。", "刚")
+  socket.sound(1)
+  socket.say({ type: "said", id: 1 })
+  expect(audio.play).toHaveBeenCalledWith(1, expect.objectContaining({ byteLength: 4 }))
+  expect(audio.finish).toHaveBeenCalledWith(1)
+  heard().onPlaying(true)
+  expect(call.getState().phase).toBe("speaking")
+  expect(audio.setMuted).toHaveBeenLastCalledWith(false)
+  heard().onPlayed(1, 120)
+  heard().onSpoken(1)
+  expect(socket.sent.slice(-2)).toEqual([{ type: "played", id: 1, ms: 120 }, { type: "spoken", id: 1 }])
+
+  call.receive([{ id: "m1", text: "是周四。" }])
+  call.receive([{ id: "m1", text: "是周四。" }])
+  expect(socket.sent.filter((message) => "type" in message && message.type === "reply")).toEqual([{ type: "reply", text: "是周四。" }])
+  expect(call.getState()).toMatchObject({ waiting: false, reply: "是周四。" })
+})
+
+it("stops at once when asked to, and drops sound that was already on its way", async () => {
+  const { call, socket, audio } = await ready()
+  call.interrupt()
+  expect(audio.clear).toHaveBeenCalledWith()
+  expect(socket.sent.at(-1)).toEqual({ type: "interrupt" })
+  socket.sound(1)
+  expect(audio.play).not.toHaveBeenCalled()
+  socket.say({ type: "clear" })
+  socket.sound(2)
+  expect(audio.play).toHaveBeenCalledOnce()
+})
+
+it("rests the microphone while the phone reads", async () => {
+  const { call, socket, audio, speech, readOut } = await ready(false)
+  socket.say({ type: "say", id: 1, text: "你好", device: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(speech.speak).toHaveBeenCalledWith("你好", "zh-CN")
+  expect(call.getState()).toMatchObject({ phase: "speaking", duplex: false })
+  expect(audio.setMuted).toHaveBeenLastCalledWith(true)
+  readOut()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(audio.setMuted).toHaveBeenLastCalledWith(false)
+  expect(socket.sent.at(-1)).toEqual({ type: "spoken", id: 1 })
+})
+
+it("sends the view only when it changes", async () => {
+  const { socket, show } = await ready()
+  show("/9j/a")
+  await vi.advanceTimersByTimeAsync(3_000)
+  show(null)
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(socket.sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/a" }, { type: "blind" }])
+})
+
+it("goes on in a new session after a lost connection, with the talk so far", async () => {
+  const { call, sockets, socket, options } = await ready()
+  socket.say({ type: "answered", text: "你好", quick: "你好！" })
+  socket.close()
+  expect(call.getState().phase).toBe("connecting")
+  call.receive([{ id: "m1", text: "补充一句。" }])
+  await vi.advanceTimersByTimeAsync(500)
+  sockets[1]!.open()
+  expect(sockets[1]!.sent[0]).toMatchObject({ history: [{ text: "早" }, { text: "你好" }, { text: "你好！" }, { text: "补充一句。" }] })
+  sockets[1]!.say({ type: "ready", duplex: true })
+  expect(sockets[1]!.sent.at(-1)).toEqual({ type: "reply", text: "补充一句。" })
+  expect(options.onUnavailable).not.toHaveBeenCalled()
+})
+
+it("leaves the call to the phone when there are no live sessions or they keep failing", async () => {
+  const none = await setup({ connect: () => Promise.reject(new Error("501")) })
+  expect(none.options.onUnavailable).toHaveBeenCalledOnce()
+  expect(none.audio.openMicrophone).not.toHaveBeenCalled()
+
+  const failing = await setup({ connect: () => Promise.reject(new Error("502")) })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(failing.options.connect).toHaveBeenCalledTimes(4)
+  expect(failing.options.onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ history: [{ role: "user", text: "早" }], heardReplies: [] }))
+})
+
+it("rests after a long silence until the microphone is turned on", async () => {
+  const { call, socket, options } = await ready()
+  socket.say({ type: "over", reason: "idle" })
+  socket.close()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(call.getState()).toMatchObject({ muted: true, phase: "listening" })
+  expect(options.connect).toHaveBeenCalledOnce()
+  call.setMuted(false)
+  expect(options.connect).toHaveBeenCalledTimes(2)
+})
+
+it("lets the caller type when the microphone is not allowed", async () => {
+  const { call, sockets, audio } = await setup({ microphone: () => Promise.reject(new Error("denied")) })
+  sockets[0]!.open()
+  sockets[0]!.say({ type: "ready", duplex: true })
+  expect(call.getState()).toMatchObject({ phase: "typing", error: "denied" })
+  call.say(" 你好 ")
+  expect(sockets[0]!.sent.at(-1)).toEqual({ type: "say", text: "你好" })
+  audio.openMicrophone.mockResolvedValueOnce(undefined)
+  call.retryListening()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(call.getState()).toMatchObject({ phase: "listening", error: null })
+})

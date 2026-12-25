@@ -5,7 +5,10 @@ import { CALL_QUICK_MAX_TEXT, type CallTurn } from "@alook/shared/call-quick"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { streamQuickAnswer } from "@/lib/community/calls/call-quick"
 import { createCallSpeech } from "@/lib/community/calls/call-speech"
-import { CallSession, type CallState } from "@/lib/community/calls/call-session"
+import { openCallAudio } from "@/lib/community/calls/call-audio"
+import { openCallConnection } from "@/lib/community/calls/call-connection"
+import { CallSession, initialCallState } from "@/lib/community/calls/call-session"
+import { LiveCall } from "@/lib/community/calls/live-call"
 import type { SendAttachment } from "@/lib/community/models/message"
 import { ApiError } from "@/lib/errors"
 import { useI18n } from "@/lib/i18n"
@@ -13,30 +16,35 @@ import { useLatestRef } from "../use-latest-ref"
 
 export type BotCallReply = { id: string; text: string }
 
-const idle: CallState = {
-  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false,
-}
-const getIdle = () => idle
+const getIdle = () => initialCallState
+/** Not set up on this server, not this person's bot, or signed out: asking again changes nothing. */
+const isFinal = (error: unknown) => error instanceof ApiError && [401, 404, 501].includes(error.status)
 const subscribeIdle = () => () => {}
 
-export function useBotCall({ botUserId, history, replies, capture, recentFrames, sendMessage }: {
+export function useBotCall({ botUserId, history, replies, capture, recentFrames, view, sendMessage }: {
   botUserId: string
   /** The chat before the call, so an instant answer knows what this is about. */
   history: CallTurn[]
   replies: readonly BotCallReply[]
   capture: () => Promise<SendAttachment | null>
   recentFrames: () => string[]
+  /** The latest picture that differs from the one before. Null without a camera or screen. */
+  view: () => string | null
   sendMessage: (content: string, attachments: SendAttachment[] | undefined) => Promise<boolean>
 }) {
   const { t, locale } = useI18n()
-  const [session, setSession] = useState<CallSession | null>(null)
+  const [session, setSession] = useState<CallSession | LiveCall | null>(null)
   const introduced = useRef({ call: false, picture: false, quick: false })
   const account = useOptionalCommunityDbRegistry()?.accountId ?? undefined
   const quickAvailable = useRef(true)
 
-  const send = useLatestRef(async (text: string, quick: string) => {
-    const picture = await capture()
+  const looked = useRef<Promise<SendAttachment | null> | null>(null)
+
+  const send = useLatestRef(async (text: string, quick: string, cut?: string) => {
+    const picture = await (looked.current ?? capture())
+    looked.current = null
     const lines = [`🎙️ ${text}`]
+    if (cut !== undefined) lines.push(t(cut ? "call.cutNote" : "call.cutAllNote", { heard: cut }))
     if (quick) lines.push(`> ⚡ ${quick.replace(/\s+/g, " ")}`)
     if (quick && !introduced.current.quick) lines.push(t("call.quickNote"))
     if (picture && !introduced.current.picture) lines.push(t("call.pictureNote"))
@@ -61,25 +69,46 @@ export function useBotCall({ botUserId, history, replies, capture, recentFrames,
     }
   })
   const before = useLatestRef(history)
+  const look = useLatestRef(() => { looked.current = capture() })
+  const seen = useLatestRef(view)
 
   useEffect(() => {
-    const call = new CallSession({
-      language: locale === "zh" ? "zh-CN" : "en-US",
-      codeNotice: t("call.codeNotice"),
-      createSpeech: createCallSpeech,
-      send: (text, quick) => send.current(text, quick),
-      quick: (text, turns, signal) => askQuickly.current(text, turns, signal),
+    const language = locale === "zh" ? "zh-CN" as const : "en-US" as const
+    let ended = false
+    let call: CallSession | LiveCall
+    const live: LiveCall = call = new LiveCall({
+      language,
       history: before.current,
+      connect: () => openCallConnection(botUserId, { authenticationAccount: account }),
+      isFinal,
+      openAudio: openCallAudio,
+      createSpeech: createCallSpeech,
+      look: () => { look.current() },
+      view: () => seen.current(),
+      send: (text, quick, cut) => send.current(text, quick, cut),
+      onUnavailable: (soFar) => {
+        if (ended) return
+        call = new CallSession({
+          ...soFar,
+          language,
+          codeNotice: t("call.codeNotice"),
+          createSpeech: createCallSpeech,
+          send: (text, quick) => send.current(text, quick),
+          quick: (text, turns, signal) => askQuickly.current(text, turns, signal),
+        })
+        setSession(call)
+      },
     })
     const resume = () => { if (document.visibilityState === "visible") call.resume() }
     document.addEventListener("visibilitychange", resume)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session owns the microphone for exactly one mount
-    setSession(call)
+    setSession(live)
     return () => {
+      ended = true
       document.removeEventListener("visibilitychange", resume)
       call.end()
     }
-  }, [askQuickly, before, locale, send, t])
+  }, [account, askQuickly, before, botUserId, locale, look, seen, send, t])
 
   useEffect(() => { session?.receive(replies) }, [replies, session])
 

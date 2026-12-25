@@ -1,6 +1,6 @@
 import type { CallSpeech, CallSpeechError, CallSpeechEvents } from "./call-speech"
 import type { CallTurn } from "@alook/shared/call-quick"
-import { speechLanguage, splitSpeech, takeSentences, toSpokenText, type CallLanguage } from "./spoken-text"
+import { speechLanguage, splitSpeech, takeSentences, toSpokenText, type CallLanguage } from "@alook/shared/call-text"
 
 const PAUSE_AFTER_SENTENCE_MS = 1_200
 const PAUSE_AFTER_PARTIAL_MS = 2_500
@@ -25,6 +25,12 @@ export type CallState = {
   reply: string
   error: CallSpeechError | null
   sendFailed: boolean
+  /** The caller can talk over the bot. */
+  duplex: boolean
+}
+
+export const initialCallState: CallState = {
+  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false, duplex: false,
 }
 
 type CallOptions = {
@@ -37,6 +43,9 @@ type CallOptions = {
   quick?: (text: string, history: CallTurn[], signal: AbortSignal) => AsyncIterable<string>
   /** What was in the chat before the call. */
   history?: CallTurn[]
+  /** Replies that were already read in this call, and how long it has lasted. */
+  heardReplies?: readonly string[]
+  seconds?: number
 }
 
 /** One thing the caller said, while its instant answer is being written. */
@@ -44,11 +53,9 @@ type QuickTurn = { said: string; stop: AbortController; answer: string; unread: 
 
 /** One call: turns speech into chat messages and reads the bot's replies aloud, one side at a time. */
 export class CallSession {
-  private state: CallState = {
-    phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false,
-  }
+  private state: CallState = initialCallState
   private readonly listeners = new Set<() => void>()
-  private readonly heardReplies = new Set<string>()
+  private readonly heardReplies: Set<string>
   private readonly replies: string[] = []
   private readonly history: CallTurn[]
   private turn: QuickTurn | null = null
@@ -67,6 +74,8 @@ export class CallSession {
 
   constructor(private readonly options: CallOptions) {
     this.history = [...options.history ?? []]
+    this.heardReplies = new Set(options.heardReplies)
+    this.state = { ...initialCallState, seconds: options.seconds ?? 0 }
     this.quickAnswers = options.quick !== undefined
     this.speech = options.createSpeech({
       onListening: () => { if (!this.reading && !this.state.muted) this.update({ phase: "listening" }) },

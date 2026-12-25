@@ -1,0 +1,56 @@
+import { z } from "zod"
+import { CALL_QUICK_MAX_TEXT, CallPictureSchema, CallTurnsSchema } from "./call-quick"
+
+/** Sound in both directions: mono 16-bit little-endian PCM at this rate. */
+export const CALL_SAMPLE_RATE = 24_000
+export const CALL_MAX_REPLY = 20_000
+
+/** What the API tells the call service before the browser connects. */
+export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(200) })
+export type CallPreparation = z.infer<typeof CallPreparationSchema>
+
+export const CallClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema }),
+  /** Typed instead of spoken. */
+  z.object({ type: z.literal("say"), text: z.string().trim().min(1).max(CALL_QUICK_MAX_TEXT) }),
+  /** The bot's own, slower answer. */
+  z.object({ type: z.literal("reply"), text: z.string().trim().min(1).max(CALL_MAX_REPLY) }),
+  z.object({ type: z.literal("frame"), picture: CallPictureSchema }),
+  z.object({ type: z.literal("blind") }),
+  z.object({ type: z.literal("interrupt") }),
+  /** How much of a piece of speech was played, and that it was played to its end. */
+  z.object({ type: z.literal("played"), id: z.number().int().min(0), ms: z.number().min(0) }),
+  z.object({ type: z.literal("spoken"), id: z.number().int().min(0) }),
+])
+export type CallClientMessage = z.infer<typeof CallClientMessageSchema>
+
+export type CallServerMessage =
+  /** With `duplex` the caller may talk over the bot. */
+  | { type: "ready"; duplex: boolean }
+  | { type: "hearing"; text: string }
+  /** The caller finished saying something. */
+  | { type: "asked"; text: string }
+  | { type: "quick"; text: string }
+  /** Post this to the chat. `cut` is how much of the previous instant answer was heard before the caller cut in. */
+  | { type: "answered"; text: string; quick: string; cut?: string }
+  /** Something to say. With `device` the phone reads it, otherwise its sound follows. */
+  | { type: "say"; id: number; text: string; device: boolean }
+  | { type: "said"; id: number }
+  /** Stop playing, or stop after piece `after`. */
+  | { type: "clear"; after?: number }
+  /** The session is over. The call goes on in a new one, or without one. */
+  | { type: "over"; reason: "idle" | "expired" | "lost" }
+
+const HEADER_BYTES = 4
+
+/** A sound frame to the browser: the piece it belongs to, then PCM. */
+export function packCallSound(id: number, sound: Uint8Array): Uint8Array {
+  const frame = new Uint8Array(HEADER_BYTES + sound.byteLength)
+  new DataView(frame.buffer).setUint32(0, id, true)
+  frame.set(sound, HEADER_BYTES)
+  return frame
+}
+
+export function unpackCallSound(frame: ArrayBuffer): { id: number; sound: ArrayBuffer } {
+  return { id: new DataView(frame).getUint32(0, true), sound: frame.slice(HEADER_BYTES) }
+}

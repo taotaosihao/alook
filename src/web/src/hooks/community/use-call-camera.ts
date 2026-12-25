@@ -11,6 +11,9 @@ const MAX_PICTURE_SIDE = 1_280
 /** Small stills for the instant answer: enough to see what is going on and what moves. */
 const FRAME_SIDE = 512
 const FRAME_INTERVAL_MS = 1_000
+const SKETCH_SIDE = 32
+/** How much one spot has to change, out of 255, before it counts as another view. */
+const NEW_VIEW_DIFFERENCE = 12
 
 function draw(element: HTMLVideoElement, side: number) {
   const scale = Math.min(1, side / Math.max(element.videoWidth, element.videoHeight))
@@ -21,11 +24,24 @@ function draw(element: HTMLVideoElement, side: number) {
   return canvas
 }
 
+function sketch(canvas: HTMLCanvasElement): Uint8ClampedArray | null {
+  const small = document.createElement("canvas")
+  small.width = small.height = SKETCH_SIDE
+  const context = small.getContext("2d", { willReadFrequently: true })
+  context?.drawImage(canvas, 0, 0, SKETCH_SIDE, SKETCH_SIDE)
+  return context?.getImageData(0, 0, SKETCH_SIDE, SKETCH_SIDE).data ?? null
+}
+
+function looksTheSame(before: Uint8ClampedArray, now: Uint8ClampedArray) {
+  return now.every((value, index) => Math.abs(value - before[index]!) <= NEW_VIEW_DIFFERENCE)
+}
+
 /** Shows the camera or a shared screen, and takes a still of it for each thing said. */
 export function useCallCamera(startWithCamera: boolean) {
   const video = useRef<HTMLVideoElement | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const frames = useRef<string[]>([])
+  const lastSketch = useRef<Uint8ClampedArray | null>(null)
   const request = useRef(0)
   const [source, setSource] = useState<CallPictureSource | null>(null)
   const [facing, setFacing] = useState<Facing>("user")
@@ -93,7 +109,11 @@ export function useCallCamera(startWithCamera: boolean) {
   const grabFrame = useCallback(() => {
     const element = video.current
     if (!stream.current || !element?.videoWidth) return
-    const frame = draw(element, FRAME_SIDE).toDataURL("image/jpeg", 0.6).split(",")[1]
+    const canvas = draw(element, FRAME_SIDE)
+    const next = sketch(canvas)
+    if (next && lastSketch.current && looksTheSame(lastSketch.current, next)) return
+    lastSketch.current = next
+    const frame = canvas.toDataURL("image/jpeg", 0.6).split(",")[1]
     if (frame) frames.current = [...frames.current, frame].slice(-CALL_QUICK_MAX_PICTURES)
   }, [])
 
@@ -103,6 +123,7 @@ export function useCallCamera(startWithCamera: boolean) {
     return () => {
       clearInterval(timer)
       frames.current = []
+      lastSketch.current = null
     }
   }, [grabFrame, source])
 
@@ -112,7 +133,9 @@ export function useCallCamera(startWithCamera: boolean) {
     return frames.current
   }, [grabFrame])
 
+  const view = useCallback(() => frames.current.at(-1) ?? null, [])
+
   const flip = useCallback(() => start("camera", facing === "user" ? "environment" : "user"), [facing, start])
 
-  return { source, facing, failed, attach, capture, recentFrames, start, stop, flip }
+  return { source, facing, failed, attach, capture, recentFrames, view, start, stop, flip }
 }

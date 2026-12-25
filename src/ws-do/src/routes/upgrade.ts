@@ -1,5 +1,6 @@
 import { queries } from "@alook/shared/db"
 import type { RouterContext } from "../router-context"
+import { getCall } from "./calls"
 
 const CMK_CREDENTIAL_RE = /^cmk_[A-Za-z0-9_-]{8,128}$/
 const WS_USER_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
@@ -16,6 +17,10 @@ function rewriteUpgradeRequest(request: Request, url: URL): Request {
 export async function handleUpgrade({ request, env, url, traceId, log }: RouterContext): Promise<Response> {
   if (request.method !== "GET") {
     return new Response("Method Not Allowed", { status: 405 })
+  }
+  if (url.pathname === "/api/ws/call") {
+    const call = getCall(env, url.searchParams.get("id"))
+    return call ? call.fetch(rewriteUpgradeRequest(request, url)) : new Response("invalid call", { status: 400 })
   }
   // Community-machine daemon WS upgrade — Bearer cmk_<credential> only.
   // Router names the DO from `sha256(bearer).slice(0,32)` without hitting
