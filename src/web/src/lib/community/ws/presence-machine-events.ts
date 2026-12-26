@@ -180,7 +180,11 @@ export async function handleMachineUpdated(
       const idx = prev.machines.findIndex((m) => m.id === event.machine.id)
       if (idx === -1) return replaceMachines(prev, [event.machine, ...prev.machines])
       const next: MachinesResponse["machines"] = prev.machines.slice()
-      next[idx] = event.machine
+      const previousMachine = prev.machines[idx]!
+      next[idx] =
+        previousMachine.cloudEnv !== undefined
+          ? { ...event.machine, cloudEnv: previousMachine.cloudEnv }
+          : event.machine
       return replaceMachines(prev, next)
     },
   )

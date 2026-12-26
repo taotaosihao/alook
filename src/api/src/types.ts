@@ -59,6 +59,8 @@ export interface ApiEnv {
   CALL_QUICK_API_KEY?: string
   CALL_QUICK_MODEL?: string
   CALL_QUICK_OPTIONS?: string
+  INSTABOX_API_KEY?: string
+  INSTABOX_API_URL?: string
 }
 
 export interface ApiHumanAuthContext {

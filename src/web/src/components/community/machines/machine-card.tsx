@@ -2,7 +2,7 @@
 
 import { PresenceStatus } from "../presence-status"
 import { useMemo, useState, type ReactNode } from "react"
-import { ArrowUp, Check, Copy, Loader2, Monitor, MoreVertical } from "@/components/icons/lucide";
+import { ArrowUp, Check, Copy, Loader2, Monitor, MoreVertical, Pause, Play } from "@/components/icons/lucide";
 import { isPresenceOnline } from "@alook/shared"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -29,6 +29,7 @@ import {
 import { useT, currentDateLocale } from "@/lib/i18n"
 import { MachineRuntimes } from "./machine-runtimes"
 import { MachineAutostart } from "./machine-autostart"
+import { MachineCloudEnvBadge } from "./machine-cloud-env"
 import { MachinePhonePreview } from "./machine-phone-preview"
 
 function MachineCardFrame({ children }: { children: ReactNode }) {
@@ -58,6 +59,13 @@ export function MachineCard({
   latestRuntimeVersions,
   onTriggerRuntimeUpdate,
   onTriggerMachineRuntimeUpdates,
+  onWakeCloudEnv,
+  wakingCloudEnv = false,
+  onSuspendCloudEnv,
+  suspendingCloudEnv = false,
+  onConfigureCloudEnv,
+  onToggleCloudEnvAutoWake,
+  togglingCloudEnvAutoWake = false,
 }: {
   machine: MachineWithOptionalCapabilities
   onDelete: () => void
@@ -75,6 +83,13 @@ export function MachineCard({
   latestRuntimeVersions?: Readonly<Record<string, string | null>>
   onTriggerRuntimeUpdate?: (input: RuntimeUpdateTarget) => unknown | Promise<unknown>
   onTriggerMachineRuntimeUpdates?: (machineId: string, runtimeIds: readonly string[]) => unknown | Promise<unknown>
+  onWakeCloudEnv?: () => void
+  wakingCloudEnv?: boolean
+  onSuspendCloudEnv?: () => void
+  suspendingCloudEnv?: boolean
+  onConfigureCloudEnv?: () => void
+  onToggleCloudEnvAutoWake?: () => void
+  togglingCloudEnvAutoWake?: boolean
 }) {
   const t = useT()
   const [copiedFixPrompt, setCopiedFixPrompt] = useState(false)
@@ -168,6 +183,7 @@ export function MachineCard({
                 </TooltipContent>
               </Tooltip>
             </span>
+            {machine.cloudEnv ? <MachineCloudEnvBadge cloudEnv={machine.cloudEnv} /> : null}
             <MachineRuntimes
               runtimes={machine.availableRuntimes}
               machineId={machine.id}
@@ -267,6 +283,24 @@ export function MachineCard({
                   {t(reconnecting ? "machines.reconnecting" : "machines.reconnectAction")}
                 </DropdownMenuItem>
               )}
+              {machine.cloudEnv && onToggleCloudEnvAutoWake ? (
+                <DropdownMenuItem
+                  data-testid={tid.machineCloudEnvAutoWake(machine.id)}
+                  onClick={onToggleCloudEnvAutoWake}
+                  disabled={togglingCloudEnvAutoWake || refreshing || updating}
+                >
+                  {t(machine.cloudEnv.onDemandWake ? "machines.cloudEnvDisableAutoWake" : "machines.cloudEnvEnableAutoWake")}
+                </DropdownMenuItem>
+              ) : null}
+              {onConfigureCloudEnv ? (
+                <DropdownMenuItem
+                  data-testid={tid.machineCloudEnvConfigure(machine.id)}
+                  onClick={onConfigureCloudEnv}
+                  disabled={refreshing || updating}
+                >
+                  {t(machine.cloudEnv ? "machines.cloudEnvManageAction" : "machines.cloudEnvLinkAction")}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onClick={onDelete} disabled={refreshing || updating} className="text-destructive">
                 {t("machines.delete")}
               </DropdownMenuItem>
@@ -274,9 +308,35 @@ export function MachineCard({
           </DropdownMenu>
         </div>
       </div>
-      {(autostartOwnerId || (!isOnline && !refreshing && !updating)) ? (
-        <div className="flex justify-end gap-2">
+      {(autostartOwnerId || (!isOnline && !refreshing && !updating) || (machine.cloudEnv && isOnline && onSuspendCloudEnv && !refreshing && !updating)) ? (
+        <div className="flex flex-wrap justify-end gap-2">
           {autostartOwnerId ? <MachineAutostart remote={remoteStartup} machineId={machine.id} ownerUserId={autostartOwnerId} name={displayName} /> : null}
+          {machine.cloudEnv && isOnline && onSuspendCloudEnv && !refreshing && !updating ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={suspendingCloudEnv || stopping}
+              data-testid={tid.machineCloudEnvSuspend(machine.id)}
+              className="gap-1.5"
+              onClick={onSuspendCloudEnv}
+            >
+              {suspendingCloudEnv ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
+              {t(suspendingCloudEnv ? "machines.cloudEnvSuspending" : "machines.cloudEnvSuspend")}
+            </Button>
+          ) : null}
+          {machine.cloudEnv && !isOnline && onWakeCloudEnv && !refreshing && !updating ? (
+            <Button
+              variant="default"
+              size="sm"
+              disabled={wakingCloudEnv || reconnecting}
+              data-testid={tid.machineCloudEnvWake(machine.id)}
+              className="gap-1.5"
+              onClick={onWakeCloudEnv}
+            >
+              {wakingCloudEnv ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
+              {t(wakingCloudEnv ? "machines.cloudEnvStarting" : "machines.cloudEnvStart")}
+            </Button>
+          ) : null}
           {!isOnline && !refreshing && !updating ? <Button
             variant="secondary"
             size="sm"

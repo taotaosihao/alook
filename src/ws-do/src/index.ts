@@ -55,7 +55,7 @@ function isWsUpgradePath(pathname: string): boolean {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
 
     let response = handleHealth(request, url)
@@ -67,6 +67,7 @@ export default {
       url,
       traceId: request.headers.get("X-Trace-Id") ?? undefined,
       log,
+      ctx,
     }
 
     if (

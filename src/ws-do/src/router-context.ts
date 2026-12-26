@@ -8,6 +8,7 @@ export interface RouterContext {
   url: URL
   traceId: string | undefined
   log: Logger
+  ctx?: ExecutionContext
 }
 
 export function decodePathSegment(raw: string): string | null {

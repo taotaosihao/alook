@@ -4,11 +4,13 @@ import { jsonTextSet } from "../json-set";
 import {
   communityMachineToken,
   communityMachine,
+  communityMachineCloudEnv,
   communityMachineCredential,
   communityAgentRunnerKey,
   communityBotBinding,
   communityMachineBackendQuota,
 } from "../../community-machine-schema";
+import { toCloudEnvSummary } from "./machine-cloud-env";
 import { user } from "../../schema";
 import { communityServerMember, communityUserProfile } from "../../community-schema";
 import { workThreadMeta } from "../../work-threads-schema";
@@ -22,6 +24,7 @@ import {
 import { COMMUNITY_MACHINE_PAIR_TOKEN_TTL_MS } from "../../../constants";
 import { isPresenceOnline } from "../../../lib/status";
 import type {
+  CommunityMachineCloudEnv,
   CommunityMachineRuntime,
   CommunityMachineSummary,
 } from "../../../schemas";
@@ -697,13 +700,26 @@ export async function getMachineByIdForUser(
 export async function listMachinesForUser(
   db: Database,
   userId: string
-): Promise<CommunityMachineSummary[]> {
+): Promise<Array<CommunityMachineSummary & { cloudEnv?: CommunityMachineCloudEnv }>> {
   const rows = await db
-    .select()
+    .select({
+      machine: communityMachine,
+      cloudEnv: communityMachineCloudEnv,
+    })
     .from(communityMachine)
+    .leftJoin(
+      communityMachineCloudEnv,
+      and(
+        eq(communityMachineCloudEnv.machineId, communityMachine.id),
+        eq(communityMachineCloudEnv.ownerUserId, userId),
+      ),
+    )
     .where(eq(communityMachine.userId, userId))
     .orderBy(desc(communityMachine.updatedAt));
-  return rows.map((r) => toSummary(r as MachineRow));
+  return rows.map((r) => {
+    const summary = toSummary(r.machine as MachineRow);
+    return r.cloudEnv ? { ...summary, cloudEnv: toCloudEnvSummary(r.cloudEnv) } : summary;
+  });
 }
 
 export async function deleteMachineForUser(

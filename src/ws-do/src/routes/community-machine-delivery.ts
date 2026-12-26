@@ -3,11 +3,21 @@ import { createDb, queries, withD1Retry } from "@alook/shared/db"
 import { parseAttemptedCountReceipt } from "@alook/shared"
 import { parseAgentWakeBatchBody, readBoundedJsonRequest } from "../community-browser-event-ingress"
 import { decodePathSegment, type RouterContext } from "../router-context"
+import { scheduleAutoWakeCloudEnv } from "../services/cloud-env-wake"
 import { settleInBatches } from "../settle-in-batches"
+
+function shouldAutoWakeForPushBody(bodyText: string): boolean {
+  try {
+    const parsed = JSON.parse(bodyText) as { type?: unknown }
+    return parsed?.type === "agent:event" || parsed?.type === "agent:wake"
+  } catch {
+    return false
+  }
+}
 
 const MACHINE_DO_FANOUT_CONCURRENCY = 6
 
-export async function handleMachinePush({ request, env, url, traceId, log }: RouterContext): Promise<Response | null> {
+export async function handleMachinePush({ request, env, url, traceId, log, ctx }: RouterContext): Promise<Response | null> {
   // POST /community-machine/by-id/<machineId>/push — push a HostCommand to
   // the daemon connection for this machine. Bot state frames are best-effort;
   // callers of direct agent events inspect the returned real socket count.
@@ -54,6 +64,9 @@ export async function handleMachinePush({ request, env, url, traceId, log }: Rou
   for (const result of results) {
     if (result.status === "fulfilled") delivered += result.value
   }
+  if (delivered === 0 && shouldAutoWakeForPushBody(bodyText)) {
+    scheduleAutoWakeCloudEnv(env, machineId, reqLog, ctx ? (p) => ctx.waitUntil(p) : undefined)
+  }
   return Response.json({ sent: delivered })
 }
 
@@ -69,6 +82,7 @@ async function forwardMachineWakeRequest(
     readonly resolveErrorLog: string
     readonly forwardErrorMessage: string
   },
+  ctx?: ExecutionContext,
 ): Promise<Response> {
   reqLog.debug(options.debugMessage)
   let doNames: string[] = []
@@ -112,10 +126,13 @@ async function forwardMachineWakeRequest(
   if (transientFailure) {
     return Response.json({ error: options.forwardErrorMessage }, { status: 503 })
   }
+  if (attempted === 0) {
+    scheduleAutoWakeCloudEnv(env, machineId, reqLog, ctx ? (p) => ctx.waitUntil(p) : undefined)
+  }
   return Response.json({ attempted, sent: attempted })
 }
 
-export async function handleMachineWake({ request, env, url, traceId, log }: RouterContext): Promise<Response | null> {
+export async function handleMachineWake({ request, env, url, traceId, log, ctx }: RouterContext): Promise<Response | null> {
   const match = url.pathname.match(/^\/community-machine\/by-id\/([^/]+)\/forward-agent-wake$/)
   if (!match || request.method !== "POST") return null
 
@@ -128,10 +145,10 @@ export async function handleMachineWake({ request, env, url, traceId, log }: Rou
     debugMessage: "forwarding agent:wake to machine",
     resolveErrorLog: "failed to resolve machine doNames for agent wake",
     forwardErrorMessage: "failed to forward agent wake",
-  })
+  }, ctx)
 }
 
-export async function handleMachineWakeBatch({ request, env, url, traceId, log }: RouterContext): Promise<Response | null> {
+export async function handleMachineWakeBatch({ request, env, url, traceId, log, ctx }: RouterContext): Promise<Response | null> {
   const match = url.pathname.match(/^\/community-machine\/by-id\/([^/]+)\/forward-agent-wake-batch$/)
   if (!match || request.method !== "POST") return null
 
@@ -157,5 +174,6 @@ export async function handleMachineWakeBatch({ request, env, url, traceId, log }
       resolveErrorLog: "failed to resolve machine doNames for batched agent wake",
       forwardErrorMessage: "failed to forward batched agent wake",
     },
+    ctx,
   )
 }

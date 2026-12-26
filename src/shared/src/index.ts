@@ -747,3 +747,13 @@ export * from "./community/device-file";
 export * from "./community/call-quick";
 
 export * from "./community/daemon-autostart";
+export {
+  DEFAULT_INSTABOX_API_BASE_URL,
+  normalizeInstaboxBaseUrl,
+  suspendInstaboxSandbox,
+  wakeOrStartInstaboxSandbox,
+} from "./community/instabox-client";
+export {
+  CloudEnvUpsertRequestSchema,
+  type CommunityMachineCloudEnv,
+} from "./schemas";

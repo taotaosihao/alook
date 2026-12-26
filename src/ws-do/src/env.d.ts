@@ -20,4 +20,6 @@ interface Env {
   CALL_LIVE_URL?: string
   CALL_LIVE_MODEL?: string
   CALL_LIVE_VOICE?: string
+  INSTABOX_API_KEY?: string
+  INSTABOX_API_URL?: string
 }

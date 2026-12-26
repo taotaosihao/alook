@@ -249,4 +249,62 @@ describe("restored machine observations", () => {
     fireEvent.click(btn)
     expect(onReconnect).not.toHaveBeenCalled()
   })
+
+  it("renders Instabox environment controls for offline start, online pause, auto-wake toggle, and settings", async () => {
+    const onWakeCloudEnv = vi.fn()
+    const onSuspendCloudEnv = vi.fn()
+    const onToggleCloudEnvAutoWake = vi.fn()
+    const onConfigureCloudEnv = vi.fn()
+    const cloudEnv = {
+      provider: "instabox" as const,
+      externalId: "m_box1",
+      externalName: "default",
+      apiBaseUrl: "https://api.instabox.sh",
+      onDemandWake: true,
+      lastWakeRequestedAtMs: null,
+    }
+
+    const view = render(
+      <MachineCard
+        machine={{ ...stable, status: "offline", cloudEnv }}
+        onDelete={() => {}}
+        onReconnect={() => {}}
+        onWakeCloudEnv={onWakeCloudEnv}
+        onSuspendCloudEnv={onSuspendCloudEnv}
+        onToggleCloudEnvAutoWake={onToggleCloudEnvAutoWake}
+        onConfigureCloudEnv={onConfigureCloudEnv}
+      />,
+    )
+
+    expect(view.getByText("Instabox · default")).toBeInTheDocument()
+    const startBtn = view.getByRole("button", { name: "Start environment" })
+    fireEvent.click(startBtn)
+    expect(onWakeCloudEnv).toHaveBeenCalledOnce()
+    expect(view.queryByRole("button", { name: "Pause environment" })).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Machine actions" }))
+    fireEvent.click(await view.findByRole("menuitem", { name: "Disable on-demand wake" }))
+    expect(onToggleCloudEnvAutoWake).toHaveBeenCalledOnce()
+
+    fireEvent.click(view.getByRole("button", { name: "Machine actions" }))
+    fireEvent.click(await view.findByRole("menuitem", { name: "Instabox environment…" }))
+    expect(onConfigureCloudEnv).toHaveBeenCalledOnce()
+
+    view.rerender(
+      <MachineCard
+        machine={{ ...stable, status: "online", cloudEnv }}
+        onDelete={() => {}}
+        onReconnect={() => {}}
+        onWakeCloudEnv={onWakeCloudEnv}
+        onSuspendCloudEnv={onSuspendCloudEnv}
+        onToggleCloudEnvAutoWake={onToggleCloudEnvAutoWake}
+        onConfigureCloudEnv={onConfigureCloudEnv}
+      />,
+    )
+
+    const pauseBtn = view.getByRole("button", { name: "Pause environment" })
+    fireEvent.click(pauseBtn)
+    expect(onSuspendCloudEnv).toHaveBeenCalledOnce()
+    expect(view.queryByRole("button", { name: "Start environment" })).toBeNull()
+  })
 })

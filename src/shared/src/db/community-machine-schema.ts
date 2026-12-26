@@ -339,3 +339,30 @@ export const communityAgentRunnerKey = sqliteTable(
     index("idx_community_agent_runner_key_machine_agent").on(t.machineId, t.agentId),
   ]
 );
+
+export const communityMachineCloudEnv = sqliteTable(
+  "community_machine_cloud_env",
+  {
+    machineId: text("machine_id")
+      .primaryKey()
+      .references(() => communityMachine.id, { onDelete: "cascade" }),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalId: text("external_id").notNull(),
+    externalName: text("external_name").notNull().default(""),
+    apiBaseUrl: text("api_base_url").notNull().default("https://api.instabox.sh"),
+    onDemandWake: integer("on_demand_wake", { mode: "boolean" }).notNull().default(true),
+    lastWakeRequestedAtMs: integer("last_wake_requested_at_ms"),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    updatedAt: text("updated_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (t) => [
+    index("idx_community_machine_cloud_env_owner").on(t.ownerUserId, t.machineId),
+  ]
+);

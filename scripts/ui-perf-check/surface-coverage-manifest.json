@@ -138,6 +138,9 @@
     ],
     "overlay:src/web/src/components/community/machines/machine-autostart.tsx": [
       "machine_autostart"
+    ],
+    "overlay:src/web/src/components/community/machines/machine-cloud-env.tsx": [
+      "machine_autostart"
     ]
   },
   "primitiveWrappers": {

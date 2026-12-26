@@ -171,6 +171,24 @@ const CommunityRunningAgentListSchema = z.array(z.string()).transform((list) => 
   return out;
 });
 
+export const CommunityMachineCloudEnvSchema = z.strictObject({
+  provider: z.literal("instabox"),
+  externalId: z.string().min(1).max(128),
+  externalName: z.string().max(128),
+  apiBaseUrl: z.string().min(1).max(256),
+  onDemandWake: z.boolean(),
+  lastWakeRequestedAtMs: z.number().int().nullable(),
+});
+export type CommunityMachineCloudEnv = z.infer<typeof CommunityMachineCloudEnvSchema>;
+
+export const CloudEnvUpsertRequestSchema = z.strictObject({
+  provider: z.literal("instabox").default("instabox"),
+  externalId: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/),
+  externalName: z.string().trim().max(128).default(""),
+  apiBaseUrl: z.string().trim().max(256).optional(),
+  onDemandWake: z.boolean().default(true),
+});
+
 export const CommunityMachineSummarySchema = z.strictObject({
   id: z.string(),
   hostname: z.string(),

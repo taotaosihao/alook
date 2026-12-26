@@ -15,6 +15,13 @@ export async function runMachineAutostartProbe({ page, cdp, coveredSurfaces, sce
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
+    const actionsBtn = page.getByRole('button', { name: 'Machine actions' }).first()
+    await actionsBtn.click()
+    await page.getByRole('menuitem', { name: /Instabox environment/i }).click()
+    const cloudEnvDialog = page.getByTestId('machine-cloud-env-dialog')
+    await cloudEnvDialog.waitFor({ state: 'visible' })
+    await page.keyboard.press('Escape')
+    await cloudEnvDialog.waitFor({ state: 'hidden' })
     await settleFrames(page, 2)
   })
   scenarioTraces.push(analysis)

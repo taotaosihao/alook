@@ -1444,6 +1444,16 @@
     ],
     "reason": "The Machines story mounts the production preview control and simulates the phone-sharing-off response. Real frames require a paired Android device."
   },
+  "src/web/src/components/community/machines/machine-cloud-env.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-product-compositions--onboarding-machines-and-billing",
+        "region": "Machine dialogs, pair steps/diagram, list loading and machine capacity specimens"
+      }
+    ],
+    "reason": "The authored story mounts the original visual component or its named product composition. Live Instabox wake/suspend actions require separate API and runtime verification."
+  },
   "src/web/src/components/community/machines/machine-refresh-dialog.tsx": {
     "kind": "composition",
     "examples": [

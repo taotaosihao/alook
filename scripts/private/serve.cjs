@@ -34,6 +34,10 @@ const workers = Object.entries(ports).map(([key, port]) => {
   if (process.env.ALOOK_EMBED_ORIGINS) options.bindings.ALOOK_EMBED_ORIGINS = process.env.ALOOK_EMBED_ORIGINS
   const callSettings = key === 'api' ? /^CALL_QUICK_/ : key === 'ws-do' ? /^CALL_(QUICK|EARS|VOICE|LIVE)_/ : null
   if (callSettings) for (const [name, value] of Object.entries(process.env)) if (value && callSettings.test(name)) options.bindings[name] = value
+  if ((key === 'api' || key === 'ws-do') && process.env.INSTABOX_API_KEY) {
+    options.bindings.INSTABOX_API_KEY = process.env.INSTABOX_API_KEY
+    if (process.env.INSTABOX_API_URL) options.bindings.INSTABOX_API_URL = process.env.INSTABOX_API_URL
+  }
   if (key !== 'web') options.unsafeDirectSockets = [{ host: '127.0.0.1', port }]
   return { ...options, name: `alook-${key}`, modules: true, script, scriptPath: path.join(directory, 'worker.mjs') }
 })

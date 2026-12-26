@@ -33,6 +33,7 @@ import { getErrorMessage } from "@/lib/api/client"
 import { cn, getAppMode } from "@/lib/utils"
 import { machineName } from "@/lib/community/bots/machine-name"
 import { MachineCard } from "./machine-card"
+import { MachineCloudEnvDialog, useMachineCloudEnvActions } from "./machine-cloud-env"
 import { MachineListSkeleton } from "./machine-list-skeleton"
 import { MachineRefreshDialog } from "./machine-refresh-dialog"
 import { PairMachineSheet, type PairMachineSheetMode } from "./pair-machine-sheet"
@@ -157,10 +158,13 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
   const [updateMachineId, setUpdateMachineId] = useAtom(useCreateAtom<string | null>(null))
   const [refreshMachineId, setRefreshMachineId] = useAtom(useCreateAtom<string | null>(null))
   const [stopMachineId, setStopMachineId] = useAtom(useCreateAtom<string | null>(null))
+  const [cloudEnvMachineId, setCloudEnvMachineId] = useAtom(useCreateAtom<string | null>(null))
   const pendingCommandsAtom = useCreateAtom(new Map<string, "stop" | "refresh">())
   const [pendingCommands, setPendingCommands] = useAtom(pendingCommandsAtom)
+  const cloudEnvActions = useMachineCloudEnvActions(origin, source)
   const confirmRefresh = machines.find((machine) => machine.id === refreshMachineId) ?? null
   const confirmStop = machines.find((machine) => machine.id === stopMachineId) ?? null
+  const configureCloudEnv = machines.find((machine) => machine.id === cloudEnvMachineId) ?? null
   const confirmDelete = machines.find((machine) => machine.id === deleteMachineId) ?? null
   const confirmUpdate = machines.find((machine) => machine.id === updateMachineId) ?? null
   const setConfirmDelete = (machine: MachineSummary | null) => setDeleteMachineId(machine?.id ?? null)
@@ -502,6 +506,13 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
                   latestRuntimeVersions={latestRuntimeVersions}
                   onTriggerRuntimeUpdate={triggerRuntimeUpdate}
                   onTriggerMachineRuntimeUpdates={triggerMachineRuntimeUpdates}
+                  onWakeCloudEnv={m.cloudEnv ? () => { void cloudEnvActions.wake(m) } : undefined}
+                  wakingCloudEnv={cloudEnvActions.pending.get(m.id) === "wake"}
+                  onSuspendCloudEnv={m.cloudEnv ? () => { void cloudEnvActions.suspend(m) } : undefined}
+                  suspendingCloudEnv={cloudEnvActions.pending.get(m.id) === "suspend"}
+                  onToggleCloudEnvAutoWake={m.cloudEnv ? () => { void cloudEnvActions.toggleAutoWake(m) } : undefined}
+                  togglingCloudEnvAutoWake={cloudEnvActions.pending.get(m.id) === "toggle"}
+                  onConfigureCloudEnv={() => setCloudEnvMachineId(m.id)}
                 />
               ))}
             </div>
@@ -590,6 +601,12 @@ export function MachineList({ onBack, tools }: { onBack?: () => void; tools?: Re
         machine={confirmUpdate}
         onOpenChange={(open) => !open && setConfirmUpdate(null)}
         onConfirm={onConfirmUpdate}
+      />
+      <MachineCloudEnvDialog
+        machine={configureCloudEnv}
+        onOpenChange={(open) => !open && setCloudEnvMachineId(null)}
+        onSave={cloudEnvActions.save}
+        onUnlink={cloudEnvActions.unlink}
       />
       <ConfirmDialog
         alert

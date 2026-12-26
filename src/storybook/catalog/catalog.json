@@ -3929,6 +3929,23 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/machines/machine-cloud-env.tsx",
+      "application": "Web",
+      "candidates": [
+        "MachineCloudEnvBadge",
+        "MachineCloudEnvDialog",
+        "MachineCloudEnvForm"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-product-compositions--onboarding-machines-and-billing",
+          "region": "Machine dialogs, pair steps/diagram, list loading and machine capacity specimens"
+        }
+      ],
+      "reason": "The authored story mounts the original visual component or its named product composition. Live Instabox wake/suspend actions require separate API and runtime verification."
+    },
+    {
       "source": "src/web/src/components/community/machines/machine-list-skeleton.tsx",
       "application": "Web",
       "candidates": [

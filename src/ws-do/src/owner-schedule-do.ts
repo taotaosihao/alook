@@ -10,6 +10,7 @@ import {
   type PrivateInboxDispatchCache,
 } from "@alook/shared/bot-private-inbox-dispatch"
 import { createInternalBrowserBroadcastRequest } from "./internal-user-broadcast"
+import { scheduleAutoWakeCloudEnv } from "./services/cloud-env-wake"
 import { settleWithConcurrency } from "./settle-in-batches"
 
 const log = createLogger({ service: "owner-schedule-do" })
@@ -144,6 +145,9 @@ export class OwnerScheduleDurableObject extends DurableObject<Env> {
     )
     let sent = 0
     for (const count of counts) sent += count
+    if (sent === 0) {
+      scheduleAutoWakeCloudEnv(this.env, machineId, log, (p) => this.ctx.waitUntil(p))
+    }
     return { sent }
   }
 
