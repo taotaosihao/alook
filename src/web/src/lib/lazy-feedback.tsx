@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker"
 import { discoverDocumentUpdate, isChunkLoadError, reloadForLatestDocument } from "./business-schema-lifecycle"
 import type { ViewRecovery } from "./view-recovery"
-import { useT, type MessageKey, type TranslateFn } from "@/lib/i18n"
+import { usePublicT as useT, type PublicMessageKey as MessageKey, type TranslatePublic as TranslateFn } from "@/lib/i18n/public"
 
 const LABEL_KEYS = {
   "this view": "app.load.view",

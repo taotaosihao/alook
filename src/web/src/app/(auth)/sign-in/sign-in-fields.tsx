@@ -5,7 +5,7 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 export function SignInEmailField({
   email,

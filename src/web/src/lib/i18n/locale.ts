@@ -62,3 +62,7 @@ export function formatMessage(
     Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match,
   )
 }
+
+export function currentDateLocale(): string | undefined {
+  return resolveLocale(readStoredLocaleMode()) === "zh" ? "zh-CN" : undefined
+}

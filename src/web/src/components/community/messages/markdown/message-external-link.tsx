@@ -11,7 +11,7 @@ import {
   type ExternalOpenUrl as OpenUrl,
   type ExternalOpenWindow as OpenWindow,
 } from "@/lib/external-link"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export type MessageExternalLinkTarget = {
   href: string

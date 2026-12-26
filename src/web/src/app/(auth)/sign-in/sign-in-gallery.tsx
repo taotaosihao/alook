@@ -5,7 +5,7 @@ import { LandingShellMotion } from "@/components/home/landing-shell-motion"
 import type { LandingScene } from "@/components/home/landing-shell-motion-timeline"
 import galleryStyles from "@/components/home/landing-shell-motion.module.css"
 import { useSignInGallery } from "@/hooks/use-sign-in-gallery"
-import { useT, type MessageKey } from "@/lib/i18n"
+import { usePublicT as useT, type PublicMessageKey as MessageKey } from "@/lib/i18n/public"
 
 const galleryScenes: readonly { scene: LandingScene; labelKey: MessageKey; descriptionKey: MessageKey }[] = [
   {

@@ -4,7 +4,7 @@ import { AlertCircle } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { useHasDocumentUpdate } from "@/hooks/use-auto-reload-blocker"
 import { reloadForLatestDocument } from "./business-schema-lifecycle"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 export function ViewRecovery({ compact, chunk, retry }: { compact?: boolean; chunk?: boolean; retry: () => void }) {
   const t = useT()

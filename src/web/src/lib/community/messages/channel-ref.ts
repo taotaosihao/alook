@@ -11,7 +11,7 @@ import { parseNameAndTag } from "@alook/shared/lib/discriminator"
 import type { CommunityChannelResource, CommunityServerResource } from "@alook/shared/community-resources"
 import type { CommunityUiHandlers } from "@/stores/community/ui-store"
 import type { CommunityWsStoreState } from "@/stores/community/ws-store"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export type ChannelRefResources = {
   servers: CommunityServerResource[]

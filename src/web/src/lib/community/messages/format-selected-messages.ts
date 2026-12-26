@@ -4,7 +4,7 @@ import { formatMessageTime } from "@/lib/community/format-time"
 import { describePageType } from "@/lib/community/media/open-artifact"
 import type { Attachment, RenderMsg } from "@/lib/community/models/message"
 import { extractVisibleFinalText, formatWorkTurnCopyText } from "@/lib/community/work/work-turn-presentation"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export function formatWorkTurnFallbackText(workTurn: WorkTurnEmbed): string {
   const finalAnswer = extractVisibleFinalText(workTurn.blocks)

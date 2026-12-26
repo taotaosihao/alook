@@ -13,7 +13,7 @@ import { stripeAmountToMajorUnit } from "@/lib/billing/currency"
 import type { DisplayReadProof } from "@/lib/community/navigation/display-window-persistence"
 
 import { readBillingReturn, type BillingReturn } from "@/lib/billing/billing-return"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export { readBillingReturn, type BillingReturn }
 

@@ -17,7 +17,7 @@ import { useHydratedClient } from "@/hooks/use-hydrated-client"
 import { clearCommunityColdEntryAttempts, retireCommunityColdEntryAttempt } from "@/lib/community/navigation/last-community-route"
 import { CommunityApplicationNavigation } from "@/contexts/community/application-navigation"
 import type { PersistedAccountIdentity } from "@/lib/query-persister"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 const entry = createPreloadableLazy(
   () => import("./community-authenticated-entry").then(module => module.CommunityAuthenticatedEntry),

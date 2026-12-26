@@ -52,7 +52,7 @@ import { useNativeOauth } from "@/hooks/use-native-oauth"
 import { safeNativeAppRedirectPath, safeRedirectPath } from "@/lib/safe-redirect"
 import { NATIVE_APP_HOME_PATH } from "@/lib/native-app-routes"
 import { cn } from "@/lib/utils"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 // Default post-login landing when no explicit `?redirect=` is present. Points
 // at the community home (/c/me); the old `/workspaces` target was the legacy

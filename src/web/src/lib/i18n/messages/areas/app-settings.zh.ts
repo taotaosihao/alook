@@ -20,7 +20,6 @@ export const appSettingsZh: Record<keyof typeof appSettingsEn, string> = {
   "app.settings.deletion.enter": "输入删除验证码",
   "app.settings.deletion.code": "删除验证码",
   "app.settings.deletion.resendIn": "{seconds} 秒后可重新发送",
-  "app.settings.deletion.resend": "重新发送验证码",
   "app.settings.deletion.deleting": "正在删除账号…",
   "app.settings.deletion.sentDesc": "6 位验证码已发送到 {email}。",
   "app.settings.auto.expiry.1h": "1 小时",

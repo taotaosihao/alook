@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/api/client"
 import type { DocHeading, DocNode } from "@alook/shared/doc-markdown-ast"
 import { ApiError, CommunityResourceError } from "@/lib/errors"
 import { normalizeAllowedOrigin } from "./open-artifact-policy"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 const PRODUCTION_PAGE_HOST_ORIGIN = "https://page.alook.ai"
 

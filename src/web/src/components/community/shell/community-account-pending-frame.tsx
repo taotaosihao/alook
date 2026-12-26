@@ -1,8 +1,10 @@
+"use client"
+
 import type { CSSProperties, ReactNode } from "react"
 import { AppSurface } from "@/components/ui/app-surface"
 import { resolveCommunityModulePlan } from "@/lib/community/navigation/community-route"
 import { tid } from "@/lib/community/testids"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 import { Shell } from "./shell"
 import { UnresolvedMainSkeleton } from "./unresolved-main-skeleton"
 

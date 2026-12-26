@@ -8,7 +8,7 @@ import {
 } from "@alook/shared/safe-redirect"
 import { toast } from "sonner"
 import { isCommunityRoutePath } from "@/lib/native-app-routes"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export type ExternalOpenUrl = (url: string) => Promise<void>
 export type ExternalOpenWindow = (url: string, target: string, features: string) => Window | null

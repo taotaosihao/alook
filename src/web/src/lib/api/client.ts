@@ -1,6 +1,5 @@
 import { SESSION_ACCOUNT_HEADER, SESSION_ACCOUNT_MISMATCH_HEADER } from "@/lib/session-account"
-import { translate } from "@/lib/i18n/translate";
-import { enMessages, type MessageKey } from "@/lib/i18n/messages/en";
+import { publicMessagesEn as enMessages, translatePublic as translate, type PublicMessageKey as MessageKey } from "@/lib/i18n/public";
 import { BusinessSchemaMismatch, discoverDocumentUpdate, requestBusinessSchemaUpdate } from "@/lib/business-schema-lifecycle"
 import { COMMUNITY_CONTRACT_HEADER, COMMUNITY_CONTRACT_VERSION } from "@alook/shared/community-contract"
 import { communityReadTarget } from "@/lib/community/read-response-target"

@@ -1,4 +1,5 @@
-import { currentDateLocale, translate, type TranslateFn } from "@/lib/i18n/translate"
+import { currentDateLocale } from "@/lib/i18n/locale"
+import { translatePublic as translate, type TranslatePublic as TranslateFn } from "@/lib/i18n/public"
 
 
 const TIME_FMT = { hour: "numeric", minute: "2-digit" } as const

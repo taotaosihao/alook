@@ -20,7 +20,7 @@ import {
   nativeOauthBrowserDeps,
   type NativeOauthView,
 } from "@/lib/native-oauth-client"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 const messages = {
   start_failed: "app.auth.native.startFailed",

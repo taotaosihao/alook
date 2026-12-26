@@ -1,7 +1,7 @@
 import type { AttachmentPreview } from "../models/message"
 import type { Attachment } from "../models/message"
 import { isInlineAttachmentContentType } from "./attachment-content-type"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 export const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES = 1024 * 1024
 export const MAX_PDF_ATTACHMENT_PREVIEW_BYTES = 10 * 1024 * 1024

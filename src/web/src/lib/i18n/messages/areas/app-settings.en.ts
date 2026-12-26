@@ -19,7 +19,6 @@ export const appSettingsEn = {
   "app.settings.deletion.enter": "Enter deletion code",
   "app.settings.deletion.code": "Deletion code",
   "app.settings.deletion.resendIn": "Resend code in {seconds}s",
-  "app.settings.deletion.resend": "Resend code",
   "app.settings.deletion.deleting": "Deleting account…",
   "app.settings.deletion.sentDesc": "We sent a 6-digit code to {email}.",
   "app.settings.auto.expiry.1h": "1 hour",

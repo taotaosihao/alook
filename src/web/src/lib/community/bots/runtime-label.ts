@@ -1,4 +1,4 @@
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 const backendLabels = new Map([
   ["claude", "Claude"],

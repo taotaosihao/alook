@@ -1,7 +1,7 @@
 "use client"
 
 import { AlookLoading } from "@/components/brand/alook-loading/alook-loading"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 
 export function CommunityConnectingIndicator({ titleId }: { titleId?: string }) {
   const t = useT()

@@ -1,5 +1,5 @@
 import { isSilentWorkReplyText, type WorkTextBlock, type WorkToolCallBlock, type WorkTurnBlock } from "@alook/shared"
-import { translate } from "@/lib/i18n"
+import { translatePublic as translate } from "@/lib/i18n/public"
 
 const MAX_THOUGHT_LINE_LENGTH = 84
 const MAX_INLINE_TARGET_LENGTH = 56

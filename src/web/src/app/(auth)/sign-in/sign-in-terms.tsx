@@ -1,7 +1,7 @@
 "use client"
 
 import { richMessage } from "@/lib/i18n/rich-message"
-import { useT } from "@/lib/i18n"
+import { usePublicT as useT } from "@/lib/i18n/public"
 import { handleMessageExternalLinkClick } from "@/components/community/messages/markdown/message-external-link"
 
 export function SignInTermsNotice() {
