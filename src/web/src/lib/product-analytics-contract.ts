@@ -13,7 +13,7 @@ export const ONBOARDING_SETUP_MODES = ["agent", "manual"] as const
 type OnboardingSetupMode = typeof ONBOARDING_SETUP_MODES[number]
 export const ONBOARDING_HARNESS_IDS = [
   "claude", "agy", "codex-app", "cursor", "grok", "opencode", "pi", "copilot",
-  "codex-cli", "qoder", "cursor-sdk", "pi-durable", "codex", "antigravity",
+  "codex-cli", "qoder", "cursor-sdk", "pi-durable", "dsh", "codex", "antigravity",
 ] as const
 export type OnboardingAnalyticsContext = {
   setupMode?: OnboardingSetupMode

@@ -61,6 +61,8 @@ export function toBuiltinBackendSelection(config: BuiltinRuntimeConfigInput): Bu
       return { backend: "cursor", config: base };
     case "grok":
       return { backend: "grok", config: { ...base, reasoningEffort: config.reasoningEffort } };
+    case "dsh":
+      return { backend: "dsh", config: { ...base, reasoningEffort: config.reasoningEffort } };
     case "opencode":
       return { backend: "opencode", config: base };
     case "pi":

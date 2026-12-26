@@ -4,6 +4,7 @@ import { Utf8LineFramer, Utf8TextDecoder } from "./utf8-lines.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { RuntimeSettingsUpdate, RuntimeSettingsUpdateResult } from "../contract.js";
 import type {
   LaneAdmission, LaneSendInput, LaneStartInput, LaneStopInput,
   RuntimeLane, RuntimeLaneEventMap, SpawnedProcessHandle,
@@ -15,6 +16,12 @@ import { sdkWorkerMain, type SdkWorkerFactory, type SdkWorkerInit, type SdkWorke
 
 class SdkRequestError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
+}
+
+export interface SdkWorkerHost {
+  readonly awaitReady: boolean;
+  spawn(directory: string): SpawnedProcessHandle;
+  onSettled?(): void;
 }
 
 const MAX_LINE_BYTES = 8 * 1024 * 1024;
@@ -33,21 +40,31 @@ export class SdkWorkerLane implements RuntimeLane {
   private stopping = false;
   private exited = false;
   private stopPromise?: Promise<void>;
+  private readonly ready: Promise<void>;
+  private markReady!: () => void;
+  private failReady!: (error: unknown) => void;
+  private readonly host?: SdkWorkerHost;
 
   constructor(
-    factory: SdkWorkerFactory,
-    init: Omit<SdkWorkerInit, "moduleUrl"> & { readonly modulePath: string },
+    worker: SdkWorkerFactory | SdkWorkerHost,
+    init: Omit<SdkWorkerInit, "moduleUrl"> & { readonly modulePath?: string },
     environment: NodeJS.ProcessEnv,
   ) {
     const { modulePath, ...options } = init;
-    this.init = { ...options, moduleUrl: pathToFileURL(modulePath).href };
-    const source = `void (${sdkWorkerMain.toString()})(${factory.toString()});`;
+    this.init = { ...options, moduleUrl: modulePath === undefined ? "" : pathToFileURL(modulePath).href };
+    this.host = typeof worker === "function" ? undefined : worker;
+    this.ready = new Promise((resolve, reject) => { this.markReady = resolve; this.failReady = reject; });
+    void this.ready.catch(() => {});
+    if (!this.host?.awaitReady) this.markReady();
     this.directory = mkdtempSync(join(tmpdir(), "alook-sdk-worker-"));
     this.events.on("error", () => {});
-    const entry = join(this.directory, "worker.mjs");
     try {
-      writeFileSync(entry, source, { mode: 0o600 });
-      this.child = spawnAgentProcess(process.execPath, ["--experimental-import-meta-resolve", entry], { cwd: init.cwd, env: scrubAgentSpawnEnv(environment), shell: false });
+      if (typeof worker !== "function") this.child = worker.spawn(this.directory);
+      else {
+        const entry = join(this.directory, "worker.mjs");
+        writeFileSync(entry, `void (${sdkWorkerMain.toString()})(${worker.toString()});`, { mode: 0o600 });
+        this.child = spawnAgentProcess(process.execPath, ["--experimental-import-meta-resolve", entry], { cwd: init.cwd, env: scrubAgentSpawnEnv(environment), shell: false });
+      }
     } catch (error) { rmSync(this.directory, { recursive: true, force: true }); throw error; }
     this.child.stdout?.on("data", (chunk) => this.read(chunk));
     this.child.stderr?.on("data", (chunk) => {
@@ -99,6 +116,11 @@ export class SdkWorkerLane implements RuntimeLane {
     return await this.request("interrupt", {}) === true;
   }
 
+  updateSettings(input: RuntimeSettingsUpdate): Promise<RuntimeSettingsUpdateResult> {
+    if (this.stopping || this.exited) return Promise.resolve({ status: "unsupported" });
+    return this.request("settings", input) as Promise<RuntimeSettingsUpdateResult>;
+  }
+
   stop(input: LaneStopInput = {}): Promise<void> {
     this.stopPromise ??= this.stopOnce(input);
     return this.stopPromise;
@@ -127,7 +149,10 @@ export class SdkWorkerLane implements RuntimeLane {
       try {
         const line = JSON.stringify({ id, method, params });
         if (Buffer.byteLength(line) > MAX_LINE_BYTES) throw new Error("SDK worker input exceeds its protocol limit");
-        this.child.stdin!.write(`${line}\n`);
+        void this.ready.then(() => { if (this.pending.has(id)) this.child.stdin!.write(`${line}\n`); }).catch((error: unknown) => {
+          clearTimeout(timer);
+          if (this.pending.delete(id)) reject(error);
+        });
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(id);
@@ -140,8 +165,11 @@ export class SdkWorkerLane implements RuntimeLane {
     for (const line of this.stdout.write(chunk)) {
       if (Buffer.byteLength(line) > MAX_LINE_BYTES) { this.protocolFailure(); return; }
       try {
-        const frame = JSON.parse(line) as { id?: number; result?: unknown; error?: { code?: string; message?: string }; event?: SdkWorkerEvent };
-        if (typeof frame.id === "number") {
+        const frame = JSON.parse(line) as { ready?: boolean; id?: number; result?: unknown; error?: { code?: string; message?: string }; event?: SdkWorkerEvent };
+        if (frame.ready === true) {
+          this.markReady();
+          this.host?.onSettled?.();
+        } else if (typeof frame.id === "number") {
           const pending = this.pending.get(frame.id);
           if (!pending) continue;
           clearTimeout(pending.timer);
@@ -179,6 +207,8 @@ export class SdkWorkerLane implements RuntimeLane {
   }
 
   private rejectPending(error: unknown): void {
+    this.failReady(error);
+    this.host?.onSettled?.();
     for (const item of this.pending.values()) { clearTimeout(item.timer); item.reject(error); }
     this.pending.clear();
   }

@@ -1,5 +1,5 @@
 import type { AdapterEvent, LaneAdmission, LaneSendInput, ProbeResult } from "./adapter.js";
-import type { SessionAcquisition } from "../contract.js";
+import type { RuntimeSettingsUpdate, RuntimeSettingsUpdateResult, SessionAcquisition } from "../contract.js";
 
 export type SdkWorkerEvent = AdapterEvent | { readonly kind: "worker_error"; readonly code: string; readonly message: string };
 
@@ -23,6 +23,7 @@ export interface SdkWorkerSession {
   readonly acquisition?: SessionAcquisition;
   send(input: LaneSendInput): Promise<LaneAdmission>;
   interrupt(): Promise<boolean>;
+  updateSettings?(input: RuntimeSettingsUpdate): Promise<RuntimeSettingsUpdateResult>;
   close(): Promise<void>;
 }
 
@@ -79,6 +80,7 @@ export async function sdkWorkerMain(factory: SdkWorkerFactory): Promise<void> {
       if (closing || !session) throw new Error("SDK worker is not open");
       if (frame.method === "send") send({ id: frame.id, result: await session.send(frame.params as LaneSendInput) });
       else if (frame.method === "interrupt") send({ id: frame.id, result: await session.interrupt() });
+      else if (frame.method === "settings") send({ id: frame.id, result: await session.updateSettings?.(frame.params as RuntimeSettingsUpdate) ?? { status: "unsupported" } });
       else throw new Error("Unknown SDK worker request");
     } catch (error) { fail(frame.id, error); }
   };

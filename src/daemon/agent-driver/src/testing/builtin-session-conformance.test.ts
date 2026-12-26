@@ -52,6 +52,7 @@ const configs: { [Id in BuiltinBackendId]: ConfigOf<BuiltinBackendSpecs, Id> } =
   qoder: { model: { kind: "default" } },
   copilot: { model: { kind: "default" } },
   "cursor-sdk": { model: { kind: "named", name: "fixture" } },
+  dsh: { model: { kind: "default" } },
   "pi-durable": { model: { kind: "named", name: "openai/fixture" }, provider: { kind: "default" } },
   claude: { model: { kind: "default" }, provider: { kind: "default" }, mode: "default" },
   "codex-app": { model: { kind: "default" }, mode: "default" },

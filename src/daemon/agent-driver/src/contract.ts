@@ -2,7 +2,7 @@ export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonObject | readonly JsonValue[];
 export type JsonObject = { readonly [key: string]: JsonValue };
 
-export type BuiltinBackendId = "claude" | "codex-app" | "codex-cli" | "cursor" | "grok" | "opencode" | "pi" | "agy" | "qoder" | "copilot" | "cursor-sdk" | "pi-durable";
+export type BuiltinBackendId = "claude" | "codex-app" | "codex-cli" | "cursor" | "grok" | "opencode" | "pi" | "agy" | "qoder" | "copilot" | "cursor-sdk" | "pi-durable" | "dsh";
 export type BackendInstallMethod = "npm" | "pnpm" | "brew" | "native" | "app_managed" | "unknown";
 export type BackendUpdateCapability = "supported" | "manual" | "app_managed";
 export type ReasoningEffort =
@@ -88,6 +88,7 @@ export interface GrokConfig extends ModelBackendConfig {
   readonly reasoningEffort?: ReasoningEffort;
 }
 export type OpenCodeConfig = ModelBackendConfig;
+export interface DshConfig extends ModelBackendConfig { readonly reasoningEffort?: ReasoningEffort }
 export interface QoderConfig extends ModelBackendConfig { readonly reasoningEffort?: ReasoningEffort }
 export interface CopilotConfig extends ModelBackendConfig { readonly reasoningEffort?: ReasoningEffort }
 export interface CursorSdkConfig extends Omit<ModelBackendConfig, "command"> { readonly reasoningEffort?: ReasoningEffort }
@@ -143,6 +144,7 @@ export type PiCapabilities = FixedCapabilities<true, true, false, false, false, 
 export type QoderCapabilities = FixedCapabilities<false, true, false, false, true, "steer", "persistent">;
 export type CopilotCapabilities = FixedCapabilities<false, true, false, false, true, "steer", "persistent">;
 export type CursorSdkCapabilities = FixedCapabilities<false, true, false, false, false, "steer", "persistent">;
+export type DshCapabilities = FixedCapabilities<false, true, false, false, true, "steer", "persistent">;
 export type PiDurableCapabilities = PiCapabilities;
 
 export interface BackendExtensionSpec<Input, Output> {
@@ -158,6 +160,7 @@ export interface BackendTypeSpec<Config, Capabilities, Extensions, ExtraEvent> {
 }
 
 export interface BuiltinBackendSpecs {
+  readonly dsh: BackendTypeSpec<DshConfig, DshCapabilities, {}, never>;
   readonly qoder: BackendTypeSpec<QoderConfig, QoderCapabilities, {}, never>;
   readonly copilot: BackendTypeSpec<CopilotConfig, CopilotCapabilities, {}, never>;
   readonly "cursor-sdk": BackendTypeSpec<CursorSdkConfig, CursorSdkCapabilities, {}, never>;

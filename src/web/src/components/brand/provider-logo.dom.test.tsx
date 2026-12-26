@@ -10,6 +10,7 @@ it.each([
   ["copilot", "GitHub Copilot", "copilot"],
   ["cursor-sdk", "Cursor SDK", "cursor"],
   ["pi-durable", "Pi Durable", "pi"],
+  ["dsh", "DeepSeek Harness", "deepseek"],
 ])("identifies %s with its name and brand icon", (backend, label, logo) => {
   expect(runtimeLabel(backend)).toBe(label)
   const markup = render(<ProviderLogo provider={backend} />).container.innerHTML

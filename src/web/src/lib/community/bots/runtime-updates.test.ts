@@ -43,6 +43,7 @@ describe("runtime-updates selectors & formatters", () => {
     expect(getManualRuntimeUpdateCommand("opencode", "brew")).toBe("brew upgrade opencode")
     expect(getManualRuntimeUpdateCommand("claude", "npm")).toBe("npm install -g @anthropic-ai/claude-code@latest")
     expect(getManualRuntimeUpdateCommand("codex-cli", "unknown")).toBe("npm install -g @openai/codex@latest")
+    expect(getManualRuntimeUpdateCommand("dsh", "npm")).toBe("npm install -g @deepseek-ai/dsh@latest")
     expect(getManualRuntimeUpdateCommand("opencode", "npm")).toBe("npm install -g opencode-ai@latest")
     expect(getManualRuntimeUpdateCommand("pi", "npm")).toBe("npm install -g @earendil-works/pi-coding-agent@latest")
     expect(getManualRuntimeUpdateCommand("grok", "npm")).toBe("npm install -g @xai-official/grok@latest")

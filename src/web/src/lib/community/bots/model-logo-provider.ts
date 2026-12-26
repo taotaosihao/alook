@@ -23,6 +23,8 @@ const KNOWN_PROVIDER_LOGOS = new Set([
   "agy",
   "kimi",
   "grok",
+  "deepseek",
+  "dsh",
 ])
 
 export function hasKnownProviderLogo(provider: string | null | undefined): boolean {

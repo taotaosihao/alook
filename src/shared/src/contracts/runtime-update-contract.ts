@@ -30,6 +30,7 @@ export const KNOWN_RUNTIME_IDS = [
   "copilot",
   "cursor-sdk",
   "pi-durable",
+  "dsh",
 ] as const;
 export const KnownRuntimeIdSchema = z.enum(KNOWN_RUNTIME_IDS);
 export type KnownRuntimeId = z.infer<typeof KnownRuntimeIdSchema>;
@@ -66,6 +67,7 @@ export const RUNTIME_LATEST_VERSION_SOURCES: Readonly<Record<KnownRuntimeId, Run
     url: "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json",
   },
   cursor: { kind: "acp-registry", agentId: "cursor", url: ACP_REGISTRY_URL },
+  dsh: { kind: "npm", packageName: "@deepseek-ai/dsh" },
   "codex-app": NONE,
   qoder: NONE,
   copilot: NONE,

@@ -8,7 +8,7 @@ import type {
   GrokConfig,
   OpenCodeConfig,
   PiConfig,
-  QoderConfig, CopilotConfig, CursorSdkConfig, PiDurableConfig,
+  QoderConfig, CopilotConfig, CursorSdkConfig, PiDurableConfig, DshConfig,
   InputReference, InputReturnEvidence, ExecutionOutcome, EventAttribution, SessionAcquisition, RuntimeConfigurationObservation, ModelObservation,
   PreparedExecutionResource,
   JsonValue,
@@ -23,7 +23,7 @@ import type {
 } from "../contract.js";
 import type { ProviderQuotaObservation, TokenUsageDelta, TokenUsageIdentity, TokenUsageModelDelta } from "../contract.js";
 
-export type BackendConfig = ClaudeConfig | CodexConfig | CursorConfig | GrokConfig | OpenCodeConfig | PiConfig | QoderConfig | CopilotConfig | CursorSdkConfig | PiDurableConfig;
+export type BackendConfig = ClaudeConfig | CodexConfig | CursorConfig | GrokConfig | OpenCodeConfig | PiConfig | QoderConfig | CopilotConfig | CursorSdkConfig | PiDurableConfig | DshConfig;
 
 export type WellKnownTransportKind =
   | "stdio_stream"

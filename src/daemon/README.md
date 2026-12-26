@@ -130,6 +130,7 @@ majors or missing native capabilities fail explicitly.
 | **codex** | persistent session | JSON-RPC 2.0 (`app-server --listen stdio://`) | `safe_boundary_queue` | `initialize` → `thread/start`/`resume` | JSON-RPC notifications |
 | **pi** | persistent session | `@earendil-works/pi-coding-agent` | `steer` | `session.prompt()` | SDK callback |
 | **cursor** | persistent session | ACP JSON-RPC 2.0 (`cursor-agent acp`) | `steer` | `session/prompt` | `session/update` + correlated prompt response |
+| **dsh** | persistent session | private bridge plugin inside `dsh --profile acp` (NDJSON) | `steer` | `agent.followup` | native session events |
 | **opencode** | persistent session | authenticated HTTP + SSE (`opencode serve`; v1 adds `--pure`) | `steer` | CLI-major session prompt API | native recovery + live SSE |
 
 (Exact launch flags live in `agent-driver/src/adapters/<backend>/`.)

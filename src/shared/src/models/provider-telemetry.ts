@@ -9,10 +9,10 @@ export type ProviderQuotaBackend = z.infer<typeof ProviderQuotaBackendSchema>;
 export type TelemetryCapability = "supported" | "unsupported" | "unknown";
 
 const tokenUsageBackends: ReadonlySet<string> = new Set([
-  "claude", "codex-app", "codex-cli", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable",
+  "claude", "codex-app", "codex-cli", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable", "dsh",
 ]);
 const quotaUnsupportedBackends: ReadonlySet<string> = new Set([
-  "opencode", "pi", "pi-durable", "antigravity", "codex",
+  "opencode", "pi", "pi-durable", "dsh", "antigravity", "codex",
 ]);
 
 export function isProviderQuotaBackend(backendId: string | null | undefined): backendId is ProviderQuotaBackend {

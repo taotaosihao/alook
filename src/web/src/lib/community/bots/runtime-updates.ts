@@ -42,6 +42,7 @@ const MANUAL_NPM_COMMANDS: Readonly<Record<string, string>> = {
   opencode: "npm install -g opencode-ai@latest",
   pi: "npm install -g @earendil-works/pi-coding-agent@latest",
   grok: "npm install -g @xai-official/grok@latest",
+  dsh: "npm install -g @deepseek-ai/dsh@latest",
 }
 
 const MANUAL_SELF_COMMANDS: Readonly<Record<string, string>> = {

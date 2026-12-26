@@ -32,7 +32,7 @@ describe("builtin config boundary", () => {
     });
   });
 
-  it.each(["codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy"])("maps %s without daemon-side switches", (runtime) => {
+  it.each(["codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "dsh"])("maps %s without daemon-side switches", (runtime) => {
     expect(toBuiltinBackendSelection(config(runtime))).toMatchObject({ backend: runtime });
   });
 

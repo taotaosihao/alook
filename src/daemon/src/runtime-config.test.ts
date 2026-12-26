@@ -3,7 +3,7 @@ import { runtimeModelName, toAgentBackendSelection } from "./runtime-config";
 import { makeRuntimeConfig } from "./runtime-config";
 
 describe("runtimeModelName", () => {
-  for (const runtime of ["claude", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy"]) {
+  for (const runtime of ["claude", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "dsh"]) {
     it(`${runtime}: projects a named model without interpreting the backend`, () => {
       expect(runtimeModelName(makeRuntimeConfig({ runtime, model: { kind: "named", name: "opus" } })))
         .toBe("opus");

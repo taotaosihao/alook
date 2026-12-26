@@ -122,6 +122,12 @@ describe("detectInstallMethod", () => {
       updateCapability: "supported",
       executablePath: "/usr/local/bin/grok",
     });
+    expect(
+      detectInstallMethod("dsh", "/usr/local/bin/dsh", {
+        platform: "darwin",
+        realpathSync: () => "/usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
+      }),
+    ).toEqual({ installMethod: "npm", updateCapability: "manual" });
   });
 
   it("returns manual for brew, WinGet, older codex-cli, pi, project-local, WSL, and Windows shims", () => {

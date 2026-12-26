@@ -1,8 +1,8 @@
 # @alook/agent-driver
 
 Repository-private logical-session drivers for Claude, Codex, Cursor, Grok,
-OpenCode, Pi, Antigravity CLI (`agy`), Qoder, Copilot, Cursor SDK, and Pi
-Durable.
+OpenCode, Pi, Antigravity CLI (`agy`), Qoder, Copilot, Cursor SDK, Pi
+Durable, and DeepSeek Harness (`dsh`).
 
 The package's exported contract owns backend lifecycle, message admission,
 buffering, queueing, interrupts, stop deadlines, and normalized events. The
@@ -116,6 +116,7 @@ There is no per-turn built-in fallback.
 | Copilot | session | owned SDK worker / `copilot.sdk-worker.v1` | `steer` | `prompt_invocation` |
 | Cursor SDK | session | owned SDK worker / `cursor-sdk.sdk-worker.v1` | `steer` | `prompt_invocation` |
 | Pi Durable | session | owned SDK worker / `pi-durable.sdk-worker.v1` | `steer` | `prompt_invocation` |
+| DeepSeek Harness (`dsh`) | session | private bridge plugin / `dsh.bridge.v1` | `steer` | `prompt_invocation` |
 
 ## Optional native SDK entries
 
@@ -325,6 +326,36 @@ it must not ship, retain, or automatically select the restored one-shot path.
 Do not fall back to `cursor-agent --print` or `opencode run`. Verify the
 unaffected backends and the capability probe before resuming rollout.
 
+
+## DeepSeek Harness (`dsh`)
+
+The `dsh` backend drives the installed `@deepseek-ai/dsh` through its own plugin
+host, not through its ACP server: ACP takes one prompt at a time, sends finished
+blocks only and reports no token usage. The approach follows
+[botiverse/oar](https://github.com/botiverse/oar/blob/main/docs/runtimes/dsh.md).
+
+Each session owns one `dsh --profile acp --patch <private file>` process. The
+patch turns the ACP protocol plugin off and inserts `adapters/dsh/worker.ts` as a
+plugin. It speaks the same NDJSON protocol as the owned SDK workers, preceded by a
+`{"ready":true}` line, and calls dsh's services (`agents`, `llm`,
+`sessionPersistence`). Both files live in a private temporary directory; no user
+file is changed.
+
+- Models are named `provider/model`. No model means dsh's own default.
+- Busy input uses `agent.steer`. Input the stopped turn never read is returned.
+- Resume needs the same folder. A missing session answers `reset_required`.
+- `DSH_PERMISSION_MODE` is `danger-full-access` unless the bot sets its own value,
+  because nobody can answer an approval prompt.
+- The additional session-log upload (`session-log-deepseek`) is off for these
+  sessions. Model requests still go to the chosen provider.
+- Recent-context discovery is not offered; dsh reports no session times.
+- Keys belong to dsh: its Models page (`dsh web`) or `DEEPSEEK_API_KEY`.
+- Starts wait for each other until the bridge is loaded, because releases before
+  0.3 rewrite their shared profile on every start.
+
+Checked against 0.2.2-rc.5 and 0.3.0-rc.4 on Linux with a simulated model. Run it
+against an installed copy with
+`ALOOK_DSH_BIN=<dsh> pnpm exec vitest run src/adapters/dsh/index.test.ts`.
 
 ## Antigravity CLI (`agy`)
 

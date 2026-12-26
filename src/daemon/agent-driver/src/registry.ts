@@ -10,6 +10,7 @@ import { AgyDriver } from "./adapters/agy/index.js";
 import { ClaudeDriver } from "./adapters/claude/index.js";
 import { CodexDriver } from "./adapters/codex/index.js";
 import { CursorDriver } from "./adapters/cursor/index.js";
+import { DshDriver } from "./adapters/dsh/index.js";
 import { GrokDriver } from "./adapters/grok/index.js";
 import { OpenCodeDriver } from "./adapters/opencode/index.js";
 import { PiDriver } from "./adapters/pi/index.js";
@@ -189,7 +190,7 @@ export function assertAdapterCompatibility(
   }
 }
 
-export const BUILTIN_BACKEND_IDS = ["claude", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable"] as const;
+export const BUILTIN_BACKEND_IDS = ["claude", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable", "dsh"] as const;
 
 const codexCapabilities = {
   modelSelection: "launchable", providerConfiguration: false, reasoningEffort: true, fastMode: true,
@@ -197,6 +198,10 @@ const codexCapabilities = {
 } as const;
 
 const capabilities = {
+  dsh: {
+    modelSelection: "launchable", providerConfiguration: false, reasoningEffort: true, fastMode: false,
+    disallowedTools: false, commandOverride: true, resume: "by_id", sessionLifetime: "persistent", midTurnDelivery: "steer", interrupt: true,
+  },
   qoder: {
     modelSelection: "launchable", providerConfiguration: false, reasoningEffort: true, fastMode: false,
     disallowedTools: false, commandOverride: true, resume: "by_id", sessionLifetime: "persistent", midTurnDelivery: "steer", interrupt: true,
@@ -255,6 +260,7 @@ export function createBuiltinAgentDriverRegistry(): AgentDriverRegistry<BuiltinB
     { id: "copilot", contractVersion: 2, capabilities: capabilities.copilot, createAdapter: () => new OptionalSdkDriver("copilot", "@github/copilot-sdk", copilotWorker, undefined, { kind: "native" }) },
     { id: "cursor-sdk", contractVersion: 2, capabilities: capabilities["cursor-sdk"], createAdapter: () => new OptionalSdkDriver("cursor-sdk", "@cursor/sdk", cursorSdkWorker) },
     { id: "pi-durable", contractVersion: 2, capabilities: capabilities["pi-durable"], createAdapter: () => new OptionalSdkDriver("pi-durable", "@earendil-works/pi-durable", piDurableWorker, undefined, { kind: "native" }) },
+    { id: "dsh", contractVersion: 2, capabilities: capabilities.dsh, createAdapter: () => new DshDriver() },
   ]);
 }
 

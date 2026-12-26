@@ -14,6 +14,7 @@ const backendLabels = new Map([
   ["agy", "Antigravity CLI"],
   ["qoder", "Qoder"],
   ["copilot", "GitHub Copilot"],
+  ["dsh", "DeepSeek Harness"],
 ])
 
 const compactBackendLabels = new Map([

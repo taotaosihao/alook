@@ -65,7 +65,8 @@ describe("getRuntimeLatestVersions", () => {
     const result = await getRuntimeLatestVersions({ kv, fetchFn, now: () => nowMs });
 
     // Never percent-encode '@' or '/' in scoped npm package paths (registry.npmjs.org returns 405 on %2F/latest).
-    expect(requestedUrls).toHaveLength(7);
+    expect(requestedUrls).toHaveLength(8);
+    expect(requestedUrls).toContain("https://registry.npmjs.org/@deepseek-ai/dsh/latest");
     expect(requestedUrls).toContain("https://registry.npmjs.org/@anthropic-ai/claude-code/latest");
     expect(requestedUrls).toContain("https://registry.npmjs.org/@openai/codex/latest");
     expect(requestedUrls).toContain("https://registry.npmjs.org/opencode-ai/latest");
