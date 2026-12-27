@@ -54,6 +54,7 @@ import { LocalSelfUploadCache } from "./local-self-upload-cache.js";
 import { createRecentContextPromptAppender } from "./recent-context-prompt.js";
 import { createRuntimeSelfHeal } from "./runtime-self-heal.js";
 import { RuntimeUpdater } from "./runtime-updater.js";
+import { loadSshTuiBotBindings } from "../ssh-tui/config-store.js";
 
 export {
   createRuntimeRawLineTap,
@@ -274,9 +275,24 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
   const voucherDir = join(opts.daemonDir ?? opts.fsmTraceDir ?? workingDirectoryBase, "vouchers");
   const broker = new CredentialBroker({ upstreamBaseUrl: opts.serverUrl, voucherDir });
   brokerRef = broker;
-  const daemonSessionFactory: SessionFactory = opts.sessionFactory ?? createBuiltinDaemonSessionFactory(onRuntimeRawLine, (agentId, text) => {
-    log.warn("runtime stderr", { agentId, message: scrubRuntimeErrorDiagnosticText(text).slice(0, 1_024) });
+  const sshTuiBindings = loadSshTuiBotBindings({
+    filePath: process.env.ALOOK_HOME
+      ? undefined
+      : join(workingDirectoryBase, "ssh-tui-bots.json"),
+    onWarning: (message) => log.warn(message),
   });
+  const daemonSessionFactory: SessionFactory = opts.sessionFactory ?? createBuiltinDaemonSessionFactory(
+    onRuntimeRawLine,
+    (agentId, text) => {
+      log.warn("runtime stderr", { agentId, message: scrubRuntimeErrorDiagnosticText(text).slice(0, 1_024) });
+    },
+    {
+      resolveBinding: (agentId) => sshTuiBindings.get(agentId),
+      serverUrl: opts.serverUrl,
+      piiFilterFor: (agentId) => async (text) => (await localPiiStore.filterWithResult(agentId, text)).text,
+      log,
+    },
+  );
   const syncEffectiveActivity = createEffectiveActivitySync({
     isStopping: () => stopping,
     telemetry,

@@ -43,6 +43,8 @@ export function toBuiltinBackendSelection(config: BuiltinRuntimeConfigInput): Bu
           disallowedTools: config.disallowedTools,
         },
       };
+    case "claude-ssh-tui":
+      return { backend: "claude-ssh-tui", config: { ...base, reasoningEffort: config.reasoningEffort } };
     case "codex-app":
     case "codex-cli":
       return {

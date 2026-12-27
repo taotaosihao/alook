@@ -3,6 +3,7 @@ import type {
   BackendUpdateCapability,
   BuiltinBackendId,
   ClaudeConfig,
+  ClaudeSshTuiConfig,
   CodexConfig,
   CursorConfig,
   GrokConfig,
@@ -23,7 +24,7 @@ import type {
 } from "../contract.js";
 import type { ProviderQuotaObservation, TokenUsageDelta, TokenUsageIdentity, TokenUsageModelDelta } from "../contract.js";
 
-export type BackendConfig = ClaudeConfig | CodexConfig | CursorConfig | GrokConfig | OpenCodeConfig | PiConfig | QoderConfig | CopilotConfig | CursorSdkConfig | PiDurableConfig | DshConfig;
+export type BackendConfig = ClaudeConfig | ClaudeSshTuiConfig | CodexConfig | CursorConfig | GrokConfig | OpenCodeConfig | PiConfig | QoderConfig | CopilotConfig | CursorSdkConfig | PiDurableConfig | DshConfig;
 
 export type WellKnownTransportKind =
   | "stdio_stream"

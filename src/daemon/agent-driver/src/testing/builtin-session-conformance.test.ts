@@ -55,6 +55,7 @@ const configs: { [Id in BuiltinBackendId]: ConfigOf<BuiltinBackendSpecs, Id> } =
   dsh: { model: { kind: "default" } },
   "pi-durable": { model: { kind: "named", name: "openai/fixture" }, provider: { kind: "default" } },
   claude: { model: { kind: "default" }, provider: { kind: "default" }, mode: "default" },
+  "claude-ssh-tui": { model: { kind: "default" } },
   "codex-app": { model: { kind: "default" }, mode: "default" },
   "codex-cli": { model: { kind: "default" }, mode: "default" },
   cursor: { model: { kind: "default" } },

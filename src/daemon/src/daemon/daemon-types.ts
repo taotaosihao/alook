@@ -14,6 +14,9 @@ import {
 import type { AgentBackend } from "../drivers/index.js";
 import { syncWorkspaceGuides } from "../drivers/workspace-guides.js";
 import type { Logger } from "../logger.js";
+import type { SshTuiBotBinding } from "../ssh-tui/config-store.js";
+import type { PiiTextFilter } from "../ssh-tui/message-sanitizer.js";
+import { openSshTuiBotSession } from "../ssh-tui/session-factory.js";
 import { createDaemonAgentDriverHost } from "../manager/agent-driver-host.js";
 import type { SessionFactory } from "../manager/index.js";
 import type { OpenWorkSessionFn } from "../work-threads/index.js";
@@ -249,11 +252,39 @@ export function buildBotRuntimeConfig(bot: Omit<DaemonBot, "id"> & { runtime: st
   });
 }
 
+export interface BuiltinSessionFactorySshTuiOptions {
+  readonly resolveBinding: (agentId: string) => SshTuiBotBinding | undefined;
+  readonly serverUrl?: string;
+  readonly piiFilterFor?: (agentId: string) => PiiTextFilter | undefined;
+  readonly log?: Logger;
+}
+
 export function createBuiltinDaemonSessionFactory(
   onRuntimeRawLine?: (agentId: string, line: string) => void,
   onRuntimeStderr?: (agentId: string, text: string) => void,
+  sshTui?: BuiltinSessionFactorySshTuiOptions,
 ): SessionFactory {
   return async ({ ctx, runtimeConfig, prepareDeliveryBatch }) => {
+    const sshBinding = sshTui?.resolveBinding(ctx.agentId);
+    if (runtimeConfig.runtime === "claude-ssh-tui" && !sshBinding) {
+      throw Object.assign(
+        new Error(`Bot ${ctx.agentId} uses claude-ssh-tui, but no local ssh-tui-bots.json entry was found for it`),
+        { code: "ssh_tui_not_configured" },
+      );
+    }
+    if (sshBinding) {
+      return openSshTuiBotSession({
+        ctx,
+        runtimeConfig,
+        binding: sshBinding,
+        serverUrl: sshTui?.serverUrl,
+        onRawLine: onRuntimeRawLine?.bind(null, ctx.agentId),
+        onRawStderr: onRuntimeStderr?.bind(null, ctx.agentId),
+        prepareDeliveryBatch,
+        piiFilter: sshTui?.piiFilterFor?.(ctx.agentId),
+        log: sshTui?.log,
+      });
+    }
     if (!ctx.credentialProxy?.preMintedVoucher?.clone) {
       syncWorkspaceGuides(ctx.workingDirectory);
     }

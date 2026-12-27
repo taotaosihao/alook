@@ -2,7 +2,7 @@ export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonObject | readonly JsonValue[];
 export type JsonObject = { readonly [key: string]: JsonValue };
 
-export type BuiltinBackendId = "claude" | "codex-app" | "codex-cli" | "cursor" | "grok" | "opencode" | "pi" | "agy" | "qoder" | "copilot" | "cursor-sdk" | "pi-durable" | "dsh";
+export type BuiltinBackendId = "claude" | "claude-ssh-tui" | "codex-app" | "codex-cli" | "cursor" | "grok" | "opencode" | "pi" | "agy" | "qoder" | "copilot" | "cursor-sdk" | "pi-durable" | "dsh";
 export type BackendInstallMethod = "npm" | "pnpm" | "brew" | "native" | "app_managed" | "unknown";
 export type BackendUpdateCapability = "supported" | "manual" | "app_managed";
 export type ReasoningEffort =
@@ -60,6 +60,31 @@ export type PiProvider =
 export interface BaseBackendConfig {
   readonly command?: string;
   readonly environment?: Readonly<Record<string, string>>;
+}
+
+export type ClaudeSshTuiPermissionMode = "acceptEdits" | "default" | "bypassPermissions";
+export type ClaudeSshTuiAutoAcceptMode = "single" | "session" | "off";
+
+export interface ClaudeSshTuiConfig extends BaseBackendConfig {
+  readonly model: ModelSelection;
+  readonly reasoningEffort?: ReasoningEffort;
+  readonly sshTarget?: string;
+  readonly remoteCwd?: string;
+  readonly remoteTmuxSession?: string;
+  readonly permissionMode?: ClaudeSshTuiPermissionMode;
+  readonly autoAcceptPrompts?: ClaudeSshTuiAutoAcceptMode;
+  readonly allowAutoAcceptTrust?: boolean;
+  readonly forwardEnvNames?: readonly string[];
+  readonly remoteEnv?: Readonly<Record<string, string>>;
+  readonly extraDeniedCommandPatterns?: readonly string[];
+  readonly sshConfigPath?: string;
+  readonly controlDir?: string;
+  readonly claudeConfigDir?: string;
+  readonly enterVerifyTimeoutMs?: number;
+  readonly maxEnterRetries?: number;
+  readonly popupPollIntervalMs?: number;
+  readonly popupSettleMs?: number;
+  readonly maxPopupRetries?: number;
 }
 
 export interface ClaudeConfig extends BaseBackendConfig {
@@ -136,6 +161,7 @@ export type FixedCapabilities<
 
 export type AgyCapabilities = FixedCapabilities<false, true, false, false, true, "steer", "persistent">;
 export type ClaudeCapabilities = FixedCapabilities<true, true, true, true, true, "steer", "persistent">;
+export type ClaudeSshTuiCapabilities = FixedCapabilities<false, true, false, false, true, "next_turn_queue", "persistent">;
 export type CodexCapabilities = FixedCapabilities<false, true, true, false, true, "steer", "persistent">;
 export type CursorCapabilities = FixedCapabilities<false, false, false, false, true, "steer", "persistent">;
 export type GrokCapabilities = FixedCapabilities<false, true, false, false, true, "safe_boundary_queue", "persistent">;
@@ -167,6 +193,7 @@ export interface BuiltinBackendSpecs {
   readonly "pi-durable": BackendTypeSpec<PiDurableConfig, PiDurableCapabilities, {}, never>;
   readonly agy: BackendTypeSpec<AgyConfig, AgyCapabilities, {}, never>;
   readonly claude: BackendTypeSpec<ClaudeConfig, ClaudeCapabilities, {}, never>;
+  readonly "claude-ssh-tui": BackendTypeSpec<ClaudeSshTuiConfig, ClaudeSshTuiCapabilities, {}, never>;
   readonly "codex-app": BackendTypeSpec<CodexConfig, CodexCapabilities, {}, never>;
   readonly "codex-cli": BackendTypeSpec<CodexConfig, CodexCapabilities, {}, never>;
   readonly cursor: BackendTypeSpec<CursorConfig, CursorCapabilities, {}, never>;

@@ -19,6 +19,7 @@ export type RuntimeUpdateCapability = z.infer<typeof RuntimeUpdateCapabilitySche
 
 export const KNOWN_RUNTIME_IDS = [
   "claude",
+  "claude-ssh-tui",
   "codex-app",
   "codex-cli",
   "cursor",
@@ -69,6 +70,7 @@ export const RUNTIME_LATEST_VERSION_SOURCES: Readonly<Record<KnownRuntimeId, Run
   cursor: { kind: "acp-registry", agentId: "cursor", url: ACP_REGISTRY_URL },
   dsh: { kind: "npm", packageName: "@deepseek-ai/dsh" },
   "codex-app": NONE,
+  "claude-ssh-tui": NONE,
   qoder: NONE,
   copilot: NONE,
   "cursor-sdk": NONE,

@@ -2,6 +2,7 @@ import { translatePublic as translate } from "@/lib/i18n/public"
 
 const backendLabels = new Map([
   ["claude", "Claude"],
+  ["claude-ssh-tui", "Claude SSH TUI"],
   ["codex-app", "Codex App"],
   ["codex-cli", "Codex CLI"],
   ["cursor", "Cursor"],
@@ -21,6 +22,7 @@ const compactBackendLabels = new Map([
   ["codex", "Codex"],
   ["codex-app", "Codex"],
   ["claude", "Claude"],
+  ["claude-ssh-tui", "Claude SSH"],
   ["gemini", "Gemini"],
   ["opencode", "OpenCode"],
 ])

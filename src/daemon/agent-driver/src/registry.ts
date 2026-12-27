@@ -8,6 +8,7 @@ import type {
 } from "./contract.js";
 import { AgyDriver } from "./adapters/agy/index.js";
 import { ClaudeDriver } from "./adapters/claude/index.js";
+import { ClaudeSshTuiDriver } from "./adapters/claude-ssh-tui/index.js";
 import { CodexDriver } from "./adapters/codex/index.js";
 import { CursorDriver } from "./adapters/cursor/index.js";
 import { DshDriver } from "./adapters/dsh/index.js";
@@ -190,7 +191,7 @@ export function assertAdapterCompatibility(
   }
 }
 
-export const BUILTIN_BACKEND_IDS = ["claude", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable", "dsh"] as const;
+export const BUILTIN_BACKEND_IDS = ["claude", "claude-ssh-tui", "codex-app", "codex-cli", "cursor", "grok", "opencode", "pi", "agy", "qoder", "copilot", "cursor-sdk", "pi-durable", "dsh"] as const;
 
 const codexCapabilities = {
   modelSelection: "launchable", providerConfiguration: false, reasoningEffort: true, fastMode: true,
@@ -226,6 +227,10 @@ const capabilities = {
     modelSelection: "launchable", providerConfiguration: true, reasoningEffort: true, fastMode: true,
     disallowedTools: true, commandOverride: true, resume: "by_id", sessionLifetime: "persistent", midTurnDelivery: "steer", interrupt: true,
   },
+  "claude-ssh-tui": {
+    modelSelection: "launchable", providerConfiguration: false, reasoningEffort: true, fastMode: false,
+    disallowedTools: false, commandOverride: true, resume: "by_id", sessionLifetime: "persistent", midTurnDelivery: "next_turn_queue", interrupt: true,
+  },
   "codex-app": codexCapabilities,
   "codex-cli": codexCapabilities,
   cursor: {
@@ -249,6 +254,7 @@ const capabilities = {
 export function createBuiltinAgentDriverRegistry(): AgentDriverRegistry<BuiltinBackendSpecs> {
   return createAgentDriverRegistry<BuiltinBackendSpecs>([
     { id: "claude", contractVersion: 2, capabilities: capabilities.claude, createAdapter: () => new ClaudeDriver() },
+    { id: "claude-ssh-tui", contractVersion: 2, capabilities: capabilities["claude-ssh-tui"], createAdapter: () => new ClaudeSshTuiDriver() },
     { id: "codex-app", contractVersion: 2, capabilities: capabilities["codex-app"], createAdapter: () => new CodexDriver("codex-app") },
     { id: "codex-cli", contractVersion: 2, capabilities: capabilities["codex-cli"], createAdapter: () => new CodexDriver("codex-cli") },
     { id: "cursor", contractVersion: 2, capabilities: capabilities.cursor, createAdapter: () => new CursorDriver() },

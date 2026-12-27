@@ -213,7 +213,7 @@ const MANAGER_EVENTS = [...Object.entries(CURRENT_MANAGER_EVENTS).flatMap(([name
 const MANAGER_EFFECTS = [...Object.entries(CURRENT_MANAGER_EFFECTS).flatMap(([name, disposition]) => disposition === "include" ? [name] : []), ...HISTORICAL_MANAGER_EFFECTS];
 const AGENT_STATUSES = ["idle", "starting", "running", "stopping"] as const;
 const DELIVERY_PHASES = ["idle", "admission_wait", "steering", "next_turn_queued", "compacting", "reviewing", "tool_wait", "working"] as const;
-const RESUME_OUTCOMES = ["not_requested", "pending", "resumed", "unverified", "reset_required", "failed"] as const;
+const RESUME_OUTCOMES = ["not_requested", "pending", "resumed", "forked", "unverified", "reset_required", "failed"] as const;
 const TERMINAL_OWNER_KINDS = ["transport_request", "vendor_message", "prompt_invocation", "lane_generation"] as const;
 const TERMINATION_CAUSES = ["runtime_error", "killed_stalled", "other"] as const;
 const SPAWN_FAILURE_REASONS = ["ENOENT", "handshake_timeout", "pre_handshake_exit", "spawn_threw", "other"] as const;

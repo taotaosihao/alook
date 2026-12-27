@@ -1,5 +1,5 @@
 import { useId, type ComponentPropsWithoutRef } from "react";
-import { Monitor } from "lucide-react";
+import { Monitor, Terminal } from "lucide-react";
 
 type LogoProps = { className: string; monochrome: boolean };
 
@@ -194,6 +194,13 @@ export function ProviderLogo({
   switch (provider) {
     case "claude":
       return <ClaudeLogo className={className} monochrome={monochrome} />;
+    case "claude-ssh-tui":
+      return (
+        <span className={`relative inline-flex items-center justify-center ${className}`} data-provider-logo="claude-ssh-tui">
+          <ClaudeLogo className="h-full w-full" monochrome={monochrome} />
+          <Terminal className="bg-background text-foreground absolute -right-0.5 -bottom-0.5 h-[55%] w-[55%] rounded-xs p-px" aria-hidden="true" />
+        </span>
+      );
     case "openai":
       return <OpenAILogo className={className} aria-hidden="true" />;
     case "codex":

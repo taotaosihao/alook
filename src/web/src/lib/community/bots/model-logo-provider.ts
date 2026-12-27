@@ -5,6 +5,7 @@ const SNAPSHOT_DATE_SUFFIX_RE = /-\d{8}$/
 
 const KNOWN_PROVIDER_LOGOS = new Set([
   "claude",
+  "claude-ssh-tui",
   "openai",
   "codex",
   "codex-app",
