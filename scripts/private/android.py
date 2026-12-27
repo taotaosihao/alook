@@ -118,6 +118,7 @@ activity.write_text(
             else if (view.url != target) view.loadUrl(target)
         }
         AndroidMachine.resume(this)
+        RuntimeService.maybeAutoStart(this)
         if (getSharedPreferences("phone_rules", 0).getBoolean("enabled", false) && PhoneControlService.canNotify(this)) startForegroundService(android.content.Intent(this, PhoneRuleService::class.java))'''
     )
     .replace(

@@ -1,9 +1,11 @@
 package ai.alook.android
 
 import android.app.*
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import kotlinx.coroutines.channels.Channel
@@ -12,12 +14,50 @@ import org.json.JSONArray
 
 class RuntimeService : Service() {
     companion object {
+        private const val PREFS = "local_runtime"
+        private const val KEY_AUTO_START = "auto_start"
         @Volatile var inventory = ""
             private set
         @Volatile var running = false
             private set
         @Volatile var status = "已停止"
             private set
+        @Volatile var manuallyStopped = false
+            private set
+        @Volatile private var lastAutoStartAttemptMs = 0L
+
+        fun autoStartEnabled(context: Context): Boolean =
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_START, true)
+
+        fun setAutoStartEnabled(context: Context, enabled: Boolean) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_AUTO_START, enabled).apply()
+            if (enabled) manuallyStopped = false
+        }
+
+        fun markManuallyStopped() {
+            manuallyStopped = true
+        }
+
+        fun maybeAutoStart(context: Context): Boolean {
+            val app = context.applicationContext
+            val now = System.currentTimeMillis()
+            val shouldStart = shouldAutoStartRuntime(
+                autoStartEnabled = autoStartEnabled(app),
+                running = running,
+                manuallyStopped = manuallyStopped,
+                linuxInstalled = PhoneLinux(app).installed,
+                hasPairing = AndroidMachine.hasPairing(app),
+                nowMs = now,
+                lastAttemptMs = lastAutoStartAttemptMs,
+            )
+            if (!shouldStart) return false
+            lastAutoStartAttemptMs = now
+            return runCatching {
+                context.startForegroundService(Intent(context, RuntimeService::class.java).setAction("start"))
+            }.isSuccess
+        }
     }
     private val scope = MainScope()
     private var job: Job? = null
@@ -27,6 +67,7 @@ class RuntimeService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val mode = intent?.action ?: "start"
+        manuallyStopped = false
         val channel = "local-codex"
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(channel, "本机运行环境", NotificationManager.IMPORTANCE_LOW))
@@ -35,33 +76,62 @@ class RuntimeService : Service() {
             .setContentTitle("本机运行环境").setContentText("点此查看或停止本机服务").setContentIntent(open).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(8314, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(8314, notification)
+        if (mode == "restart" && job?.isActive == true) {
+            val previous = job
+            running = true
+            status = "正在应用新配置并重启"
+            val next = scope.launch(start = CoroutineStart.LAZY) {
+                previous?.cancel()
+                withContext(Dispatchers.IO) {
+                    process?.let { child ->
+                        if (child.isAlive) {
+                            child.destroy()
+                            if (!child.waitFor(5, TimeUnit.SECONDS)) linux.cancel()
+                        }
+                    }
+                }
+                previous?.join()
+                runManaged("start")
+            }
+            job = next
+            next.start()
+            return START_NOT_STICKY
+        }
         if (job?.isActive == true) return START_NOT_STICKY
         running = true
         status = "正在准备运行环境"
-        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                withContext(Dispatchers.IO) {
-                    try {
-                        runHost(mode)
-                    } finally {
-                        process?.let { child ->
-                            if (child.isAlive) {
-                                child.destroy()
-                                if (!child.waitFor(7, TimeUnit.SECONDS)) linux.cancel()
-                            }
+        val next = scope.launch(start = CoroutineStart.LAZY) {
+            runManaged(if (mode == "restart") "start" else mode)
+        }
+        job = next
+        next.start()
+        return START_NOT_STICKY
+    }
+
+    private suspend fun runManaged(mode: String) {
+        try {
+            withContext(Dispatchers.IO) {
+                try {
+                    runHost(mode)
+                } finally {
+                    process?.let { child ->
+                        if (child.isAlive) {
+                            child.destroy()
+                            if (!child.waitFor(7, TimeUnit.SECONDS)) linux.cancel()
                         }
-                        process = null
                     }
+                    process = null
                 }
-            } catch (error: Exception) {
-                if (isActive) status = "未完成 · $status · ${error.message?.take(140) ?: error.javaClass.simpleName}"
-            } finally {
-                if (!isActive) status = "已停止"
+            }
+        } catch (error: Exception) {
+            if (coroutineContext.isActive) status = "未完成 · $status · ${error.message?.take(140) ?: error.javaClass.simpleName}"
+        } finally {
+            if (job === coroutineContext[Job]) {
+                if (!coroutineContext.isActive) status = "已停止"
                 running = false
                 stopSelf()
             }
         }
-        return START_NOT_STICKY
     }
 
     private suspend fun runHost(mode: String) {
@@ -75,6 +145,10 @@ class RuntimeService : Service() {
         if (mode == "install") {
             status = "正在安装 Codex CLI"
             linux.run("npm install -g @openai/codex@0.173.0 --no-audit --no-fund && codex --version")
+        }
+        if (mode == "install-dsh") {
+            status = "正在安装 DeepSeek Harness (dsh)"
+            linux.run("npm install -g @deepseek-ai/dsh --no-audit --no-fund && dsh --version")
         }
         if (mode == "login") {
             status = "正在获取设备码"
@@ -100,12 +174,12 @@ class RuntimeService : Service() {
             return
         }
         if (mode == "check") {
-            status = linux.run("node -v; python3 -V; alook daemon list; if command -v codex >/dev/null; then codex --version; fi").trim()
+            status = linux.run("node -v; python3 -V; alook daemon list; if command -v codex >/dev/null; then codex --version; fi; if command -v dsh >/dev/null; then printf 'dsh '; dsh --version; fi").trim()
             return
         }
         status = "连接原 Android Machine"
         withContext(Dispatchers.Main) { AndroidMachine.resume(this@RuntimeService) }
-        val session = withTimeoutOrNull(15000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
+        val session = withTimeoutOrNull(30000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
         checkNotNull(session) { "请先在「这台手机」中连接设备" }
         status = "正在探测 Linux 中的 Agent"
         val endpoint = account.endpoint
@@ -168,8 +242,28 @@ class RuntimeService : Service() {
     }
 }
 
+internal fun shouldAutoStartRuntime(
+    autoStartEnabled: Boolean,
+    running: Boolean,
+    manuallyStopped: Boolean,
+    linuxInstalled: Boolean,
+    hasPairing: Boolean,
+    nowMs: Long,
+    lastAttemptMs: Long,
+    cooldownMs: Long = 60_000L,
+): Boolean = autoStartEnabled && !running && !manuallyStopped && linuxInstalled && hasPairing &&
+    (lastAttemptMs == 0L || nowMs - lastAttemptMs >= cooldownMs)
+
 internal fun linuxInventory(items: JSONArray): String =
     (0 until items.length()).map { items.getJSONObject(it) }
         .filter { it.optString("status") == "healthy" }
-        .joinToString("\n") { it.optString("version").ifBlank { it.getString("id") } }
+        .joinToString("\n") { item ->
+            val id = item.optString("id")
+            val version = item.optString("version")
+            when {
+                version.isBlank() -> id
+                id.isBlank() || version.contains(id, ignoreCase = true) -> version
+                else -> "$id · $version"
+            }
+        }
         .ifBlank { "尚未检测到 Agent CLI" }

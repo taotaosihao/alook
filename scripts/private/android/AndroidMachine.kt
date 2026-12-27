@@ -45,6 +45,8 @@ internal object AndroidMachine {
 
     fun authorized() = owner.isNotEmpty() && login?.current() == true
     fun online() = connectedToServer && authorized()
+    fun hasPairing(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(keyName, Context.MODE_PRIVATE).all.isNotEmpty()
 
     class DeviceFileSession(
         val machineId: String,

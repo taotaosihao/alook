@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.InputStream
+import java.net.URI
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -20,6 +21,227 @@ import kotlinx.coroutines.sync.withLock
 
 internal const val UBUNTU_IMAGE = "ubuntu-base-24.04.4-base-arm64.tar.gz"
 internal const val UBUNTU_SHA256 = "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2"
+internal const val NODE_VERSION = "v24.24.0"
+internal const val NODE_SHA256 = "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
+internal const val DSH_OFFICIAL_BASE_URL = "https://api.deepseek.com/anthropic"
+internal const val DSH_CUSTOM_KEY_ENV = "ALOOK_CUSTOM_API_KEY"
+internal val DSH_CUSTOM_APIS = listOf(
+    "openai-completions",
+    "openai-responses",
+    "anthropic-messages",
+    "google-generative-ai",
+)
+private const val DSH_PATCH_BEGIN = "# BEGIN ALOOK-MANAGED-DSH-PROVIDER"
+private const val DSH_PATCH_END = "# END ALOOK-MANAGED-DSH-PROVIDER"
+
+internal data class DshCustomProvider(
+    val api: String,
+    val baseUrl: String,
+    val models: List<String>,
+)
+
+private fun isLocalOrPrivateHost(host: String): Boolean {
+    if (host == "localhost" || host == "127.0.0.1") return true
+    val parts = host.split('.').mapNotNull { it.toIntOrNull() }
+    if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+    val (a, b) = parts
+    return a == 10 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 100 && b in 64..127)
+}
+
+internal fun normalizeDshBaseUrl(input: String): String {
+    val raw = input.trim()
+    if (raw.isEmpty()) return ""
+    val uri = URI(raw)
+    val host = uri.host?.lowercase() ?: throw IllegalArgumentException("missing host")
+    require(host.matches(Regex("[a-z0-9.-]+")))
+    val scheme = uri.scheme?.lowercase() ?: throw IllegalArgumentException("missing scheme")
+    require(scheme == "https" || (scheme == "http" && isLocalOrPrivateHost(host)))
+    require(uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null)
+    require(uri.port == -1 || uri.port in 1..65535)
+    val defaultPort = if (scheme == "https") 443 else 80
+    val path = uri.normalize().rawPath.trimEnd('/')
+    return "$scheme://$host" + (if (uri.port in listOf(-1, defaultPort)) "" else ":${uri.port}") + path
+}
+
+internal fun parseDshModelIds(input: String): List<String> {
+    val models = input.split(Regex("[\\s,，;]+")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    require(models.isNotEmpty() && models.all { it.matches(Regex("[A-Za-z0-9._:/@+-]{1,128}")) })
+    return models
+}
+
+private fun validateEnvSecret(value: String): String {
+    val key = value.trim()
+    require(key.isNotEmpty() && key.none { it.isWhitespace() || it.isISOControl() || it == '#' || it == '"' || it == '\'' })
+    return key
+}
+
+internal fun parseEnvMap(text: String): Map<String, String> {
+    val map = linkedMapOf<String, String>()
+    for (line in text.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+        val idx = trimmed.indexOf('=')
+        if (idx <= 0) continue
+        val name = trimmed.substring(0, idx).trim()
+        val value = trimmed.substring(idx + 1).trim().removeSurrounding("\"").removeSurrounding("'")
+        if (name.isNotEmpty() && value.isNotEmpty()) map[name] = value
+    }
+    return map
+}
+
+internal fun upsertEnvValues(existing: String, updates: Map<String, String?>): String {
+    val managed = updates.keys
+    val kept = existing.lineSequence().filter { line ->
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) return@filter true
+        val idx = trimmed.indexOf('=')
+        if (idx <= 0) return@filter true
+        trimmed.substring(0, idx).trim() !in managed
+    }.toList().dropLastWhile { it.isBlank() }
+    val appended = updates.entries.mapNotNull { (k, v) -> v?.let { "$k=$it" } }
+    val all = kept + appended
+    return if (all.isEmpty()) "" else all.joinToString("\n") + "\n"
+}
+
+internal fun parseDshEnv(text: String): Pair<String?, String?> {
+    val map = parseEnvMap(text)
+    return map["DEEPSEEK_API_KEY"] to map["DEEPSEEK_BASE_URL"]
+}
+
+internal fun mergeDshEnv(existing: String, apiKey: String, baseUrl: String = ""): String {
+    val key = validateEnvSecret(apiKey)
+    val url = normalizeDshBaseUrl(baseUrl)
+    return upsertEnvValues(existing, linkedMapOf("DEEPSEEK_API_KEY" to key, "DEEPSEEK_BASE_URL" to url.ifEmpty { null }))
+}
+
+internal fun removeDshEnvKeys(existing: String): String =
+    upsertEnvValues(existing, mapOf("DEEPSEEK_API_KEY" to null, "DEEPSEEK_BASE_URL" to null))
+
+private fun stripDshCustomProviderPatch(existing: String): String {
+    val kept = mutableListOf<String>()
+    var skipping = false
+    for (line in existing.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed == DSH_PATCH_BEGIN) {
+            skipping = true
+            continue
+        }
+        if (skipping) {
+            if (trimmed == DSH_PATCH_END) skipping = false
+            continue
+        }
+        kept.add(line)
+    }
+    val nonTrivial = kept.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+    if (nonTrivial.isEmpty() || nonTrivial == listOf("[]")) return ""
+    return kept.dropLastWhile { it.isBlank() }.joinToString("\n")
+}
+
+internal fun upsertDshCustomProviderPatch(existing: String, provider: DshCustomProvider): String {
+    require(provider.api in DSH_CUSTOM_APIS)
+    val url = normalizeDshBaseUrl(provider.baseUrl)
+    require(url.isNotEmpty())
+    val models = parseDshModelIds(provider.models.joinToString(","))
+    val block = buildString {
+        appendLine(DSH_PATCH_BEGIN)
+        appendLine("- insert:")
+        appendLine("    - id: alook-custom-provider")
+        appendLine("      name: '@deepseek-ai/dsh-llm-pi-ai/provider'")
+        appendLine("      config:")
+        appendLine("        provider: custom")
+        appendLine("        displayName: Custom Provider")
+        appendLine("        apiKeyEnv: $DSH_CUSTOM_KEY_ENV")
+        appendLine("        api: ${provider.api}")
+        appendLine("        baseURL: \"$url\"")
+        appendLine("        models:")
+        for (model in models) {
+            appendLine("          - id: \"$model\"")
+            appendLine("            name: \"$model\"")
+        }
+        appendLine("- id: agent-default-model")
+        appendLine("  config:")
+        appendLine("    provider: custom")
+        appendLine("    model: \"${models.first()}\"")
+        append(DSH_PATCH_END)
+    }
+    val prefix = stripDshCustomProviderPatch(existing)
+    return if (prefix.isEmpty()) "$block\n" else "$prefix\n$block\n"
+}
+
+internal fun removeDshCustomProviderPatch(existing: String): String {
+    val prefix = stripDshCustomProviderPatch(existing)
+    return if (prefix.isEmpty()) "[]\n" else "$prefix\n"
+}
+
+internal fun parseDshCustomProvider(yaml: String): DshCustomProvider? {
+    val lines = mutableListOf<String>()
+    var active = false
+    for (line in yaml.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed == DSH_PATCH_BEGIN) {
+            active = true
+            continue
+        }
+        if (trimmed == DSH_PATCH_END) break
+        if (active) lines.add(trimmed)
+    }
+    if (!active) return null
+    var api: String? = null
+    var baseUrl: String? = null
+    val models = mutableListOf<String>()
+    for (line in lines) {
+        when {
+            line.startsWith("api:") -> api = line.removePrefix("api:").trim().removeSurrounding("\"").removeSurrounding("'")
+            line.startsWith("baseURL:") -> baseUrl = line.removePrefix("baseURL:").trim().removeSurrounding("\"").removeSurrounding("'")
+            line.startsWith("- id:") -> {
+                val id = line.removePrefix("- id:").trim().removeSurrounding("\"").removeSurrounding("'")
+                if (id != "alook-custom-provider" && id != "agent-default-model" && id.isNotEmpty()) models.add(id)
+            }
+        }
+    }
+    if (api == null || baseUrl == null || models.isEmpty()) return null
+    return DshCustomProvider(api, baseUrl, models)
+}
+
+internal fun nodeActivationScript(nodeVersion: String, daemonVersion: String): String = """
+    cd /opt/alook
+    target="node-$nodeVersion"
+    prev=""
+    if [ -L node ]; then
+      link=${'$'}(readlink node)
+      if [ "${'$'}link" != "${'$'}target" ] && [ -d "${'$'}link" ]; then prev="${'$'}link"; fi
+    elif [ -d node ]; then
+      prev="node-legacy-${'$'}${'$'}"
+      mv node "${'$'}prev"
+    fi
+    ln -sfn "${'$'}target" node
+    if [ -n "${'$'}prev" ] && [ -d "${'$'}prev/lib/node_modules" ]; then
+      for pkg in "${'$'}prev"/lib/node_modules/*; do
+        [ -e "${'$'}pkg" ] || continue
+        base=${'$'}(basename "${'$'}pkg")
+        case "${'$'}base" in npm|corepack) continue ;; esac
+        if [ ! -e "${'$'}target/lib/node_modules/${'$'}base" ]; then
+          mv "${'$'}pkg" "${'$'}target/lib/node_modules/${'$'}base"
+        fi
+      done
+    fi
+    if [ -n "${'$'}prev" ] && [ -d "${'$'}prev/bin" ]; then
+      for bin in "${'$'}prev"/bin/*; do
+        [ -e "${'$'}bin" ] || [ -L "${'$'}bin" ] || continue
+        base=${'$'}(basename "${'$'}bin")
+        case "${'$'}base" in node|npm|npx|corepack|alook) continue ;; esac
+        if [ ! -e "${'$'}target/bin/${'$'}base" ] && [ ! -L "${'$'}target/bin/${'$'}base" ]; then
+          mv "${'$'}bin" "${'$'}target/bin/${'$'}base"
+        fi
+      done
+    fi
+    if [ -n "${'$'}prev" ] && [ "${'$'}prev" != "${'$'}target" ]; then
+      rm -rf "${'$'}prev"
+    fi
+    ln -sfn "daemon-$daemonVersion" current
+    chmod +x current/dist/cli/index.js
+    ln -sfn /opt/alook/current/dist/cli/index.js node/bin/alook
+""".trimIndent()
 internal fun linuxArgs(root: File, work: File, args: List<String>, profile: File? = null): List<String> =
     listOf("-r", root.path) + (profile?.let { listOf("-b", "${it.path}:/opt/alook/profile") } ?: emptyList()) + listOf("-b", "/dev:/dev", "-b", "/proc:/proc", "-b", "/sys:/sys", "-b", "${work.path}:/work", "--", "/usr/bin/env", "-i", "HOME=/root", "LANG=C.UTF-8", "PATH=/opt/alook/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "TMPDIR=/tmp", "/bin/sh", "-ec", "cd /work; exec \"\$@\"", "linux") + args
 internal fun linuxDns(servers: List<String>) = servers.filter { it.matches(Regex("[0-9a-fA-F:.]+")) }.distinct().joinToString("") { "nameserver $it\n" }
@@ -161,8 +383,89 @@ internal class PhoneLinux(private val context: Context) : AutoCloseable {
     suspend fun run(text: String): String = operations.withLock { check(installed); dns(); execute(listOf(launcher.path) + linuxArgs(root, work, listOf("sh", "-ec", text))) }
 
     private val agentDir = File(root, "opt/alook")
-    val prepared get() = File(agentDir, "node/bin/node").isFile && File(agentDir, "daemon-${BuildConfig.VERSION_NAME}/dist/cli/index.js").isFile
+    private val nodeDir get() = File(agentDir, "node-$NODE_VERSION")
+    private val daemonEntry get() = File(agentDir, "daemon-${BuildConfig.VERSION_NAME}/dist/cli/index.js")
+    private val nodeReady get() = File(nodeDir, "bin/node").isFile &&
+        runCatching { File(agentDir, "node").canonicalFile == nodeDir.canonicalFile }.getOrDefault(false)
+    val prepared get() = nodeReady && daemonEntry.isFile
     val hasCodex get() = File(agentDir, "node/bin/codex").exists() || File(root,"usr/local/bin/codex").exists()
+    val hasDsh get() = File(agentDir, "node/bin/dsh").exists() || File(root,"usr/local/bin/dsh").exists()
+    private val dshEnvFile get() = File(root, "root/.dsh/.env")
+    private val dshPatchFile get() = File(root, "root/.dsh/cordis.patch.yml")
+    val hasDshKey get() = runCatching { parseDshEnv(dshEnvFile.readText()).first != null }.getOrDefault(false)
+    val dshBaseUrl get() = runCatching { parseDshEnv(dshEnvFile.readText()).second }.getOrNull()
+    val hasDshCustomKey get() = runCatching { parseEnvMap(dshEnvFile.readText())[DSH_CUSTOM_KEY_ENV] != null }.getOrDefault(false)
+    val dshCustomProvider get() = runCatching { parseDshCustomProvider(dshPatchFile.readText()) }.getOrNull()
+
+    private fun writePrivateFile(target: File, content: String) {
+        val dir = target.parentFile!!
+        dir.mkdirs()
+        dir.setReadable(false, false); dir.setReadable(true, true)
+        dir.setWritable(false, false); dir.setWritable(true, true)
+        dir.setExecutable(false, false); dir.setExecutable(true, true)
+        val temp = File.createTempFile("dsh-", ".tmp", dir)
+        try {
+            temp.setReadable(false, false); temp.setReadable(true, true)
+            temp.setWritable(false, false); temp.setWritable(true, true)
+            temp.writeText(content)
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
+    fun saveDshEnv(apiKey: String?, baseUrl: String = "", deactivateCustom: Boolean = false) {
+        check(installed) { "请先安装 Ubuntu" }
+        val existing = runCatching { dshEnvFile.readText() }.getOrDefault("")
+        val updates = linkedMapOf<String, String?>()
+        val trimmedKey = apiKey?.trim().orEmpty()
+        if (trimmedKey.isNotEmpty()) {
+            updates["DEEPSEEK_API_KEY"] = validateEnvSecret(trimmedKey)
+        } else {
+            require(parseDshEnv(existing).first != null) { "请填写 API Key" }
+        }
+        val normalizedUrl = normalizeDshBaseUrl(baseUrl)
+        updates["DEEPSEEK_BASE_URL"] = normalizedUrl.ifEmpty { null }
+        writePrivateFile(dshEnvFile, upsertEnvValues(existing, updates))
+        if (deactivateCustom && dshPatchFile.isFile) {
+            val patch = removeDshCustomProviderPatch(runCatching { dshPatchFile.readText() }.getOrDefault(""))
+            writePrivateFile(dshPatchFile, patch)
+        }
+    }
+
+    fun saveDshCustomProvider(api: String, baseUrl: String, modelsText: String, apiKey: String?) {
+        check(installed) { "请先安装 Ubuntu" }
+        val existingEnv = runCatching { dshEnvFile.readText() }.getOrDefault("")
+        val trimmedKey = apiKey?.trim().orEmpty()
+        if (trimmedKey.isNotEmpty()) {
+            val validKey = validateEnvSecret(trimmedKey)
+            writePrivateFile(dshEnvFile, upsertEnvValues(existingEnv, mapOf(DSH_CUSTOM_KEY_ENV to validKey)))
+        } else {
+            require(parseEnvMap(existingEnv)[DSH_CUSTOM_KEY_ENV] != null) { "请填写 API Key" }
+        }
+        val provider = DshCustomProvider(api, normalizeDshBaseUrl(baseUrl), parseDshModelIds(modelsText))
+        val existingPatch = runCatching { dshPatchFile.readText() }.getOrDefault("")
+        writePrivateFile(dshPatchFile, upsertDshCustomProviderPatch(existingPatch, provider))
+    }
+
+    fun deactivateDshCustomProvider() {
+        if (!dshPatchFile.isFile) return
+        val patch = removeDshCustomProviderPatch(runCatching { dshPatchFile.readText() }.getOrDefault(""))
+        writePrivateFile(dshPatchFile, patch)
+    }
+
+    fun clearDshCustomProvider() {
+        deactivateDshCustomProvider()
+        if (!dshEnvFile.isFile) return
+        val content = upsertEnvValues(runCatching { dshEnvFile.readText() }.getOrDefault(""), mapOf(DSH_CUSTOM_KEY_ENV to null))
+        if (content.isEmpty()) dshEnvFile.delete() else writePrivateFile(dshEnvFile, content)
+    }
+
+    fun clearDshEnv() {
+        if (!dshEnvFile.isFile) return
+        val content = removeDshEnvKeys(runCatching { dshEnvFile.readText() }.getOrDefault(""))
+        if (content.isEmpty()) dshEnvFile.delete() else writePrivateFile(dshEnvFile, content)
+    }
 
     suspend fun prepareDaemon() = operations.withLock { withContext(Dispatchers.IO) {
         check(installed) { "请先安装 Ubuntu" }
@@ -182,22 +485,22 @@ internal class PhoneLinux(private val context: Context) : AutoCloseable {
             execute(listOf(launcher.path) + linuxArgs(root,work,listOf("sh","-ec",script,"install",guest,strip.toString(),destination)))
         }
         try {
-            if (!File(agentDir, "node/bin/node").isFile) {
-                val url = "https://nodejs.org/dist/v22.22.0/node-v22.22.0-linux-arm64.tar.gz"
+            if (!File(nodeDir, "bin/node").isFile) {
+                val url = "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-linux-arm64.tar.gz"
                 val call = OkHttpClient().newCall(Request.Builder().url(url).build())
                 download = call
                 call.execute().use {
                     check(it.isSuccessful) { "Node 下载失败 · HTTP ${it.code}" }
-                    verifyLinuxArchive(it.body.byteStream(), archive, "25ba95dfb96871fa2ef977f11f95ea90818c8fa15c0f2110771db08d4ba423be") { ensureActive() }
+                    verifyLinuxArchive(it.body.byteStream(), archive, NODE_SHA256) { ensureActive() }
                 }
-                unpack("node",1)
+                unpack("node-$NODE_VERSION",1)
             }
-            if (!prepared) {
+            if (!daemonEntry.isFile) {
                 context.assets.open("alook-daemon.tgz").use { input -> archive.outputStream().use { input.copyTo(it) } }
                 unpack("daemon-${BuildConfig.VERSION_NAME}",0)
             }
             execute(listOf(launcher.path) + linuxArgs(root,work,listOf("sh","-ec",
-                "cd /opt/alook && ln -sfn daemon-${BuildConfig.VERSION_NAME} current && chmod +x current/dist/cli/index.js && ln -sfn /opt/alook/current/dist/cli/index.js node/bin/alook && node -v && alook daemon list")))
+                nodeActivationScript(NODE_VERSION, BuildConfig.VERSION_NAME) + "\nnode -v && alook daemon list")))
         } finally { download = null; archive.delete() }
     } }
 
