@@ -142,9 +142,11 @@ export function handleAdapterEvent<Specs, Id extends BackendId<Specs>>(
       if (ctx.launch.resumeSessionId && ctx.resumeOutcome === "pending") {
         ctx.resumeOutcome = event.acquisition?.status === "resumed" && event.sessionId === ctx.launch.resumeSessionId
           ? "resumed"
-          : event.sessionId !== ctx.launch.resumeSessionId
-            ? "failed"
-            : "unverified";
+          : event.acquisition?.status === "forked" && event.sessionId !== ctx.launch.resumeSessionId
+            ? "forked"
+            : event.sessionId !== ctx.launch.resumeSessionId
+              ? "failed"
+              : "unverified";
       }
       if (ctx.backendSessionId !== event.sessionId) {
         ctx.backendSessionId = event.sessionId;

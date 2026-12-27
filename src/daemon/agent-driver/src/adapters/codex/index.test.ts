@@ -709,6 +709,47 @@ describe("CodexDriver initial-prompt delivery", () => {
   });
 });
 
+describe("CodexDriver active-writer recovery", () => {
+  const conflict = (id: number, threadId = "th_prior") => JSON.stringify({
+    jsonrpc: "2.0", id, error: { code: -32600, message: `thread ${threadId} already has an active writer` },
+  });
+
+  it("forks only the explicitly locked thread and sends the prompt once after the fork response", async () => {
+    const { driver, proc } = await spawnReadyCodex(undefined, { config: { sessionId: "th_prior" } });
+    const resume = rpcWrites(proc, "thread/resume")[0]!;
+    expect(driver.normalizeLine(conflict(resume.id))).toEqual([expect.objectContaining({ kind: "runtime_diagnostic" })]);
+    const forks = rpcWrites(proc, "thread/fork");
+    expect(forks).toHaveLength(1);
+    expect(forks[0]!.params).toMatchObject({ threadId: "th_prior", cwd: resume.params.cwd, excludeTurns: true, ephemeral: false, deferGoalContinuation: true });
+    expect(rpcWrites(proc, "thread/start")).toEqual([]);
+    expect(driver.normalizeLine(threadStartedNotif("th_child"))).toEqual([]);
+    expect(rpcWrites(proc, "turn/start")).toEqual([]);
+    const result = JSON.stringify({ id: forks[0]!.id, result: { thread: { id: "th_child" } } });
+    expect(driver.normalizeLine(result)).toContainEqual({ kind: "session_init", sessionId: "th_child", acquisition: { status: "forked", evidence: "native_api" } });
+    driver.normalizeLine(threadStartedNotif("th_child"));
+    expect(rpcWrites(proc, "turn/start")).toEqual([expect.objectContaining({ params: expect.objectContaining({ threadId: "th_child", input: [{ type: "text", text: "hi" }] }) })]);
+  });
+
+  it.each(["other_thread", "unrelated_request"])("does not fork upon unrelated lock errors (%s)", async (kind) => {
+    const { driver, proc } = await spawnReadyCodex(undefined, { config: { sessionId: "th_prior" } });
+    const resume = rpcWrites(proc, "thread/resume")[0]!;
+    driver.normalizeLine(conflict(kind === "other_thread" ? resume.id : 999, kind === "other_thread" ? "th_other" : "th_prior"));
+    expect(rpcWrites(proc, "thread/fork")).toEqual([]);
+    expect(rpcWrites(proc, "turn/start")).toEqual([]);
+  });
+
+  it.each(["error", "same_id"])("fails closed if the native fork fails (%s)", async (kind) => {
+    const { driver, proc } = await spawnReadyCodex(undefined, { config: { sessionId: "th_prior" } });
+    driver.normalizeLine(conflict(rpcWrites(proc, "thread/resume")[0]!.id));
+    const fork = rpcWrites(proc, "thread/fork")[0]!;
+    const response = kind === "error" ? { id: fork.id, error: { message: "fork failed" } } : { id: fork.id, result: { thread: { id: "th_prior" } } };
+    expect(driver.normalizeLine(JSON.stringify(response))).toEqual([expect.objectContaining({ kind: "error", code: "codex.fork_failed" })]);
+    expect(rpcWrites(proc, "thread/fork")).toHaveLength(1);
+    expect(rpcWrites(proc, "thread/start")).toEqual([]);
+    expect(rpcWrites(proc, "turn/start")).toEqual([]);
+  });
+});
+
 // A JSON-RPC error response to thread/resume — the prior thread's rollout is gone.
 function missingRolloutError(message = "no rollout found for thread id th_prior"): string {
   return JSON.stringify({ jsonrpc: "2.0", id: 2, error: { message } });

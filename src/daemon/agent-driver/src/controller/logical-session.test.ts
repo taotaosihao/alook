@@ -1315,6 +1315,17 @@ describe("logical delivery diagnostics", () => {
     expect(session.snapshot().diagnostics.metrics.resumeOutcome).toBe("resumed");
   });
 
+  it("adopts the native history fork as the logical session's new backend identity", async () => {
+    const { session, lane } = makeControlledSession("codex-cli", { resumeSessionId: "resume-locked" });
+    lane.onStart = () => lane.emit({ kind: "session_init", sessionId: "forked-thread", acquisition: { status: "forked", evidence: "native_api" } });
+    const observed = await runCollecting(session, async () => {
+      await session.start({ id: "one", kind: "user", text: "resume" });
+      expect(session.snapshot().diagnostics.metrics.resumeOutcome).toBe("forked");
+    });
+    expect(observed).toContainEqual(expect.objectContaining({ type: "session_started", backendSessionId: "forked-thread" }));
+    expect(observed).toContainEqual(expect.objectContaining({ type: "session_acquired", backendSessionId: "forked-thread", acquisition: { status: "forked", evidence: "native_api" } }));
+  });
+
   it("cancels serialized in-flight steers at terminal exactly once before admitting the next idle root", async () => {
     const { session, lane } = makeControlledSession("opencode");
     const events = await runCollecting(session, async () => {

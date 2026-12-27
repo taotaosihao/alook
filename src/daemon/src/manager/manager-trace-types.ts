@@ -187,7 +187,7 @@ export interface FsmTraceRecord extends TraceRecordBase, Partial<ActiveTurnSpan>
   outstandingToolUses?: number;
   anonymousOutstandingToolUses?: number;
   toolLifecycleMismatchCount?: number;
-  resumeOutcome?: "not_requested" | "pending" | "resumed" | "unverified" | "reset_required" | "failed";
+  resumeOutcome?: "not_requested" | "pending" | "resumed" | "forked" | "unverified" | "reset_required" | "failed";
   terminalOwnerKind?: "transport_request" | "vendor_message" | "prompt_invocation" | "lane_generation";
   sinceProgressMs: number;
   sinceNativeActivityMs: number;

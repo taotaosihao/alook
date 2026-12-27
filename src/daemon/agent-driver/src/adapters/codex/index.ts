@@ -211,6 +211,9 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
    */
   private pendingInitialPrompt: string | null = null;
   private requestedSessionId?: string;
+  private resumeRequest: { id: number; params: Record<string, unknown> } | null = null;
+  private forkRequestId: number | null = null;
+  private forkedSessionId: string | null = null;
   private pendingInstructionsRead: { id: number; start: (configured: string) => void } | null = null;
   private pendingInitialInputs: readonly InputReference[] = [];
   private readonly pendingInputs = new Map<number, { inputs: readonly InputReference[]; steer: boolean; settled?: boolean }>();
@@ -403,6 +406,9 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
     this.pendingInitialPrompt = initialPrompt;
     this.pendingInitialInputs = ctx.inputs ?? [];
     this.requestedSessionId = ctx.config.sessionId;
+    this.resumeRequest = null;
+    this.forkRequestId = null;
+    this.forkedSessionId = null;
 
     // Async handshake: initialize, then thread/start|resume. This ONLY sets up
     // the thread — the user prompt is delivered later (see `normalizeLine`), because
@@ -442,9 +448,10 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
         if (trimmedAppend) freshParams.developerInstructions = local && !trimmedAppend.includes(local)
           ? `${local}\n\n${trimmedAppend}` : trimmedAppend;
         if (resuming) {
-          proc.stdin?.write(
-            jsonRpcRequest("thread/resume", { ...freshParams, threadId: ctx.config.sessionId, excludeTurns: true }, this.nextRequestId()) + "\n",
-          );
+          const id = this.nextRequestId();
+          const params = { ...freshParams, threadId: ctx.config.sessionId, excludeTurns: true };
+          this.resumeRequest = { id, params };
+          proc.stdin?.write(jsonRpcRequest("thread/resume", params, id) + "\n");
         } else {
           proc.stdin?.write(jsonRpcRequest("thread/start", freshParams, this.nextRequestId()) + "\n");
         }
@@ -476,6 +483,33 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
       pendingRead.start(typeof configured === "string" ? configured : "");
       return [];
     }
+    if (this.resumeRequest && parsed?.id === this.resumeRequest.id) {
+      const resume = this.resumeRequest;
+      this.resumeRequest = null;
+      const conflict = this.requestedSessionId
+        && parsed.error?.message?.includes(`thread ${this.requestedSessionId} already has an active writer`);
+      if (conflict && this.proc?.stdin && !this.proc.stdin.destroyed && !this.eventNormalizer.currentSessionId) {
+        const { sandbox_mode: _sandboxMode, experimentalRawEvents: _rawEvents, ...params } = resume.params;
+        this.forkRequestId = this.nextRequestId();
+        this.proc.stdin.write(jsonRpcRequest("thread/fork", {
+          ...params, ephemeral: false, deferGoalContinuation: true,
+        }, this.forkRequestId) + "\n");
+        return [{ kind: "runtime_diagnostic", severity: "warning", source: "codex", message: "Codex thread is owned by another process; continuing from a native history fork" }];
+      }
+    }
+    if (this.forkRequestId !== null) {
+      if (parsed?.id === this.forkRequestId) {
+        this.forkRequestId = null;
+        const id = (parsed.result as { thread?: { id?: unknown } } | undefined)?.thread?.id;
+        if (parsed.error || typeof id !== "string" || !id || id === this.requestedSessionId) {
+          this.pendingInitialPrompt = null;
+          return [{ kind: "error", scope: "session", code: "codex.fork_failed", message: parsed.error?.message ?? "Codex did not create a distinct history fork" }];
+        }
+        this.forkedSessionId = id;
+      } else if (parsed?.method === "thread/started") {
+        return [];
+      }
+    }
     const pending = typeof parsed?.id === "number" ? this.pendingInputs.get(parsed.id) : undefined;
     if (pending && parsed) {
       if (pending.settled) return [];
@@ -495,11 +529,11 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
     }
     for (const event of events) {
       if (event.kind !== "session_init") continue;
-      if (this.requestedSessionId && event.sessionId !== this.requestedSessionId) {
+      if (this.requestedSessionId && event.sessionId !== (this.forkedSessionId ?? this.requestedSessionId)) {
         this.pendingInitialPrompt = null;
         return [{ kind: "error", code: "reset_required", scope: "session", message: "Codex did not restore the requested thread" }];
       }
-      event.acquisition = { status: this.requestedSessionId ? "resumed" : "created", evidence: "native_api" };
+      event.acquisition = { status: this.forkedSessionId ? "forked" : this.requestedSessionId ? "resumed" : "created", evidence: "native_api" };
     }
     if (this.pendingInitialPrompt !== null && events.some((event) => event.kind === "session_init")) {
       const threadId = this.eventNormalizer.currentSessionId;

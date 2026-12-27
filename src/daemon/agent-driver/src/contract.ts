@@ -258,7 +258,7 @@ export interface EventAttribution {
 }
 
 export interface SessionAcquisition {
-  readonly status: "created" | "resumed" | "unverified";
+  readonly status: "created" | "resumed" | "forked" | "unverified";
   readonly evidence: "native_api" | "native_protocol" | "history" | "none";
 }
 
@@ -649,7 +649,7 @@ export interface AgentSessionSnapshot {
       readonly anonymousOutstandingToolUses?: number;
       /** Duplicate starts, unmatched finishes, or unattributable lifecycle events. */
       readonly toolLifecycleMismatchCount?: number;
-      readonly resumeOutcome: "not_requested" | "pending" | "resumed" | "unverified" | "reset_required" | "failed";
+      readonly resumeOutcome: "not_requested" | "pending" | "resumed" | "forked" | "unverified" | "reset_required" | "failed";
       readonly terminalOwnerKind:
         | "transport_request"
         | "vendor_message"
