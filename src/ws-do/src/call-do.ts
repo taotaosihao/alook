@@ -53,12 +53,13 @@ export class CallDurableObject extends DurableObject<Env> {
     let early: Uint8Array[] = []
     let earlyBytes = 0
     let talk: CallTalk | null = null
+    const stop = new AbortController()
     let started = false
     let ended = false
 
     const send = (message: CallServerMessage) => {
       if (ended) return
-      if (message.type === "hearing" || message.type === "asked") lastActive = Date.now()
+      if (message.type === "hearing" || message.type === "asked" || message.type === "quick") lastActive = Date.now()
       socket.send(JSON.stringify(message))
     }
     const end = () => {
@@ -66,6 +67,7 @@ export class CallDurableObject extends DurableObject<Env> {
       ended = true
       clearInterval(check)
       clearTimeout(startLimit)
+      stop.abort()
       talk?.close()
       try { socket.close(1000) } catch { /* Already closed by the browser. */ }
     }
@@ -110,7 +112,7 @@ export class CallDurableObject extends DurableObject<Env> {
         send,
         sendSound: (id, sound) => { if (!ended) socket.send(packCallSound(id, sound)) },
         onLost: () => { over("lost") },
-      }).then((opened) => {
+      }, stop.signal).then((opened) => {
         if (ended) {
           opened.talk.close()
           return
@@ -120,6 +122,7 @@ export class CallDurableObject extends DurableObject<Env> {
         early = []
         send({ type: "ready", duplex: opened.duplex })
       }).catch((error: unknown) => {
+        if (ended) return
         log.warn("call_open_failed", { error: String(error) })
         over("lost")
       })

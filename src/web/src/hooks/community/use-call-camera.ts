@@ -1,27 +1,63 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { CALL_QUICK_MAX_PICTURES } from "@alook/shared/call-quick"
+import { CALL_QUICK_MAX_PICTURES, CallPictureSchema } from "@alook/shared/call-quick"
 import type { SendAttachment } from "@/lib/community/models/message"
+import { renderCommunityThumbnail, requiresCommunityThumbnail } from "@/lib/community-image-thumbnail"
 
 type CallPictureSource = "camera" | "screen"
 type Facing = "user" | "environment"
 
 const MAX_PICTURE_SIDE = 1_280
+const PICTURE_TIMEOUT_MS = 5_000
 /** Small stills for the instant answer: enough to see what is going on and what moves. */
-const FRAME_SIDE = 512
+const FRAME_WIDTH = 640
+const FRAME_HEIGHT = 360
 const FRAME_INTERVAL_MS = 1_000
 const SKETCH_SIDE = 32
 /** How much one spot has to change, out of 255, before it counts as another view. */
 const NEW_VIEW_DIFFERENCE = 12
 
-function draw(element: HTMLVideoElement, side: number) {
-  const scale = Math.min(1, side / Math.max(element.videoWidth, element.videoHeight))
+function draw(source: HTMLVideoElement | HTMLCanvasElement, width: number, height: number) {
   const canvas = document.createElement("canvas")
-  canvas.width = Math.round(element.videoWidth * scale)
-  canvas.height = Math.round(element.videoHeight * scale)
-  canvas.getContext("2d")?.drawImage(element, 0, 0, canvas.width, canvas.height)
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext("2d")
+  if (!context) return null
+  context.drawImage(source, 0, 0, width, height)
   return canvas
+}
+
+function encodeJpeg(canvas: HTMLCanvasElement, quality: number, signal: AbortSignal) {
+  return new Promise<Blob | null>((resolve) => {
+    signal.throwIfAborted()
+    const cancel = () => resolve(null)
+    signal.addEventListener("abort", cancel, { once: true })
+    canvas.toBlob((blob) => {
+      signal.removeEventListener("abort", cancel)
+      resolve(blob?.type === "image/jpeg" && blob.size > 0 ? blob : null)
+    }, "image/jpeg", quality)
+  })
+}
+
+function drawFrame(element: HTMLVideoElement) {
+  const scale = Math.min(FRAME_WIDTH / element.videoWidth, FRAME_HEIGHT / element.videoHeight)
+  const width = element.videoWidth * scale
+  const height = element.videoHeight * scale
+  const canvas = document.createElement("canvas")
+  canvas.width = FRAME_WIDTH
+  canvas.height = FRAME_HEIGHT
+  const context = canvas.getContext("2d")
+  if (!context) return null
+  context.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  context.drawImage(element, (FRAME_WIDTH - width) / 2, (FRAME_HEIGHT - height) / 2, width, height)
+  return canvas
+}
+
+function canSee(stream: MediaStream | null, element: HTMLVideoElement | null): element is HTMLVideoElement {
+  const track = stream?.getVideoTracks()[0]
+  return track?.readyState === "live" && track.enabled && !track.muted && element?.srcObject === stream
+    && element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && element.videoWidth > 0 && element.videoHeight > 0
 }
 
 function sketch(canvas: HTMLCanvasElement): Uint8ClampedArray | null {
@@ -40,27 +76,86 @@ function looksTheSame(before: Uint8ClampedArray, now: Uint8ClampedArray) {
 export function useCallCamera(startWithCamera: boolean) {
   const video = useRef<HTMLVideoElement | null>(null)
   const stream = useRef<MediaStream | null>(null)
+  const captures = useRef(new Set<AbortController>())
+  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const frames = useRef<string[]>([])
+  const notify = useRef<((picture: string | null) => void) | null>(null)
   const lastSketch = useRef<Uint8ClampedArray | null>(null)
   const request = useRef(0)
+  const [waitingForCamera, setWaitingForCamera] = useState(() => startWithCamera && typeof window !== "undefined" && "alookCallSpeech" in window)
   const [source, setSource] = useState<CallPictureSource | null>(null)
   const [facing, setFacing] = useState<Facing>("user")
   const [failed, setFailed] = useState<CallPictureSource | null>(null)
 
-  const stop = useCallback(() => {
-    request.current += 1
-    for (const track of stream.current?.getTracks() ?? []) track.stop()
+  const subscribeView = useCallback((listener: (picture: string | null) => void) => {
+    notify.current = listener
+    return () => { notify.current = null }
+  }, [])
+
+  const clearView = useCallback(() => {
+    for (const capture of captures.current) capture.abort()
+    frames.current = []
+    lastSketch.current = null
+    notify.current?.(null)
+  }, [])
+
+  const currentVideo = useCallback(() => {
+    const element = video.current
+    return canSee(stream.current, element) ? element : null
+  }, [])
+
+  const grabFrame = useCallback(() => {
+    const element = currentVideo()
+    if (!element) {
+      if (frames.current.length) clearView()
+      return
+    }
+    const canvas = drawFrame(element)
+    if (!canvas) return clearView()
+    const next = sketch(canvas)
+    if (next && lastSketch.current && looksTheSame(lastSketch.current, next)) return
+    const frame = CallPictureSchema.safeParse(canvas.toDataURL("image/jpeg", 0.6).split(",")[1])
+    if (!frame.success) return clearView()
+    lastSketch.current = next
+    frames.current = [...frames.current, frame.data].slice(-CALL_QUICK_MAX_PICTURES)
+    notify.current?.(frame.data)
+  }, [clearView, currentVideo])
+
+  const scheduleFrames = useCallback(() => {
+    clearInterval(timer.current)
+    timer.current = setInterval(grabFrame, FRAME_INTERVAL_MS)
+  }, [grabFrame])
+
+  const firstFrame = useCallback(() => {
+    if (frames.current.length || !currentVideo()) return
+    grabFrame()
+    scheduleFrames()
+  }, [currentVideo, grabFrame, scheduleFrames])
+
+  const release = useCallback(() => {
+    const previous = stream.current
     stream.current = null
+    clearInterval(timer.current)
+    clearView()
+    for (const track of previous?.getTracks() ?? []) track.stop()
     if (video.current) video.current.srcObject = null
     setSource(null)
-  }, [])
+  }, [clearView])
+
+  const stop = useCallback(() => {
+    request.current += 1
+    release()
+    setWaitingForCamera(false)
+  }, [release])
 
   const start = useCallback(async (next: CallPictureSource, nextFacing: Facing = "user") => {
     const current = ++request.current
     setFailed(null)
     try {
-      // Phones cannot open the second camera while the first one is in use.
-      if (next === "camera") for (const track of stream.current?.getTracks() ?? []) track.stop()
+      if (next === "camera" && stream.current) {
+        // Phones cannot open the second camera while the first one is in use.
+        release()
+      }
       const opened = next === "screen"
         ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
         : await navigator.mediaDevices.getUserMedia({
@@ -71,20 +166,28 @@ export function useCallCamera(startWithCamera: boolean) {
         for (const track of opened.getTracks()) track.stop()
         return
       }
-      for (const track of stream.current?.getTracks() ?? []) track.stop()
+      const track = opened.getVideoTracks()[0]
+      if (!track || track.readyState === "ended") {
+        for (const item of opened.getTracks()) item.stop()
+        throw new DOMException("No active video track", "NotReadableError")
+      }
+      if (stream.current) release()
       stream.current = opened
-      opened.getVideoTracks()[0]?.addEventListener("ended", () => { if (stream.current === opened) stop() })
+      track.addEventListener("ended", () => { if (stream.current === opened) stop() })
+      track.addEventListener("mute", () => { if (stream.current === opened) clearView() })
       if (video.current) video.current.srcObject = opened
+      scheduleFrames()
       setFacing(nextFacing)
+      setWaitingForCamera(false)
       setSource(next)
     } catch (error) {
       if (request.current !== current) return
       // Closing the screen picker is a choice, not a failure.
       const cancelled = next === "screen" && error instanceof DOMException && error.name === "NotAllowedError"
       if (!cancelled) setFailed(next)
-      if (next === "camera") stop()
+      if (next === "camera" || !stream.current) stop()
     }
-  }, [stop])
+  }, [clearView, release, scheduleFrames, stop])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the camera once for a video call
@@ -93,39 +196,42 @@ export function useCallCamera(startWithCamera: boolean) {
   }, [start, startWithCamera, stop])
 
   const attach = useCallback((element: HTMLVideoElement | null) => {
+    video.current?.removeEventListener("loadeddata", firstFrame)
     video.current = element
+    element?.addEventListener("loadeddata", firstFrame)
     if (element && stream.current) element.srcObject = stream.current
-  }, [])
+  }, [firstFrame])
 
   const capture = useCallback(async (): Promise<SendAttachment | null> => {
-    const element = video.current
-    if (!stream.current || !element?.videoWidth) return null
-    const canvas = draw(element, MAX_PICTURE_SIDE)
-    const { width, height } = canvas
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8))
-    return blob && { file: new File([blob], "call.jpg", { type: "image/jpeg" }), width, height }
-  }, [])
-
-  const grabFrame = useCallback(() => {
-    const element = video.current
-    if (!stream.current || !element?.videoWidth) return
-    const canvas = draw(element, FRAME_SIDE)
-    const next = sketch(canvas)
-    if (next && lastSketch.current && looksTheSame(lastSketch.current, next)) return
-    lastSketch.current = next
-    const frame = canvas.toDataURL("image/jpeg", 0.6).split(",")[1]
-    if (frame) frames.current = [...frames.current, frame].slice(-CALL_QUICK_MAX_PICTURES)
-  }, [])
-
-  useEffect(() => {
-    if (!source) return
-    const timer = setInterval(grabFrame, FRAME_INTERVAL_MS)
-    return () => {
-      clearInterval(timer)
-      frames.current = []
-      lastSketch.current = null
+    const element = currentVideo()
+    const current = stream.current
+    if (!element) return null
+    const controller = new AbortController()
+    const { signal } = controller
+    const active = () => !signal.aborted && current === stream.current && currentVideo() === element
+    captures.current.add(controller)
+    const timeout = setTimeout(() => controller.abort(), PICTURE_TIMEOUT_MS)
+    try {
+      const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(element.videoWidth, element.videoHeight))
+      const canvas = draw(element, Math.round(element.videoWidth * scale), Math.round(element.videoHeight * scale))
+      if (!canvas) return null
+      const { width, height } = canvas
+      const blob = await encodeJpeg(canvas, 0.8, signal)
+      if (!blob || !active()) return null
+      const file = new File([blob], "call.jpg", { type: "image/jpeg" })
+      if (!requiresCommunityThumbnail(file.size, width, height)) return { file, width, height }
+      const thumbnailBlob = await renderCommunityThumbnail(width, height, (w, h) => {
+        const thumbnail = draw(canvas, w, h)
+        return thumbnail && ((quality) => encodeJpeg(thumbnail, quality, signal))
+      }, signal)
+      return thumbnailBlob && active() ? { file, width, height, thumbnailBlob } : null
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timeout)
+      captures.current.delete(controller)
     }
-  }, [grabFrame, source])
+  }, [currentVideo])
 
   /** The last seconds of the picture, oldest first, ending with this moment. */
   const recentFrames = useCallback(() => {
@@ -133,9 +239,9 @@ export function useCallCamera(startWithCamera: boolean) {
     return frames.current
   }, [grabFrame])
 
-  const view = useCallback(() => frames.current.at(-1) ?? null, [])
+  const view = useCallback(() => currentVideo() ? frames.current.at(-1) ?? null : null, [currentVideo])
 
   const flip = useCallback(() => start("camera", facing === "user" ? "environment" : "user"), [facing, start])
 
-  return { source, facing, failed, attach, capture, recentFrames, view, start, stop, flip }
+  return { source, facing, failed, waitingForCamera, attach, capture, recentFrames, view, subscribeView, start, stop, flip }
 }

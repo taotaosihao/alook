@@ -45,7 +45,7 @@ const QUICK_END_MS = 1_000
 const MAX_QUICK_ENDS = 5
 const errorCodes: Record<string, CallSpeechError> = {
   "not-allowed": "denied",
-  "service-not-allowed": "denied",
+  "service-not-allowed": "unavailable",
   "audio-capture": "denied",
   network: "network",
   "language-not-supported": "unavailable",
@@ -57,7 +57,14 @@ export function createCallSpeech(events: CallSpeechEvents): CallSpeech {
 }
 
 function createNativeSpeech(bridge: NativeBridge, events: CallSpeechEvents): CallSpeech {
-  const post = (message: Record<string, unknown>) => bridge.postMessage(JSON.stringify(message))
+  function post(message: Record<string, unknown>) {
+    try {
+      bridge.postMessage(JSON.stringify(message))
+    } catch {
+      if (message.type === "listen") events.onError("unavailable")
+      if (message.type === "speak") finish()
+    }
+  }
   let speaking: { id: number; done: () => void } | null = null
   let nextId = 1
   const finish = () => { const current = speaking; speaking = null; current?.done() }
@@ -83,11 +90,14 @@ function createNativeSpeech(bridge: NativeBridge, events: CallSpeechEvents): Cal
   }
 }
 
+function startError(error: unknown): CallSpeechError {
+  return error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError") ? "denied" : "unavailable"
+}
+
 function createBrowserSpeech(events: CallSpeechEvents): CallSpeech {
   const { SpeechRecognition, webkitSpeechRecognition } = window as SpeechWindow
   const Recognizer = SpeechRecognition ?? webkitSpeechRecognition
   let active: Recognition | null = null
-  let quickEnds = 0
   let finishSpeaking: (() => void) | null = null
 
   function stop() {
@@ -102,7 +112,14 @@ function createBrowserSpeech(events: CallSpeechEvents): CallSpeech {
       events.onError("unavailable")
       return
     }
-    const recognition = active = new Recognizer()
+    let recognition: Recognition
+    try {
+      recognition = active = new Recognizer()
+    } catch (error) {
+      events.onError(startError(error))
+      return
+    }
+    let quickEnds = 0
     let startedAt = performance.now()
     recognition.lang = language
     recognition.continuous = true
@@ -135,9 +152,9 @@ function createBrowserSpeech(events: CallSpeechEvents): CallSpeech {
         return
       }
       startedAt = performance.now()
-      try { recognition.start() } catch { stop(); events.onError("unavailable") }
+      try { recognition.start() } catch (error) { stop(); events.onError(startError(error)) }
     }
-    try { recognition.start() } catch { stop(); events.onError("unavailable") }
+    try { recognition.start() } catch (error) { stop(); events.onError(startError(error)) }
   }
 
   function hush() {

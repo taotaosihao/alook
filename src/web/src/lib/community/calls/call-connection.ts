@@ -6,9 +6,10 @@ import { isLocalServiceEnvironment, resolveLocalDefaultWsPort } from "@/lib/util
 import { websocketUrl } from "@/lib/websocket-url"
 
 /** Asks for a live session with this bot and connects to it. */
-export async function openCallConnection(botUserId: string, account: Pick<ApiRequestOptions, "authenticationAccount">): Promise<WebSocket> {
+export async function openCallConnection(botUserId: string, account: Pick<ApiRequestOptions, "authenticationAccount">, signal: AbortSignal): Promise<WebSocket> {
   const response = await fetch("/api/community/calls/session", {
     method: "POST",
+    signal,
     credentials: "same-origin",
     cache: "no-store",
     redirect: "error",

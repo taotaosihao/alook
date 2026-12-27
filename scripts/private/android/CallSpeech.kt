@@ -2,7 +2,9 @@ package ai.alook.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.os.Build
@@ -10,7 +12,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -35,6 +39,10 @@ internal sealed interface CallSpeechRequest {
     data object Hush : CallSpeechRequest
     data object End : CallSpeechRequest
 }
+
+internal fun bundledCallRecognizer(flags: Int, sourceDir: String): Boolean =
+    flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 ||
+        sourceDir.startsWith("/product/")
 
 private val callLanguages = setOf("zh-CN", "en-US")
 
@@ -90,8 +98,8 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
     }
 
     private fun requestListening(target: String) {
+        language = target
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            language = target
             listen(target)
             return
         }
@@ -100,33 +108,52 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
         val asker = page
         activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
             asking = false
-            if (page !== asker) return@requestPermissions
-            if (granted == true) requestListening(target) else send("error") { put("code", "denied") }
+            if (page !== asker || language == null) return@requestPermissions
+            if (granted == true) language?.let(::listen) else {
+                language = null
+                send("error") { put("code", "denied") }
+            }
         }
     }
 
-    private fun createRecognizer(): SpeechRecognizer? = when {
-        SpeechRecognizer.isRecognitionAvailable(activity) -> SpeechRecognizer.createSpeechRecognizer(activity)
-        Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity) ->
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
-        else -> null
+    private fun createRecognizer(): SpeechRecognizer? {
+        val selected = Settings.Secure.getString(activity.contentResolver, "voice_recognition_service")
+        if (!selected.isNullOrBlank()) return SpeechRecognizer.createSpeechRecognizer(activity)
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) {
+            return SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
+        }
+        val service = activity.packageManager.queryIntentServices(
+            Intent(RecognitionService.SERVICE_INTERFACE), PackageManager.MATCH_DEFAULT_ONLY,
+        ).mapNotNull { it.serviceInfo }.singleOrNull {
+            it.exported && bundledCallRecognizer(it.applicationInfo.flags, it.applicationInfo.sourceDir)
+        } ?: return null
+        return SpeechRecognizer.createSpeechRecognizer(activity, ComponentName(service.packageName, service.name))
     }
 
     private fun listen(target: String) {
         main.removeCallbacks(restart)
-        val active = recognizer ?: createRecognizer()?.also { it.setRecognitionListener(listener); recognizer = it }
+        val active = recognizer ?: runCatching { createRecognizer() }.getOrNull()?.also {
+            it.setRecognitionListener(listener)
+            recognizer = it
+        }
         if (active == null) {
             language = null
             send("error") { put("code", "unavailable") }
             return
         }
         startedAt = SystemClock.elapsedRealtime()
-        active.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, target)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true),
-        )
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, target)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        try {
+            active.startListening(intent)
+        } catch (error: RuntimeException) {
+            language = null
+            active.destroy()
+            recognizer = null
+            send("error") { put("code", if (error is SecurityException) "denied" else "unavailable") }
+        }
     }
 
     private fun pause() {
@@ -139,7 +166,7 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
         private fun text(results: Bundle?) =
             results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
-        override fun onReadyForSpeech(params: Bundle?) = send("listening")
+        override fun onReadyForSpeech(params: Bundle?) { if (language != null) send("listening") }
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rms: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -230,7 +257,7 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
 
     /** The microphone is not available in the background, so a call pauses until the page resumes it. */
     override fun onStop(owner: LifecycleOwner) {
-        if (recognizer == null && voice == null) return
+        if (recognizer == null && voice == null && language == null) return
         end()
         send("stopped")
     }

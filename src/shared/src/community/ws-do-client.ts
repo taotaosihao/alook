@@ -63,7 +63,7 @@ export async function fetchViaBindingOrDevFallback(
     bindingAttempted = true
     try {
       const res = await binding.fetch(`http://internal${path}`, requestInit)
-      if (res.ok) return res
+      if (res.ok || res.status === 501) return res
       if (res.status >= 400 && res.status < 500) {
         logger.warn(`${logPrefix} service-binding non-ok (client-error)`, {
           label,

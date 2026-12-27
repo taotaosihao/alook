@@ -29,10 +29,16 @@ type Piece = { parts: Part[]; finished: boolean }
 /** The microphone and the loudspeaker of a call, in one place so the browser can cancel the echo between them. */
 export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio> {
   const context = new AudioContext({ latencyHint: "interactive" })
-  await context.audioWorklet.addModule("/call-microphone.js")
-  const recorder = new AudioWorkletNode(context, "call-microphone", { numberOfInputs: 1, numberOfOutputs: 1 })
-  const silent = new GainNode(context, { gain: 0 })
-  recorder.connect(silent).connect(context.destination)
+  let recorder: AudioWorkletNode
+  try {
+    await context.audioWorklet.addModule("/call-microphone.js")
+    recorder = new AudioWorkletNode(context, "call-microphone", { numberOfInputs: 1, numberOfOutputs: 1 })
+    const silent = new GainNode(context, { gain: 0 })
+    recorder.connect(silent).connect(context.destination)
+  } catch (error) {
+    void context.close()
+    throw error
+  }
   let muted = false
   let closed = false
   let microphone: MediaStream | null = null

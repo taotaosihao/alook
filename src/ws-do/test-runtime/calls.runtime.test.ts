@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 const runtimeEnv = env as unknown as Env
 const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default
 const realFetch = globalThis.fetch
-const names = ["CALL_QUICK_BASE_URL", "CALL_QUICK_API_KEY", "CALL_QUICK_MODEL", "CALL_EARS_API_KEY", "CALL_VOICE_API_KEY", "CALL_VOICE_ID", "CALL_LIVE_API_KEY"] as const
+const names = ["CALL_QUICK_BASE_URL", "CALL_QUICK_API_KEY", "CALL_QUICK_MODEL", "CALL_EARS_API_KEY", "CALL_VOICE_API_KEY", "CALL_VOICE_ID", "CALL_LIVE_API_KEY", "CALL_LIVE_MODELBEST_API_KEY"] as const
 
 type Service = { url: URL; headers: Headers; socket: WebSocket; got: Record<string, unknown>[]; soundBytes: number }
 let services: Service[] = []
@@ -24,7 +24,7 @@ function prepare(id: string) {
   })
 }
 
-async function openCall() {
+async function openCall(history: Extract<CallClientMessage, { type: "start" }>["history"] = []) {
   const id = crypto.randomUUID()
   expect((await prepare(id)).status).toBe(200)
   const response = await call(id)
@@ -42,7 +42,7 @@ async function openCall() {
     }
   })
   const send = (message: CallClientMessage) => { socket.send(JSON.stringify(message)) }
-  send({ type: "start", language: "zh-CN", history: [] })
+  send({ type: "start", language: "zh-CN", history })
   return { id, socket, got, sounds, send }
 }
 
@@ -70,7 +70,7 @@ beforeEach(() => {
       if (content === undefined) return Promise.resolve(new Response(null, { status: 500 }))
       return Promise.resolve(new Response(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`))
     }
-    if (!/deepgram|cartesia|openai/.test(url.host)) return realFetch(input, init)
+    if (!/deepgram|cartesia|openai|modelbest/.test(url.host)) return realFetch(input, init)
     if (refuse.some((host) => url.host.includes(host))) return Promise.resolve(new Response("no", { status: 401 }))
     const { 0: client, 1: server } = new WebSocketPair()
     server.binaryType = "arraybuffer"
@@ -84,6 +84,7 @@ beforeEach(() => {
       }
       const message = JSON.parse(data) as Record<string, unknown>
       found.got.push(message)
+      if (message.type === "session.init") server.send(JSON.stringify({ type: "session.created", session_id: "s" }))
       if (message.type === "session.start") server.send(JSON.stringify({ type: "session.started", session: { id: "s" } }))
       if (typeof message.transcript === "string") {
         server.send(JSON.stringify({ type: "chunk", data: btoa("\u0001\u0002".repeat(2_400)), context_id: message.context_id, done: false }))
@@ -194,4 +195,56 @@ it("goes on in separate steps when the live model refuses", async () => {
   await sees(got, { type: "ready" })
   await service("deepgram")
   socket.close(1000)
+})
+
+it("holds a private MiniCPM call and hands a single task and its result across the call socket", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  runtimeEnv.CALL_LIVE_API_KEY = "other-service"
+  const history = Array.from({ length: 7 }, (_, index) => ({ role: "user" as const, text: `note-${index}` }))
+  const { id, socket, send, got, sounds } = await openCall(history)
+  await sees(got, { type: "ready", duplex: true })
+  const live = await service("api.modelbest.cn")
+  expect(services).toHaveLength(1)
+  expect(live.headers.get("Authorization")).toBe("Bearer modelbest-test")
+  expect(live.url.href).toBe("https://api.modelbest.cn/v1/realtime?model=MiniCPM-o-5.5&mode=audio")
+  expect(live.got[0]).toMatchObject({ type: "session.init", payload: {
+    fc_duplex: true, generate_audio: true,
+    system: { tools: [{ type: "function", function: { name: "ask_chat" } }] },
+  } })
+  const init = JSON.stringify(live.got[0])
+  expect(init).toContain("note-1")
+  expect(init).toContain("note-6")
+  expect(init).not.toContain("note-0")
+  socket.send(new Uint8Array(480).fill(9))
+  await vi.waitFor(() => { expect(live.got[1]?.type).toBe("input.append") }, { timeout: 2_500 })
+  const input = live.got[1]!.input as Record<string, string>
+  expect(input.video_frames).toBeUndefined()
+  const samples = atob(input.audio_base64!)
+  expect(samples).toHaveLength(64_000)
+  expect(samples.slice(0, 100)).not.toBe("\0".repeat(100))
+  const say = (event: object) => within(id, () => { live.socket.send(JSON.stringify(event)) })
+  await say({ type: "response.think.delta", steps: [{ kind: "text", text: "private" }] })
+  await say({ type: "response.spoken.delta", steps: [{ kind: "pending" }, { kind: "text", text: "我查一下。" }], audio: "AAAAPwAAAL8=", sample_rate: 24_000 })
+  await sees(got, { type: "quick", text: "我查一下。" })
+  await vi.waitFor(() => { expect(sounds).toEqual([{ id: 0, bytes: 4 }]) })
+  const task = { type: "response.tool_call.done", tool_call_id: "t1", call: { name: "ask_chat", arguments: '{"task":"帮我查工单"}' } }
+  await say(task)
+  await say(task)
+  await sees(got, { type: "answered", text: "帮我查工单", quick: "我查一下。" })
+  await sees(live.got, { type: "input.tool_result", tool_call_id: "t1" })
+  send({ type: "reply", text: "工单已完成" })
+  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("工单已完成") })
+  expect(got.filter((message) => message.type === "answered")).toHaveLength(1)
+  expect(JSON.stringify(got)).not.toContain("private")
+  socket.close(1000)
+  await sees(live.got, { type: "session.close" })
+})
+
+it("uses MiniCPM on its own and does not send audio to another provider on an authentication failure", async () => {
+  delete runtimeEnv.CALL_EARS_API_KEY
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "bad"
+  refuse = ["modelbest"]
+  const { got } = await openCall()
+  await sees(got, { type: "over", reason: "lost" })
+  expect(services).toHaveLength(0)
 })

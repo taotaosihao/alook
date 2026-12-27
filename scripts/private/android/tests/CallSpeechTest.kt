@@ -1,5 +1,6 @@
 package ai.alook.android
 
+import android.content.pm.ApplicationInfo
 import android.speech.SpeechRecognizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CallSpeechTest {
+    @Test fun missingDefaultOnlyPermitsPreinstalledRecognitionServices() {
+        assertTrue(bundledCallRecognizer(ApplicationInfo.FLAG_SYSTEM, "/system/app/Voice.apk"))
+        assertTrue(bundledCallRecognizer(ApplicationInfo.FLAG_UPDATED_SYSTEM_APP, "/data/app/Voice.apk"))
+        assertTrue(bundledCallRecognizer(0, "/product/data-app/Voice/Voice.apk"))
+        assertFalse(bundledCallRecognizer(0, "/data/app/Voice.apk"))
+        assertFalse(bundledCallRecognizer(0, "/product-copy/Voice.apk"))
+    }
+
     @Test fun acceptsOnlyKnownRequestsWithBoundedText() {
         assertEquals(CallSpeechRequest.Listen("zh-CN"), callSpeechRequest("listen", "zh-CN"))
         assertEquals(CallSpeechRequest.Speak(3, "你好", "zh-CN"), callSpeechRequest("speak", "zh-CN", "你好", 3))

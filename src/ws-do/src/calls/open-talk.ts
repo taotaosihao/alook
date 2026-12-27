@@ -2,6 +2,7 @@ import { createLogger } from "@alook/shared"
 import { decideReply, getQuickModel, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
+import { openMiniCPMTalk } from "./minicpm-talk"
 import { createMouth, type MouthConfig } from "./mouth"
 import type { CallTalk, TalkOptions } from "./talk"
 import { TalkFlow } from "./talk-flow"
@@ -18,6 +19,7 @@ export type CallEnv = CallModelEnv & {
   CALL_VOICE_ID?: string
   CALL_VOICE_URL?: string
   CALL_VOICE_MODEL?: string
+  CALL_LIVE_MODELBEST_API_KEY?: string
   CALL_LIVE_API_KEY?: string
   CALL_LIVE_URL?: string
   CALL_LIVE_MODEL?: string
@@ -25,7 +27,7 @@ export type CallEnv = CallModelEnv & {
 }
 
 export function canHoldCalls(env: CallEnv): boolean {
-  return Boolean(env.CALL_EARS_API_KEY || env.CALL_LIVE_API_KEY)
+  return Boolean(env.CALL_LIVE_MODELBEST_API_KEY || env.CALL_EARS_API_KEY || env.CALL_LIVE_API_KEY)
 }
 
 function getMouth(env: CallEnv): MouthConfig | null {
@@ -41,7 +43,12 @@ function getMouth(env: CallEnv): MouthConfig | null {
 type CallOptions = Omit<TalkOptions, "quick" | "decide">
 
 /** The live model when there is one, otherwise hearing, thinking and speaking in separate steps. */
-export async function openTalk(env: CallEnv, botName: string, call: CallOptions): Promise<{ talk: CallTalk; duplex: boolean }> {
+export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean }> {
+  if (env.CALL_LIVE_MODELBEST_API_KEY) {
+    const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, call, signal)
+    return { talk, duplex: true }
+  }
+
   const model = getQuickModel(env)
   let recent: number[] = []
   const mayAsk = () => {

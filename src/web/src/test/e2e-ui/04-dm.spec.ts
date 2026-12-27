@@ -8,6 +8,8 @@ import {
   finishSkeletonContinuityObserver,
   startSkeletonContinuityObserver,
 } from "./_fixtures/skeleton-continuity-observer"
+import { connectMachine } from "./_fixtures/community-machine"
+import { prepareCase } from "./_fixtures/bot-profile-audit"
 import { sendMessage } from "./_fixtures/actions"
 import { proxyCommunityWebSockets } from "./_fixtures/community-ws-proxy"
 
@@ -17,6 +19,45 @@ import { lastMeLocationKey } from "@/lib/community/navigation/last-me-location"
 // Journey 4 — DMs. human↔human needs only not-blocked (no friendship). Covers
 // the new-conversation-appears-live path and the blocked-composer regression.
 test.describe("direct messages", () => {
+  test("bot calls can be ended in a short viewport after speech or camera failure", async ({ caseActors, caseResources }, testInfo) => {
+    const actors = await caseActors(["alice"])
+    const { pairMachine, createBot, jsonRequest, headersFor } = await prepareCase(actors, caseResources)
+    const { credential, machineId } = await pairMachine()
+    const machine = connectMachine(credential, caseResources, { machineId, headers: headersFor("alice") })
+    await machine.opened
+    const botId = await createBot(machineId, "Call test")
+    const { conversation } = await jsonRequest<{ conversation: { id: string } }>("alice", "/api/community/channels", {
+      method: "POST",
+      body: JSON.stringify({ type: "dm", userId: botId }),
+    })
+    const { page } = await actors.asUser("alice")
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined })
+      Object.defineProperty(window, "SpeechRecognition", { value: undefined })
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: () => Promise.reject(new DOMException("Denied", "NotAllowedError")) })
+    })
+    await page.goto(`/c/me/${conversation.id}`)
+    const dialog = page.getByRole("dialog", { name: "Call test" })
+    for (const [mode, width] of [["voice", 1024], ["video", 360]] as const) {
+      await page.setViewportSize({ width, height: 720 })
+      const start = page.getByRole("button", { name: `Start ${mode} call` })
+      const session = page.waitForResponse(response => response.url().endsWith("/api/community/calls/session"))
+      await start.click()
+      expect((await session).status()).toBe(501)
+      await expect(dialog).toHaveAttribute("data-phase", "typing")
+      if (mode === "video") await expect(dialog.getByText(/couldn’t open the camera/i)).toBeVisible()
+      await dialog.getByRole("textbox").focus()
+      await page.setViewportSize({ width, height: 360 })
+      const end = dialog.getByRole("button", { name: "End call" })
+      await expect(end).toBeInViewport({ ratio: 1 })
+      await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 })
+      await testInfo.attach(mode, { body: await page.screenshot(), contentType: "image/png" })
+      await end.click()
+      await expect(dialog).toHaveCount(0)
+      await expect(start).toBeVisible()
+    }
+  })
+
   test("an Inbox first-DM click commits immediately and stays on the conversation", async ({ caseActors }, testInfo) => {
     const actors = await caseActors(["alice", "bob"])
     const { asUser, userId, userName } = actors

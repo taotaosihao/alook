@@ -2,6 +2,7 @@ import type { CallSpeech, CallSpeechError, CallSpeechEvents } from "./call-speec
 import type { CallTurn } from "@alook/shared/call-quick"
 import { speechLanguage, splitSpeech, takeSentences, toSpokenText, type CallLanguage } from "@alook/shared/call-text"
 
+const LISTEN_START_LIMIT_MS = 15_000
 const PAUSE_AFTER_SENTENCE_MS = 1_200
 const PAUSE_AFTER_PARTIAL_MS = 2_500
 /** Shorter with quick answers, because going on talking takes an answer back that has not been heard yet. */
@@ -46,6 +47,7 @@ type CallOptions = {
   /** Replies that were already read in this call, and how long it has lasted. */
   heardReplies?: readonly string[]
   seconds?: number
+  muted?: boolean
 }
 
 /** One thing the caller said, while its instant answer is being written. */
@@ -67,6 +69,7 @@ export class CallSession {
   private buffer = ""
   private partial = ""
   private pauseTimer: ReturnType<typeof setTimeout> | undefined
+  private listenTimer: ReturnType<typeof setTimeout> | undefined
   private reading = false
   private stopReading = false
   private suspended = false
@@ -75,17 +78,26 @@ export class CallSession {
   constructor(private readonly options: CallOptions) {
     this.history = [...options.history ?? []]
     this.heardReplies = new Set(options.heardReplies)
-    this.state = { ...initialCallState, seconds: options.seconds ?? 0 }
+    this.state = { ...initialCallState, seconds: options.seconds ?? 0, muted: options.muted ?? false }
     this.quickAnswers = options.quick !== undefined
     this.speech = options.createSpeech({
-      onListening: () => { if (!this.reading && !this.state.muted) this.update({ phase: "listening" }) },
+      onListening: () => {
+        clearTimeout(this.listenTimer)
+        if (!this.reading && !this.state.muted && !this.state.error) this.update({ phase: "listening" })
+      },
       onPartial: (text) => this.hear("", text),
       onFinal: (text) => this.hear(text, ""),
       onError: (error) => {
+        clearTimeout(this.listenTimer)
         this.flush()
         this.update({ error, ...(this.reading ? {} : { phase: "typing" }) })
       },
-      onStopped: () => { this.suspended = true; this.stopReading = true; this.moreWritten?.() },
+      onStopped: () => {
+        clearTimeout(this.listenTimer)
+        this.suspended = true
+        this.stopReading = true
+        this.moreWritten?.()
+      },
     })
     this.clock = setInterval(() => this.update({ seconds: this.state.seconds + 1 }), 1_000)
     this.listen()
@@ -101,7 +113,7 @@ export class CallSession {
   setMuted(muted: boolean) {
     if (muted) {
       this.flush()
-      this.speech.pause()
+      this.pauseListening()
     }
     this.update({ muted, hearing: "" })
     if (!muted && !this.reading) this.listen()
@@ -201,6 +213,7 @@ export class CallSession {
     if (this.ended) return
     this.ended = true
     clearTimeout(this.pauseTimer)
+    clearTimeout(this.listenTimer)
     clearInterval(this.clock)
     this.replies.length = 0
     this.turn?.stop.abort()
@@ -210,15 +223,26 @@ export class CallSession {
 
   private listen() {
     if (this.ended || this.suspended || this.state.muted || this.state.error) return
+    clearTimeout(this.listenTimer)
+    this.listenTimer = setTimeout(() => {
+      this.pauseListening()
+      this.update({ error: "unavailable", phase: "typing" })
+    }, LISTEN_START_LIMIT_MS)
     this.speech.listen(this.options.language)
   }
 
+  private pauseListening() {
+    clearTimeout(this.listenTimer)
+    this.speech.pause()
+  }
+
   private hear(final: string, partial: string) {
-    if (this.ended || this.state.muted || this.reading) return
+    if (this.ended || this.state.muted || this.reading || this.state.error) return
+    clearTimeout(this.listenTimer)
     if (final.trim() || partial.trim()) this.takeBackUnheardTurn()
     if (final.trim()) this.buffer = `${this.buffer} ${final.trim()}`.trim()
     this.partial = partial.trim()
-    this.update({ hearing: `${this.buffer} ${this.partial}`.trim() })
+    this.update({ phase: "listening", hearing: `${this.buffer} ${this.partial}`.trim() })
     clearTimeout(this.pauseTimer)
     this.pauseTimer = setTimeout(() => {
       // A stuck partial would come back as a final result later, so start listening afresh.
@@ -263,7 +287,7 @@ export class CallSession {
     if (this.reading || this.suspended || this.ended || this.buffer || this.partial || !this.hasUnread()) return
     this.reading = true
     this.stopReading = false
-    this.speech.pause()
+    this.pauseListening()
     this.update({ phase: "speaking" })
     while (!this.ended && !this.stopReading) {
       const next = await this.nextToRead()

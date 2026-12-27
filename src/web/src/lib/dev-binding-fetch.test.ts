@@ -34,8 +34,8 @@ describe("fetchViaBindingOrDevFallback", () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
-  it("returns the binding's 4xx as-is without trying the HTTP fallback", async () => {
-    const bindingFetch = vi.fn(async () => new Response("nope", { status: 404 }))
+  it.each([404, 501])("preserves a definitive %i without retrying over HTTP", async (status) => {
+    const bindingFetch = vi.fn(async () => new Response("nope", { status }))
 
     const res = await fetchViaBindingOrDevFallback(
       { fetch: bindingFetch },
@@ -45,7 +45,7 @@ describe("fetchViaBindingOrDevFallback", () => {
       { logPrefix: "test", log },
     )
 
-    expect(res.status).toBe(404)
+    expect(res.status).toBe(status)
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
@@ -65,7 +65,7 @@ describe("fetchViaBindingOrDevFallback", () => {
     expect(String(mockFetch.mock.calls[0]![0])).toBe("http://dev:1234/x")
   })
 
-  it("falls back to the raw URL on a binding 5xx", async () => {
+  it("falls back to the raw URL on a binding 502", async () => {
     const bindingFetch = vi.fn(async () => new Response("boom", { status: 502 }))
     mockFetch.mockResolvedValue(new Response("ok", { status: 200 }))
 

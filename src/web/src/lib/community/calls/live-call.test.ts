@@ -45,7 +45,7 @@ async function setup({ connect, microphone = () => Promise.resolve() }: { connec
   const call = new LiveCall(options)
   calls.push(call)
   await vi.advanceTimersByTimeAsync(0)
-  return { call, sockets, audio, speech, options, heard: () => heard, show: (next: string | null) => { view = next }, readOut: () => { finishReading() } }
+  return { call, sockets, audio, speech, options, heard: () => heard, show: (next: string | null) => { view = next; call.showView(next) }, readOut: () => { finishReading() } }
 }
 
 async function ready(duplex = true) {
@@ -125,10 +125,31 @@ it("rests the microphone while the phone reads", async () => {
 it("sends the view only when it changes", async () => {
   const { socket, show } = await ready()
   show("/9j/a")
+  show("/9j/a")
   await vi.advanceTimersByTimeAsync(3_000)
   show(null)
+  expect(socket.sent.at(-1)).toEqual({ type: "blind" })
   await vi.advanceTimersByTimeAsync(2_000)
   expect(socket.sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/a" }, { type: "blind" }])
+})
+
+it("sends only the still authorized view on ready and never restores it after withdrawal", async () => {
+  const { sockets, show } = await setup()
+  const first = sockets[0]!
+  first.open()
+  show("/9j/a")
+  show(null)
+  show("/9j/b")
+  expect(first.sent).toHaveLength(1)
+  first.say({ type: "ready", duplex: true })
+  expect(first.sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/b" }])
+  first.close()
+  show(null)
+  await vi.advanceTimersByTimeAsync(500)
+  const next = sockets[1]!
+  next.open()
+  next.say({ type: "ready", duplex: true })
+  expect(next.sent.map((message) => "type" in message && message.type)).toEqual(["start"])
 })
 
 it("goes on in a new session after a lost connection, with the talk so far", async () => {
@@ -178,4 +199,28 @@ it("lets the caller type when the microphone is not allowed", async () => {
   call.retryListening()
   await vi.advanceTimersByTimeAsync(0)
   expect(call.getState()).toMatchObject({ phase: "listening", error: null })
+})
+
+it("does not show listening until both the microphone and the server are ready", async () => {
+  const mic = Promise.withResolvers<void>()
+  const { call, sockets } = await setup({ microphone: () => mic.promise })
+  sockets[0]!.open()
+  sockets[0]!.say({ type: "ready", duplex: true })
+  expect(call.getState().phase).toBe("connecting")
+  mic.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(call.getState().phase).toBe("listening")
+})
+
+it("leaves a stalled session request for device recognition and closes a late socket", async () => {
+  const connection = Promise.withResolvers<WebSocket>()
+  const { call, options, audio } = await setup({ connect: () => connection.promise })
+  call.setMuted(true)
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(options.onUnavailable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ muted: true }))
+  const socket = new Socket()
+  connection.resolve(socket as unknown as WebSocket)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(socket.readyState).toBe(3)
+  expect(audio.openMicrophone).not.toHaveBeenCalled()
 })

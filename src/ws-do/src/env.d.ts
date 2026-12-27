@@ -16,6 +16,7 @@ interface Env {
   CALL_VOICE_ID?: string
   CALL_VOICE_URL?: string
   CALL_VOICE_MODEL?: string
+  CALL_LIVE_MODELBEST_API_KEY?: string
   CALL_LIVE_API_KEY?: string
   CALL_LIVE_URL?: string
   CALL_LIVE_MODEL?: string

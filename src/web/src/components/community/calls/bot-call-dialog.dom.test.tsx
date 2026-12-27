@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import type { CallClientMessage, CallServerMessage } from "@alook/shared/call-live"
+import * as callAudio from "@/lib/community/calls/call-audio"
+import { buildAttachmentUploadFormData } from "@/lib/community/media/attachment-upload"
+import type { SendAttachment } from "@/lib/community/models/message"
 import type { DM } from "@/lib/community/models/people"
 import { act, fireEvent, render, screen, waitFor } from "@/test/react-dom-harness"
 import { BotCallDialog } from "./bot-call-dialog"
@@ -112,4 +116,401 @@ it("stops asking for quick answers when the server has none", async () => {
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.stringContaining(`🎙️ ${text}`), undefined))
   }
   expect(fetchQuick).toHaveBeenCalledOnce()
+})
+
+it("can close while the session and camera are starting and stops a late camera grant", async () => {
+  let signal: AbortSignal | null | undefined
+  vi.stubGlobal("fetch", (_: string, init: RequestInit) => {
+    signal = init.signal
+    return new Promise(() => {})
+  })
+  const camera = Promise.withResolvers<MediaStream>()
+  const stop = vi.fn()
+  const onEnd = vi.fn()
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => camera.promise } })
+  try {
+    const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={onEnd} />)
+    expect(screen.getByRole("button", { name: "End call" })).toHaveTextContent("End call")
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(onEnd).toHaveBeenCalledOnce()
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+    camera.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream)
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+    expect(recognizers).toHaveLength(0)
+  } finally {
+    Reflect.deleteProperty(navigator, "mediaDevices")
+  }
+})
+
+it("can retry a recognizer that failed during construction", async () => {
+  let first = true
+  vi.stubGlobal("SpeechRecognition", class extends FakeRecognition {
+    constructor() {
+      if (first) {
+        first = false
+        throw new DOMException("Speech disabled", "NotAllowedError")
+      }
+      super()
+    }
+  })
+  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  expect(await screen.findByRole("alert")).toHaveTextContent(/microphone access/i)
+  fireEvent.click(screen.getByRole("button", { name: "Try microphone again" }))
+  expect(await screen.findByText("Listening")).toBeVisible()
+})
+
+it("points Mac users to Dictation when recognition ends immediately, then retries with a fresh recognizer", async () => {
+  vi.stubGlobal("__ALOOK_NATIVE_RUNTIME__", { platform: "macos" })
+  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  await screen.findByText("Listening")
+  const first = recognizers.at(-1)!
+  act(() => { for (let i = 0; i < 5; i++) first.onend?.() })
+  expect(screen.getByRole("alert")).toHaveTextContent("Dictation")
+  fireEvent.click(screen.getByRole("button", { name: "Try microphone again" }))
+  const next = recognizers.at(-1)!
+  expect(next).not.toBe(first)
+  act(() => next.onend?.())
+  expect(screen.getByText("Listening")).toBeVisible()
+})
+
+it("keeps the phone's microphone permission request separate from the camera request", async () => {
+  const bridge = { postMessage: vi.fn(), onmessage: null }
+  vi.stubGlobal("alookCallSpeech", bridge)
+  const camera = Promise.withResolvers<MediaStream>()
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => camera.promise } })
+  try {
+    const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+    expect(await screen.findByText("Starting the camera…")).toBeVisible()
+    expect(bridge.postMessage).not.toHaveBeenCalled()
+    camera.reject(new DOMException("Denied", "NotAllowedError"))
+    await waitFor(() => expect(bridge.postMessage).toHaveBeenCalledWith(JSON.stringify({ type: "listen", lang: "en-US" })))
+    view.unmount()
+    expect(bridge.postMessage).toHaveBeenLastCalledWith(JSON.stringify({ type: "end" }))
+    expect(bridge.onmessage).toBeNull()
+  } finally {
+    Reflect.deleteProperty(navigator, "mediaDevices")
+  }
+})
+
+function videoSource() {
+  const track = Object.assign(new EventTarget(), { enabled: true, muted: false, readyState: "live", stop: vi.fn() })
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+  return { track, stream }
+}
+
+async function liveVideo(width = 720, height = 1280) {
+  const camera = videoSource()
+  const display = videoSource()
+  const picker = Promise.withResolvers<typeof display.stream>()
+  const getUserMedia = vi.fn().mockResolvedValue(camera.stream)
+  const getDisplayMedia = vi.fn(() => picker.promise)
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia, getDisplayMedia } })
+  const sent: CallClientMessage[] = []
+  const sockets: TestSocket[] = []
+  class TestSocket {
+    static OPEN = 1
+    readyState = 1
+    onmessage?: (event: { data: string }) => void
+    constructor() { sockets.push(this) }
+    send(data: string) { sent.push(JSON.parse(data) as CallClientMessage) }
+    say(message: CallServerMessage) { this.onmessage?.({ data: JSON.stringify(message) }) }
+    close() { this.readyState = 3 }
+  }
+  vi.stubGlobal("WebSocket", TestSocket)
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ id: "call" }, { status: 201 })))
+  vi.stubGlobal("matchMedia", undefined)
+  const clearAudio = vi.fn()
+  vi.spyOn(callAudio, "openCallAudio").mockResolvedValue({
+    openMicrophone: vi.fn(), setMuted: vi.fn(), play: vi.fn(), finish: vi.fn(), clear: clearAudio, resume: vi.fn(), close: vi.fn(),
+  })
+  const draw = vi.fn()
+  const pixels = new Uint8ClampedArray(4)
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage: draw, fillRect: vi.fn(), getImageData: () => ({ data: pixels.slice() }),
+  } as unknown as CanvasRenderingContext2D)
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,/9j/AAAA")
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["photo"], { type: "image/jpeg" })))
+  const send = vi.fn<(text: string, attachments: SendAttachment[] | undefined) => Promise<boolean>>().mockResolvedValue(true)
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
+  const tick = () => act(() => { vi.advanceTimersByTime(1_000) })
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] })
+  const dialog = render(<BotCallDialog dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  const socket = sockets[0]!
+  act(() => socket.say({ type: "ready", duplex: true }))
+  const video = screen.getByLabelText("Camera preview")
+  Object.defineProperties(video, {
+    videoWidth: { value: width }, videoHeight: { value: height }, readyState: { value: HTMLMediaElement.HAVE_CURRENT_DATA },
+  })
+  return { dialog, camera, display, picker, getUserMedia, getDisplayMedia, socket, sent, draw, encode, send, click, tick, video, pixels, clearAudio }
+}
+
+function restoreVideo() {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(navigator, "mediaDevices")
+}
+
+it.each([
+  { source: "camera", width: 1080, height: 1920, size: 123263, photo: [720, 1280], thumbnail: [405, 720] },
+  { source: "screen", width: 1920, height: 1080, size: 123263, photo: [1280, 720], thumbnail: [720, 405] },
+  { source: "camera", width: 721, height: 405, size: 4096, photo: [721, 405], thumbnail: [720, 404] },
+  { source: "camera", width: 720, height: 405, size: 256 * 1024, photo: [720, 405], thumbnail: null },
+  { source: "screen", width: 720, height: 405, size: 256 * 1024 + 1, photo: [720, 405], thumbnail: [720, 405] },
+])("hands off the $source JPEG and required thumbnail for $width × $height at $size bytes", async ({ source, width, height, size, photo, thumbnail }) => {
+  try {
+    const { dialog, display, picker, socket, send, click, draw, video } = await liveVideo(width, height)
+    if (source === "screen") {
+      click("Share screen")
+      await act(async () => { picker.resolve(display.stream) })
+    } else await act(async () => { click("Turn on camera") })
+    const original = new Blob([new Uint8Array(size)], { type: "image/jpeg" })
+    const preview = new Blob(["preview"], { type: "image/jpeg" })
+    const encode = vi.mocked(HTMLCanvasElement.prototype.toBlob)
+      .mockImplementationOnce((done) => done(original))
+      .mockImplementationOnce((done) => done(preview))
+    await act(async () => {
+      socket.say({ type: "asked", text: "Check" })
+      socket.say({ type: "answered", text: "Check", quick: "" })
+    })
+    expect(send).toHaveBeenCalledOnce()
+    const attachment = send.mock.calls[0]![1]![0]!
+    expect(attachment).toMatchObject({ width: photo[0], height: photo[1], file: { name: "call.jpg", type: "image/jpeg", size } })
+    expect(draw).toHaveBeenCalledWith(video, 0, 0, ...photo)
+    const form = buildAttachmentUploadFormData(attachment)
+    expect(form.get("width")).toBe(String(photo[0]))
+    expect(form.get("height")).toBe(String(photo[1]))
+    if (thumbnail) {
+      expect(attachment.thumbnailBlob).toBe(preview)
+      expect(form.get("thumbnail")).toMatchObject({ name: "thumbnail.jpg", type: "image/jpeg", size: preview.size })
+      expect(draw).toHaveBeenCalledWith(encode.mock.contexts[0], 0, 0, ...thumbnail)
+      expect(encode.mock.contexts[1]).toMatchObject({ width: thumbnail[0], height: thumbnail[1] })
+      expect(encode).toHaveBeenNthCalledWith(2, expect.any(Function), "image/jpeg", expect.any(Number))
+    } else {
+      expect(encode).toHaveBeenCalledOnce()
+      expect(form.has("thumbnail")).toBe(false)
+    }
+    dialog.unmount()
+  } finally {
+    restoreVideo()
+  }
+})
+
+it.each(["revoked", "muted", "replaced"])("drops the pending thumbnail when the camera is %s even if encoding completes later", async (action) => {
+  try {
+    const { dialog, socket, send, click, camera, picker, display } = await liveVideo()
+    await act(async () => { click("Turn on camera") })
+    let finish!: BlobCallback
+    vi.mocked(HTMLCanvasElement.prototype.toBlob)
+      .mockImplementationOnce((done) => done(new Blob(["photo"], { type: "image/jpeg" })))
+      .mockImplementationOnce((done) => { finish = done })
+    await act(async () => {
+      socket.say({ type: "asked", text: "Check" })
+      socket.say({ type: "answered", text: "Check", quick: "" })
+    })
+    expect(finish).toBeTypeOf("function")
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => {
+      if (action === "replaced") {
+        click("Share screen")
+        picker.resolve(display.stream)
+      } else if (action === "muted") {
+        camera.track.muted = true
+        camera.track.dispatchEvent(new Event("mute"))
+        camera.track.muted = false
+      } else {
+        camera.track.readyState = "ended"
+        camera.track.dispatchEvent(new Event("ended"))
+      }
+    })
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), undefined)
+    await act(async () => { finish(new Blob(["late"], { type: "image/jpeg" })) })
+    expect(send).toHaveBeenCalledOnce()
+    dialog.unmount()
+  } finally {
+    restoreVideo()
+  }
+})
+
+it.each(["empty", "wrong type", "exception", "timeout"])("sends text once without a partial attachment on thumbnail %s", async (failure) => {
+  try {
+    const { dialog, socket, send, click } = await liveVideo()
+    await act(async () => { click("Turn on camera") })
+    vi.mocked(HTMLCanvasElement.prototype.toBlob)
+      .mockImplementationOnce((done) => done(new Blob(["photo"], { type: "image/jpeg" })))
+      .mockImplementationOnce((done) => {
+        if (failure === "exception") throw new DOMException("Encoder failed")
+        if (failure === "empty") done(null)
+        if (failure === "wrong type") done(new Blob(["png"], { type: "image/png" }))
+      })
+    await act(async () => { socket.say({ type: "answered", text: "Check", quick: "" }) })
+    if (failure === "timeout") {
+      expect(send).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    }
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Check"), undefined)
+    dialog.unmount()
+  } finally {
+    restoreVideo()
+  }
+})
+
+it("shares only granted video, clears the view before switching and stops immediately on withdrawal", async ({ onTestFinished }) => {
+  onTestFinished(restoreVideo)
+  const { dialog, camera, display, picker, getUserMedia, getDisplayMedia, socket, sent, draw, encode, send, click, tick, video } = await liveVideo()
+  tick()
+  expect(getUserMedia).not.toHaveBeenCalled()
+  expect(getDisplayMedia).not.toHaveBeenCalled()
+  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }] }])
+
+  await act(async () => { click("Turn on camera") })
+  tick()
+  expect(draw).toHaveBeenCalledWith(video, 218.75, 0, 202.5, 360)
+  expect(encode.mock.contexts[0]).toMatchObject({ width: 640, height: 360 })
+  expect(encode).toHaveBeenCalledWith("image/jpeg", 0.6)
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA" })
+  act(() => socket.say({ type: "asked", text: "Read this" }))
+  expect(draw).toHaveBeenCalledWith(video, 0, 0, 720, 1280)
+  click("Share screen")
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA" })
+  expect(camera.track.stop).not.toHaveBeenCalled()
+  expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false })
+  tick()
+  expect(encode).toHaveBeenCalledOnce()
+
+  encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
+  await act(async () => { picker.resolve(display.stream) })
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  expect(camera.track.stop).toHaveBeenCalledOnce()
+  act(() => { camera.track.dispatchEvent(new Event("ended")) })
+  tick()
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/BBBB" })
+  await act(async () => { socket.say({ type: "answered", text: "Read this", quick: "" }) })
+  expect(send).toHaveBeenCalledWith(expect.stringContaining("Read this"), undefined)
+
+  display.track.muted = true
+  act(() => { display.track.dispatchEvent(new Event("mute")) })
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  tick()
+  expect(encode).toHaveBeenCalledTimes(2)
+  display.track.muted = false
+  tick()
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/BBBB" })
+  act(() => { display.track.dispatchEvent(new Event("ended")) })
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  tick()
+  expect(encode).toHaveBeenCalledTimes(3)
+  expect(socket.readyState).toBe(WebSocket.OPEN)
+  dialog.unmount()
+  expect(socket.readyState).toBe(3)
+})
+
+it("keeps a full-size photo for the bot, then stays audio-only after camera off and a cancelled screen picker", async ({ onTestFinished }) => {
+  onTestFinished(restoreVideo)
+  const { dialog, picker, socket, sent, send, click, tick } = await liveVideo()
+  await act(async () => { click("Turn on camera") })
+  tick()
+  await act(async () => {
+    socket.say({ type: "asked", text: "Check" })
+    socket.say({ type: "answered", text: "Check", quick: "" })
+  })
+  expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), [
+    expect.objectContaining({ width: 720, height: 1280, file: expect.objectContaining({ type: "image/jpeg" }) }),
+  ])
+  click("Turn off camera")
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  click("Share screen")
+  await act(async () => { picker.reject(new DOMException("Cancelled", "NotAllowedError")) })
+  tick()
+  expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "blind" }])
+  expect(screen.getByTestId("bot-call")).toHaveAttribute("data-phase", "listening")
+  dialog.unmount()
+})
+
+it("keeps the authorized camera and call uninterrupted when the screen picker is cancelled", async ({ onTestFinished }) => {
+  onTestFinished(restoreVideo)
+  const { dialog, camera, picker, getUserMedia, socket, sent, send, click, tick, video, encode, pixels, clearAudio } = await liveVideo()
+  await act(async () => { click("Turn on camera") })
+  tick()
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA" })
+  let finishPhoto!: BlobCallback
+  vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done) => { finishPhoto = done })
+  act(() => socket.say({ type: "asked", text: "Check" }))
+  click("Share screen")
+  expect(video).toHaveProperty("srcObject", camera.stream)
+  pixels.fill(80)
+  encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
+  tick()
+  expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "frame", picture: "/9j/BBBB" }])
+  await act(async () => { picker.reject(new DOMException("Cancelled", "NotAllowedError")) })
+  await act(async () => {
+    finishPhoto(new Blob(["photo"], { type: "image/jpeg" }))
+    socket.say({ type: "answered", text: "Check", quick: "" })
+  })
+  expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), [expect.objectContaining({ width: 720, height: 1280, thumbnailBlob: expect.any(Blob) })])
+  expect(camera.track.stop).not.toHaveBeenCalled()
+  expect(getUserMedia).toHaveBeenCalledOnce()
+  expect(video).toHaveProperty("srcObject", camera.stream)
+  expect(screen.getByRole("button", { name: "Turn off camera" })).toBeVisible()
+  pixels.fill(160)
+  encode.mockReturnValue("data:image/jpeg;base64,/9j/CCCC")
+  tick()
+  expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "frame", picture: "/9j/BBBB" }, { type: "frame", picture: "/9j/CCCC" }])
+  expect(clearAudio).not.toHaveBeenCalled()
+  expect(socket.readyState).toBe(WebSocket.OPEN)
+  dialog.unmount()
+  expect(camera.track.stop).toHaveBeenCalledOnce()
+})
+
+it.each(["camera off", "permission revoked", "hangup"])("discards screen grants arriving after %s while the picker was open", async (reason) => {
+  try {
+    const { dialog, camera, display, picker, click, video, sent, tick } = await liveVideo()
+    await act(async () => { click("Turn on camera") })
+    fireEvent.loadedData(video)
+    click("Share screen")
+    if (reason === "hangup") dialog.unmount()
+    else if (reason === "camera off") click("Turn off camera")
+    else {
+      camera.track.readyState = "ended"
+      act(() => { camera.track.dispatchEvent(new Event("ended")) })
+    }
+    await act(async () => { picker.resolve(display.stream) })
+    fireEvent.loadedData(video)
+    tick()
+    expect(camera.track.stop).toHaveBeenCalledOnce()
+    expect(display.track.stop).toHaveBeenCalledOnce()
+    expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "blind" }])
+    if (reason !== "hangup") dialog.unmount()
+  } finally {
+    restoreVideo()
+  }
+})
+
+it("samples the first loaded frame once per granted source without waiting for a timer", async ({ onTestFinished }) => {
+  onTestFinished(restoreVideo)
+  const { dialog, display, picker, click, video, sent, draw, encode } = await liveVideo()
+  fireEvent.loadedData(video)
+  expect(draw).not.toHaveBeenCalled()
+  await act(async () => { click("Turn on camera") })
+  act(() => { vi.advanceTimersByTime(900) })
+  fireEvent.loadedData(video)
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA" })
+  draw.mockClear()
+  fireEvent.loadedData(video)
+  act(() => { vi.advanceTimersByTime(100) })
+  expect(draw).not.toHaveBeenCalled()
+  click("Share screen")
+  fireEvent.loadedData(video)
+  expect(draw).not.toHaveBeenCalled()
+  await act(async () => { picker.resolve(display.stream) })
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
+  fireEvent.loadedData(video)
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/BBBB" })
+  click("Stop sharing screen")
+  fireEvent.loadedData(video)
+  expect(sent.at(-1)).toEqual({ type: "blind" })
+  expect(encode).toHaveBeenCalledTimes(2)
+  dialog.unmount()
 })

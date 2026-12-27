@@ -29,6 +29,24 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 describe("CallSession", () => {
+  it("stops a silent recognizer, ignores late speech, and lets the user retry", async () => {
+    const { call, events, log, send } = setup()
+    events.onError("network")
+    call.retryListening()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(log.at(-1)).toBe("pause")
+    events.onListening()
+    events.onFinal("迟到")
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(send).not.toHaveBeenCalled()
+    expect(call.getState()).toMatchObject({ phase: "typing", error: "unavailable" })
+    call.retryListening()
+    events.onListening()
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(call.getState()).toMatchObject({ phase: "listening", error: null })
+    call.end()
+  })
+
   it("joins phrases said close together and sends them once after a pause", async () => {
     const { call, events, send } = setup()
     events.onPartial("帮我")

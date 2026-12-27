@@ -14,7 +14,7 @@ type LiveCallOptions = {
   language: CallLanguage
   history: CallTurn[]
   /** Opens a new session. */
-  connect: () => Promise<WebSocket>
+  connect: (signal: AbortSignal) => Promise<WebSocket>
   /** Whether trying again is pointless, because this server or bot has no live sessions. */
   isFinal: (error: unknown) => boolean
   openAudio: (events: CallAudioEvents) => Promise<CallAudio>
@@ -24,7 +24,7 @@ type LiveCallOptions = {
   send: (text: string, quick: string, cut: string | undefined) => Promise<boolean>
   view: () => string | null
   /** The call goes on without a live session. */
-  onUnavailable: (soFar: { history: CallTurn[]; heardReplies: string[]; seconds: number }) => void
+  onUnavailable: (soFar: { history: CallTurn[]; heardReplies: string[]; seconds: number; muted: boolean }) => void
 }
 
 /** One call over one connection. The server decides what is said when; this side hears, plays and posts to the chat. */
@@ -42,6 +42,9 @@ export class LiveCall {
   private playing = false
   private stopping = false
   private socket: WebSocket | null = null
+  private readonly connection = new AbortController()
+  private readyLimit: ReturnType<typeof setTimeout> | undefined
+  private microphoneReady = false
   private ready = false
   private shownView: string | null = null
   private failures = 0
@@ -56,7 +59,6 @@ export class LiveCall {
     this.speech = options.createSpeech({ onListening: ignore, onPartial: ignore, onFinal: ignore, onError: ignore, onStopped: ignore })
     this.clock = setInterval(() => {
       this.update({ seconds: this.state.seconds + 1 })
-      this.showView()
     }, 1_000)
     void this.start()
   }
@@ -78,7 +80,7 @@ export class LiveCall {
   }
 
   retryListening() {
-    this.update({ error: null, muted: false })
+    this.update({ error: null, muted: false, phase: "connecting" })
     this.updateMicrophone()
     void this.openMicrophone()
   }
@@ -113,6 +115,8 @@ export class LiveCall {
     this.ended = true
     clearInterval(this.clock)
     clearTimeout(this.retry)
+    clearTimeout(this.readyLimit)
+    this.connection.abort()
     this.disconnect()
     this.speech.end()
     this.audio?.close()
@@ -146,6 +150,7 @@ export class LiveCall {
   private async openMicrophone() {
     try {
       await this.audio?.openMicrophone()
+      this.microphoneReady = true
     } catch {
       this.update({ error: "denied" })
     }
@@ -154,14 +159,14 @@ export class LiveCall {
 
   private async connect() {
     clearTimeout(this.retry)
+    this.readyLimit ??= setTimeout(() => this.leave(), READY_LIMIT_MS)
     try {
-      const socket = await this.options.connect()
+      const socket = await this.options.connect(this.connection.signal)
       if (this.ended) {
         socket.close(1000)
         return
       }
       this.socket = socket
-      const limit = setTimeout(() => { if (!this.ready) socket.close(1000) }, READY_LIMIT_MS)
       socket.binaryType = "arraybuffer"
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         if (typeof data === "string") this.handle(JSON.parse(data) as CallServerMessage)
@@ -171,7 +176,6 @@ export class LiveCall {
         }
       }
       socket.onclose = () => {
-        clearTimeout(limit)
         if (this.socket === socket) this.lost()
       }
       const start = () => { this.post({ type: "start", language: this.options.language, history: this.history }) }
@@ -189,7 +193,10 @@ export class LiveCall {
     this.socket = null
     this.ready = false
     this.shownView = null
-    socket?.close(1000)
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onclose = null
+      socket.close(1000)
+    }
   }
 
   private lost() {
@@ -212,17 +219,19 @@ export class LiveCall {
   private leave() {
     if (this.ended) return
     this.end()
-    this.options.onUnavailable({ history: this.history, heardReplies: [...this.heardReplies], seconds: this.state.seconds })
+    this.options.onUnavailable({ history: this.history, heardReplies: [...this.heardReplies], seconds: this.state.seconds, muted: this.state.muted })
   }
 
   private handle(message: CallServerMessage) {
     switch (message.type) {
       case "ready":
+        clearTimeout(this.readyLimit)
+        this.readyLimit = undefined
         this.ready = true
         this.readyAt = Date.now()
         this.update({ duplex: message.duplex })
         this.updatePhase()
-        this.showView()
+        this.showView(this.options.view())
         for (const text of this.waitingReplies.splice(0)) this.post({ type: "reply", text })
         break
       case "hearing":
@@ -293,12 +302,11 @@ export class LiveCall {
   }
 
   private updatePhase() {
-    this.update({ phase: !this.ready && !this.idle ? "connecting" : this.playing ? "speaking" : this.state.error ? "typing" : "listening" })
+    this.update({ phase: !this.ready && !this.idle ? "connecting" : this.playing ? "speaking" : this.state.error ? "typing" : this.microphoneReady ? "listening" : "connecting" })
   }
 
-  private showView() {
+  showView(view: string | null) {
     if (!this.ready) return
-    const view = this.options.view()
     if (view === this.shownView) return
     this.shownView = view
     this.post(view === null ? { type: "blind" } : { type: "frame", picture: view })

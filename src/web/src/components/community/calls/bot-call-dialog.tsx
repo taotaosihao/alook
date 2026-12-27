@@ -15,6 +15,7 @@ import { useCallCamera } from "@/hooks/community/use-call-camera"
 import { useHoverCapable } from "@/hooks/use-hover-capable"
 import type { DM } from "@/lib/community/models/people"
 import type { Msg, SendAttachment } from "@/lib/community/models/message"
+import { getNativeDesktopPlatform } from "@/lib/desktop-chrome/tauri-chrome-adapter"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Avatar } from "../community-avatar"
@@ -31,7 +32,7 @@ function formatDuration(seconds: number) {
 }
 
 const errorKeys = { denied: "call.micDenied", network: "call.speechNetwork", unavailable: "call.speechUnavailable" } as const
-const controlSize = "size-14 rounded-full [&_svg]:size-5"
+const controlSize = "size-11 rounded-full sm:size-14 [&_svg]:size-5"
 
 export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
   dm: DM
@@ -44,7 +45,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
 }) {
   const t = useT()
   const hoverCapable = useHoverCapable()
-  const { source, facing, failed, attach, capture, recentFrames, view, start, stop, flip } = useCallCamera(mode === "video")
+  const { source, facing, failed, waitingForCamera, attach, capture, recentFrames, view, subscribeView, start, stop, flip } = useCallCamera(mode === "video")
   const [draft, setDraft] = useState("")
   const needsChat = t("call.needsChat")
   const replies = useMemo(() => messages
@@ -55,10 +56,15 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
     .slice(-6)
     .map((message) => ({ role: message.authorId === dm.userId ? "assistant" as const : "user" as const, text: message.content!.trim().slice(0, CALL_QUICK_MAX_TEXT) })), [dm.userId, messages, startSeq])
   const { isWorking } = useBotWorkingBadgeState(dm.userId)
-  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, capture, recentFrames, view, sendMessage: onSend })
+  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage: onSend })
   const speaking = state.phase === "speaking"
+  const speechError = state.error === "unavailable" && getNativeDesktopPlatform() === "macos"
+    ? t("call.checkDictation")
+    : state.error && t(errorKeys[state.error])
   const canShareScreen = hoverCapable && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia)
-  const status = speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: dm.name })
+  const cameraOn = source === "camera" || waitingForCamera
+  const status = waitingForCamera ? t("call.startingCamera")
+    : speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: dm.name })
     : state.waiting && !state.quick ? t("call.waiting", { name: dm.name })
     : state.phase === "typing" ? t("call.typing")
     : state.muted ? t("call.muted")
@@ -75,18 +81,18 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
   return (
     <Dialog open disablePointerDismissal onOpenChange={(open, details) => { if (!open && details.reason !== "swipe") onEnd() }}>
       <DialogContent
-        showCloseButton={false}
-        className="flex max-h-[calc(100dvh-2rem)] min-h-[min(36rem,calc(100dvh-2rem))] flex-col gap-4 sm:max-w-md"
+        data-own-padding=""
+        className="flex h-144 max-h-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-2 sm:max-w-md"
         data-testid="bot-call"
         data-phase={state.phase}
       >
-        <header className="flex min-w-0 items-baseline justify-between gap-4">
+        <header className="flex min-w-0 shrink-0 items-center justify-between gap-2 py-2 pr-12 pl-2">
           <DialogTitle className="truncate">{dm.name}</DialogTitle>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label={t("call.duration")} role="timer">{formatDuration(state.seconds)}</span>
         </header>
         <DialogDescription className="sr-only">{t("call.description", { name: dm.name })}</DialogDescription>
 
-        <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden rounded-xl bg-muted">
+        <div className={cn("relative mx-2 min-h-0 flex-1 overflow-hidden rounded-xl @container-size", source && "min-h-[min(6rem,20%)] bg-muted")}>
           <video
             ref={attach}
             autoPlay
@@ -95,37 +101,37 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
             aria-label={t(source === "screen" ? "call.screenPreview" : "call.cameraPreview")}
             className={cn("absolute inset-0 size-full object-contain", !source && "hidden", source === "camera" && facing === "user" && "-scale-x-100")}
           />
-          <div className={cn("rounded-full", source && "absolute right-3 bottom-3", speaking && "ring-4 ring-ring/50 motion-safe:animate-pulse")}>
-            <Avatar label={dm.avatar} seed={dm.userId} size={source ? 48 : 96} ringColor="var(--muted)" />
+          <div className={source ? "absolute right-2 bottom-2" : "flex size-full items-center justify-center bg-muted [@container(height<3rem)]:hidden"}>
+            <div className={cn("rounded-full", !source && "size-[min(6rem,90cqh)] *:size-full!", speaking && "ring-4 ring-ring/50 motion-safe:animate-pulse")}>
+              <Avatar label={dm.avatar} seed={dm.userId} size={source ? 48 : 96} ringColor="var(--muted)" />
+            </div>
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-2">
-          <p role="status" className="text-center text-sm font-medium">{status}</p>
+        <ScrollArea className="mx-2 min-h-0" contentClassName="flex flex-col gap-2 py-2">
+          <p role="status" className={cn("text-center text-sm font-medium", state.phase === "typing" && !state.waiting && "sr-only")}>{status}</p>
           {(state.hearing || state.said) && (
             <p className="line-clamp-2 text-center text-sm text-muted-foreground" data-testid="bot-call-said">{state.hearing || state.said}</p>
           )}
           {(state.quick || state.reply) && (
-            <ScrollArea className="max-h-36 rounded-lg bg-muted">
-              <div className="flex flex-col gap-2 p-3 text-sm whitespace-pre-wrap">
-                {state.quick && <p className={cn(state.reply && "text-muted-foreground")} data-testid="bot-call-quick">{state.quick}</p>}
-                {state.reply && <p data-testid="bot-call-reply">{state.reply}</p>}
-              </div>
-            </ScrollArea>
+            <div className="flex flex-col gap-2 rounded-lg bg-muted p-3 text-sm wrap-anywhere whitespace-pre-wrap">
+              {state.quick && <p className={cn(state.reply && "text-muted-foreground")} data-testid="bot-call-quick">{state.quick}</p>}
+              {state.reply && <p data-testid="bot-call-reply">{state.reply}</p>}
+            </div>
           )}
           {source && <p className="text-center text-xs text-muted-foreground">{t("call.pictureHint")}</p>}
           {failed && <p role="alert" className="text-center text-sm text-destructive">{t(failed === "screen" ? "call.screenFailed" : "call.cameraFailed")}</p>}
           {state.sendFailed && <p role="alert" className="text-center text-sm text-destructive">{t("call.sendFailed")}</p>}
-          {state.error && (
+          {speechError && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <p role="alert" className="text-center text-sm text-destructive">{t(errorKeys[state.error])}</p>
+              <p role="alert" className="text-center text-sm text-destructive">{speechError}</p>
               <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={retryListening}>{t("call.retryMic")}</Button>
             </div>
           )}
-        </div>
+        </ScrollArea>
 
         {state.phase === "typing" && (
-          <form className="flex items-center gap-2" onSubmit={submit}>
+          <form className="flex shrink-0 items-center gap-2 px-2 pb-2" onSubmit={submit}>
             <Input
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -140,7 +146,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
           </form>
         )}
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pb-2 sm:gap-4">
           {speaking ? (
             <IconButton type="button" variant="secondary" className={controlSize} tooltip={t("call.interrupt")} onClick={interrupt}>
               <Hand aria-hidden="true" />
@@ -152,7 +158,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
               className={controlSize}
               tooltip={t(state.muted ? "call.unmute" : "call.mute")}
               aria-pressed={state.muted}
-              disabled={state.error !== null}
+              disabled={waitingForCamera || state.error !== null}
               onClick={() => setMuted(!state.muted)}
             >
               {state.muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
@@ -162,10 +168,10 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
             type="button"
             variant="secondary"
             className={controlSize}
-            tooltip={t(source === "camera" ? "call.cameraOff" : "call.cameraOn")}
-            onClick={() => { if (source === "camera") stop(); else void start("camera") }}
+            tooltip={t(cameraOn ? "call.cameraOff" : "call.cameraOn")}
+            onClick={() => { if (cameraOn) stop(); else void start("camera") }}
           >
-            {source === "camera" ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}
+            {cameraOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}
           </IconButton>
           {source === "camera" && !hoverCapable && (
             <IconButton type="button" variant="secondary" className={controlSize} tooltip={t("call.flipCamera")} onClick={() => { void flip() }}>
@@ -183,9 +189,10 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
               <MonitorUp aria-hidden="true" />
             </IconButton>
           )}
-          <IconButton type="button" variant="destructive" className={controlSize} tooltip={t("call.end")} onClick={onEnd}>
+          <Button type="button" variant="destructive" className="h-11 rounded-full sm:h-14 sm:px-4" onClick={onEnd}>
             <PhoneOff aria-hidden="true" />
-          </IconButton>
+            {t("call.end")}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -109,6 +109,14 @@ alook file download <文件ID> --out ./received.zip
 
 设置都写在环境变量中，重启后生效。密钥只保存在服务端，勿写入仓库。用 `wrangler` 部署时，除 `CALL_QUICK_*` 需要 `api` 和 `ws-do` 各设一份外，其余只设在 `ws-do`。
 
+### MiniCPM-o 5.5 实时语音和视频
+
+只在 `ws-do` 服务端设置 `CALL_LIVE_MODELBEST_API_KEY` 即可启用 [ModelBest 实时协议](https://platform.modelbest.cn/console/docs/api/o5_5)。私服启动程序已转发 `CALL_LIVE_*`。它优先于其他实时通话配置，固定连接 `wss://api.modelbest.cn/v1/realtime`，使用 `MiniCPM-o-5.5` 的 FC 双工。无需设置其他模型或把密钥交给浏览器。移除该变量并重启通话服务可恢复原配置。
+
+- 通话带入最近最多 6 条文字上下文。语音使用 `audio`。选视频通话、打开摄像头或选择并授权共享屏幕后，收到画面才切到 `omni`，每秒将一秒声音和一张 JPEG 发给 ModelBest。画面静止时复用当前帧，关闭或撤权后清除画面。切换模式需重建上游连接，可能有短暂停顿。
+- 简单交流直接播放回答。需要交办时，模型通过 `ask_chat` 将整理出的请求发回当前私聊，沿用原有的截图和消息发送流程。私聊中的回复作为外部事件回到通话。模型输出的任务文字可能与说话原文有差异。
+- 上游失败会走原有的重连和设备回退。若另行配置了 `CALL_QUICK_*`，设备回退仍可使用该快模型。未配置 MiniCPM 时沿用下列服务。
+
 ### 快模型（快思考和决策层）
 
 - `CALL_QUICK_BASE_URL`：兼容 OpenAI Chat Completions 的地址，到 `/v1` 或同级为止，不含 `/chat/completions`。
