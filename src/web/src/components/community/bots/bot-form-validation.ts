@@ -1,4 +1,5 @@
 import { BOT_MODEL_NAME_MAX_LENGTH, requiresExplicitModel } from "@alook/shared"
+import { dshModelRoute } from "@/lib/community/bots/dsh-model-route"
 import { translate } from "@/lib/i18n"
 
 export interface BotCreateRequiredFields {
@@ -45,6 +46,7 @@ export function validateBotModel(model: string | null, runtime?: string): string
   if (requiresExplicitModel(runtime) && !model?.trim()) return translate("people.bots.chooseAModelBeforeSaving")
   if (model === null) return undefined
   if (model.trim().length === 0) return translate("people.bots.enterAModelName")
+  if (runtime === "dsh" && !dshModelRoute(runtime, model)) return translate("people.bots.modelProviderRequired")
   if (model.length > BOT_MODEL_NAME_MAX_LENGTH) return translate("people.bots.modelNameMustBeCountCharacters", { count: BOT_MODEL_NAME_MAX_LENGTH })
   return undefined
 }

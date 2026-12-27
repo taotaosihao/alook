@@ -24,6 +24,7 @@ import {
 import { BotSelectMenuContent, BotSelectMenuItem } from "./bot-select-menu"
 import { cn } from "@/lib/utils"
 import { tid } from "@/lib/community/testids"
+import { dshModelRoute } from "@/lib/community/bots/dsh-model-route"
 import { runtimeLabel } from "@/lib/community/bots/runtime-label"
 import { useT } from "@/lib/i18n"
 
@@ -87,6 +88,17 @@ export function ModelField({
   }, [seed, runtime, value, localChange, setCustomName, setFilterQuery, setSelectValue])
 
   const isCustom = selectValue === MODEL_SELECT_CUSTOM
+  const isDsh = runtime?.id === "dsh"
+  const selectedRoute = dshModelRoute(runtime?.id, selectValue)
+  const customSlash = customName.indexOf("/")
+  const customProvider = customSlash >= 0 ? customName.slice(0, customSlash) : ""
+  const customModel = customSlash >= 0 ? customName.slice(customSlash + 1) : customName
+  const changeCustom = (name: string) => {
+    setCustomName(name)
+    const nextModel = modelNameFromSelect(MODEL_SELECT_CUSTOM, name)
+    localChange.set({ runtime, value: nextModel })
+    onChange(nextModel)
+  }
   const defaultLabel = runtime ? t("people.bots.defaultAgentsOwnDefault", { agent: runtimeLabel(runtime.id) }) : t("people.bots.default")
   const placeholder = required ? t("people.bots.selectAModel") : defaultLabel
   const normalizedFilter = filterQuery.trim().toLowerCase()
@@ -104,15 +116,18 @@ export function ModelField({
     { value: MODEL_SELECT_CUSTOM, label: t("people.bots.custom") },
     ...models.map((model) => ({
       value: model.id,
-      label: model.displayName && model.displayName !== model.id
+      label: dshModelRoute(runtime?.id, model.id)?.model ?? (model.displayName && model.displayName !== model.id
         ? `${model.id} — ${model.displayName}`
-        : model.id,
+        : model.id),
     })),
   ]
 
   return (
     <div className="flex flex-col gap-2">
-      <Label className="text-xs text-muted-foreground">{required ? t("people.bots.modelRequired") : t("people.common.model")}</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs text-muted-foreground">{required ? t("people.bots.modelRequired") : t("people.common.model")}</Label>
+        {selectedRoute && <span className="text-xs text-muted-foreground">{t("people.bots.modelProvider")}: {selectedRoute.provider}</span>}
+      </div>
       <Select
         open={menu ? menu.open && Boolean(menu.container) : undefined}
         modal={menu ? false : undefined}
@@ -218,9 +233,15 @@ export function ModelField({
                 viewportProps={{ "data-testid": "bot-model-probe-results" }}
                 viewportClassName="min-h-0 max-h-[min(18rem,50dvh)] overflow-x-hidden overflow-y-auto"
               >
-                {filteredModels.map((model) => (
-                  <BotSelectMenuItem key={model.id} value={model.id}>
-                    {model.displayName && model.displayName !== model.id ? (
+                {filteredModels.map((model) => {
+                  const route = dshModelRoute(runtime?.id, model.id)
+                  return <BotSelectMenuItem key={model.id} value={model.id}>
+                    {route ? (
+                      <div className="flex min-w-0 flex-col items-start gap-0.5">
+                        <span className="max-w-full break-all whitespace-normal font-mono">{route.model}</span>
+                        <span className="text-xs text-muted-foreground">{t("people.bots.modelProvider")}: {route.provider}</span>
+                      </div>
+                    ) : model.displayName && model.displayName !== model.id ? (
                       <div className="flex min-w-0 flex-col items-start gap-0.5">
                         <span>{model.displayName}</span>
                         <span className="max-w-full break-all whitespace-normal font-mono text-xs text-muted-foreground">
@@ -231,7 +252,7 @@ export function ModelField({
                       <span className="font-mono">{model.id}</span>
                     )}
                   </BotSelectMenuItem>
-                ))}
+                })}
                 {normalizedFilter && filteredModels.length === 0 ? (
                   <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
                     {t("people.bots.noMatchingModels")}
@@ -242,6 +263,17 @@ export function ModelField({
           )}
         </BotSelectMenuContent>
       </Select>
+      {isCustom && isDsh && (
+        <Input
+          data-testid="bot-model-provider-input"
+          aria-label={t("people.bots.modelProvider")}
+          value={customProvider}
+          disabled={disabled}
+          placeholder={t("people.bots.modelProvider")}
+          onChange={(e) => changeCustom(e.target.value || customModel ? `${e.target.value}/${customModel}` : "")}
+          className="h-11 font-mono sm:h-8"
+        />
+      )}
       {isCustom && (
         <Input
           data-testid="bot-model-custom-input"
@@ -249,15 +281,12 @@ export function ModelField({
           aria-required={required}
           aria-describedby={required || error ? hintId : undefined}
           aria-invalid={Boolean(error)}
-          value={customName}
+          value={isDsh ? customModel : customName}
           disabled={disabled}
-          placeholder={t("people.bots.eGProviderModelId")}
-          onChange={(e) => {
-            setCustomName(e.target.value)
-            const nextModel = modelNameFromSelect(MODEL_SELECT_CUSTOM, e.target.value)
-            localChange.set({ runtime, value: nextModel })
-            onChange(nextModel)
-          }}
+          placeholder={isDsh ? t("people.common.model") : t("people.bots.eGProviderModelId")}
+          onChange={(e) => changeCustom(isDsh
+            ? (customProvider || e.target.value ? `${customProvider}/${e.target.value}` : "")
+            : e.target.value)}
           className="h-11 font-mono sm:h-8"
         />
       )}

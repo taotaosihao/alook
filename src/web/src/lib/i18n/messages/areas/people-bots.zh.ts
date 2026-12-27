@@ -374,6 +374,8 @@ export const peopleBotsZh: Record<keyof typeof peopleBotsEn, string> = {
   "people.bots.messagingCountMany": "{count} 个消息触发器",
   "people.bots.messagingCountOne": "{count} 个消息触发器",
   "people.bots.mo": "/月",
+  "people.bots.modelProvider": "供应商",
+  "people.bots.modelProviderRequired": "请填写供应商和模型名称",
   "people.bots.modelNameMustBeCountCharacters": "模型名称不能超过 {count} 个字符",
   "people.bots.modelRequired": "模型（必填）",
   "people.bots.modelSavedModel": "模型已保存：{model}",

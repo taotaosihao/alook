@@ -46,6 +46,7 @@ vi.mock("@/components/ui/input", () => {
 })
 
 import { ModelField } from "./model-field"
+import { validateBotModel } from "./bot-form-validation"
 import type { CommunityMachineRuntime } from "@alook/shared"
 
 function itemValues(renderer: ReturnType<typeof rtlRender>): string[] {
@@ -186,6 +187,46 @@ describe("ModelField", () => {
     expect(itemValues(renderer)).toEqual(["__default__", "__custom__", max])
     fireEvent.change(filter, { target: { value: "GROK-4.6" } })
     expect(itemValues(renderer)).toEqual(["__default__", "__custom__", high, max])
+  })
+
+  it("shows DSH models apart from providers and keeps the full routing value", () => {
+    const model = "deepseek/deepseek-v4.1-flash:deepseek"
+    const first = "custom/" + model
+    const second = "another/" + model
+    const onChange = vi.fn()
+    const renderer = render({
+      runtime: runtime("dsh", [first, second]),
+      value: first,
+      onChange,
+    })
+    expect(selectCalls.at(-1)?.value).toBe(first)
+    expect(selectCalls.at(-1)?.items).toContainEqual({ value: first, label: model })
+    expect(itemText(renderer, first)).toContain(model)
+    expect(itemText(renderer, first)).not.toContain(first)
+    expect(itemText(renderer, first)).toContain("Provider: custom")
+    expect(itemText(renderer, second)).toContain("Provider: another")
+    act(() => selectCalls.at(-1)!.onValueChange(second))
+    expect(onChange).toHaveBeenLastCalledWith(second)
+  })
+
+  it("edits a non-catalog DSH provider and model separately", () => {
+    const onChange = vi.fn()
+    const renderer = render({
+      runtime: runtime("dsh", []),
+      value: "custom/deepseek/model:deepseek",
+      onChange,
+    })
+    const provider = renderer.getByTestId("bot-model-provider-input")
+    const model = renderer.getByTestId("bot-model-custom-input")
+    expect(provider).toHaveValue("custom")
+    expect(model).toHaveValue("deepseek/model:deepseek")
+    fireEvent.change(model, { target: { value: "deepseek/new-model" } })
+    expect(onChange).toHaveBeenLastCalledWith("custom/deepseek/new-model")
+    fireEvent.change(provider, { target: { value: "another" } })
+    expect(onChange).toHaveBeenLastCalledWith("another/deepseek/new-model")
+    expect(validateBotModel("another/deepseek/new-model", "dsh")).toBeUndefined()
+    expect(validateBotModel("/deepseek/new-model", "dsh")).toBeTruthy()
+    expect(validateBotModel("another/", "dsh")).toBeTruthy()
   })
 
   it("Custom… reveals the input; typing emits the raw string; clearing emits null", () => {

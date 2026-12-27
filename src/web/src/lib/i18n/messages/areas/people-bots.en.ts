@@ -373,6 +373,8 @@ export const peopleBotsEn = {
   "people.bots.messagingCountMany": "{count} messaging triggers",
   "people.bots.messagingCountOne": "{count} messaging trigger",
   "people.bots.mo": "/mo",
+  "people.bots.modelProvider": "Provider",
+  "people.bots.modelProviderRequired": "Enter both the provider and model name",
   "people.bots.modelNameMustBeCountCharacters": "Model name must be {count} characters or fewer",
   "people.bots.modelRequired": "Model (required)",
   "people.bots.modelSavedModel": "Model saved: {model}",

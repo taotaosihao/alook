@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { formatAwakeDuration } from "@/lib/community/format-time"
 import { tid } from "@/lib/community/testids"
+import { dshModelRoute } from "@/lib/community/bots/dsh-model-route"
 import { runtimeLabel } from "@/lib/community/bots/runtime-label"
 import type { BotSummary } from "@/lib/community/bots/bots"
 import { PresenceStatus } from "../presence-status"
@@ -53,13 +54,18 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
   const observed = bot.machineId && bot.runtimeConfigRevision !== undefined
     ? currentModelObservation({ ...bot, machineId: bot.machineId, runtimeConfigRevision: bot.runtimeConfigRevision }, bot.modelObservation)
     : undefined
-  const selected = formatModelLabel(bot.runtime, bot.modelName)
+  const selectedRoute = dshModelRoute(bot.runtime, bot.modelName)
+  const selected = selectedRoute?.model ?? formatModelLabel(bot.runtime, bot.modelName)
   const actual = formatModelLabel(bot.runtime, observed?.model ?? null)
   const pending = !actual && (bot.modelPending || bot.modelObservation !== undefined)
-  const different = actual && selected && actual !== selected
+  const providerDifferent = Boolean(selectedRoute && observed?.provider && observed.provider !== selectedRoute.provider)
+  const different = actual && selected && (actual !== selected || providerDifferent)
   const label = actual ?? selected ?? t("people.bots.default")
-  const title = different ? t("people.bots.actualActualSelectedSelected", { actual: observed?.model ?? "", selected: bot.modelName ?? "" })
-    : (observed?.model ?? bot.modelName ?? t("people.bots.defaultAgentChoosesTheModel", { agent: runtimeLabel(bot.runtime) })) + (pending ? ` · ${t("people.bots.pendingState")}` : "")
+  const actualProvider = observed ? observed.provider : selectedRoute?.provider
+  const selectedDescription = selectedRoute ? `${selectedRoute.model} · ${selectedRoute.provider}` : bot.modelName
+  const actualDescription = observed?.provider && bot.runtime === "dsh" ? `${observed.model} · ${observed.provider}` : observed?.model
+  const title = different ? t("people.bots.actualActualSelectedSelected", { actual: actualDescription ?? "", selected: selectedDescription ?? "" })
+    : (actualDescription ?? selectedDescription ?? t("people.bots.defaultAgentChoosesTheModel", { agent: runtimeLabel(bot.runtime) })) + (pending ? ` · ${t("people.bots.pendingState")}` : "")
   const handleClick = onClick
     ? (event: MouseEvent<HTMLDivElement>) => {
         if (!shouldActivateCardClick(event)) return
@@ -125,11 +131,15 @@ export function BotCardView({ bot, online, statusKnown, statusLabel, statusActio
               <span data-testid={tid.botCardModel} title={title} className="flex min-w-0 items-center font-mono">
                 {different && <span className="shrink-0 whitespace-pre font-sans">{`${t("people.bots.usingModelPlain")} `}</span>}
                 <span className="min-w-0 truncate">{label}</span>
+                {bot.runtime === "dsh" && actualProvider && (
+                  <span className="shrink-0 whitespace-pre font-sans text-muted-foreground">{` · ${actualProvider}`}</span>
+                )}
                 {pending && <span className="shrink-0 whitespace-pre font-sans">{` · ${t("people.bots.pendingState")}`}</span>}
                 {different && (
                   <>
                     <span className="shrink-0 whitespace-pre font-sans">{` · ${t("people.bots.selectedPlain")} `}</span>
                     <span className="min-w-0 truncate">{selected}</span>
+                    {selectedRoute && <span className="shrink-0 whitespace-pre font-sans">{` · ${selectedRoute.provider}`}</span>}
                   </>
                 )}
               </span>

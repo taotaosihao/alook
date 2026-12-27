@@ -1,3 +1,4 @@
+import { dshModelRoute } from "@/lib/community/bots/dsh-model-route"
 import {
   currentModelObservation,
   type BotCloneSummary,
@@ -107,7 +108,7 @@ export function resolveOwnedBotSessionModelMeta(
         bot.modelObservation,
       )?.model
     : undefined
-  return resolveModelMeta(observedModel ?? bot?.modelName ?? null, botRuntime)
+  return resolveModelMeta(observedModel ?? dshModelRoute(botRuntime, bot?.modelName)?.model ?? bot?.modelName ?? null, botRuntime)
 }
 
 const countWorkingTasks = (tasks: readonly BotCloneSummary[]): number =>

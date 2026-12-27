@@ -33,6 +33,27 @@ describe("BotCardView", () => {
     window.getSelection()?.removeAllRanges()
   })
 
+  it("shows the DSH model and provider independently without a spurious mismatch", () => {
+    const model = "deepseek/deepseek-v4.1-flash:deepseek"
+    const observation = {
+      agentId: "bot_1", machineId: "machine", backendId: "dsh", runtimeConfigRevision: 1,
+      sessionInstanceId: "session", model, provider: "custom",
+      source: "session" as const, observedAt: "2026-12-27T00:00:00Z",
+    }
+    const bot = makeBot({
+      runtime: "dsh", machineId: "machine", runtimeConfigRevision: 1,
+      modelName: "custom/" + model,
+      modelObservation: observation,
+    })
+    const view = render(<BotCardView bot={bot} online statusKnown />)
+    const label = view.getByTestId(tid.botCardModel)
+    expect(label).toHaveTextContent(model + " · custom")
+    expect(label).not.toHaveTextContent("custom/" + model)
+    expect(label).not.toHaveTextContent(/Selected/i)
+    view.rerender(<BotCardView bot={{ ...bot, modelObservation: { ...observation, provider: "another" } }} online statusKnown />)
+    expect(label).toHaveTextContent(/another.*Selected.*custom/i)
+  })
+
   it("stays non-interactive when onClick is omitted", () => {
     const view = render(
       <BotCardView bot={makeBot()} online statusKnown />,
