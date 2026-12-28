@@ -20,6 +20,7 @@ import {
   ClaudeSshTuiDriver,
   ClaudeSshTuiLane,
   encodeClaudeProjectDir,
+  extractTuiStatusSnippet,
   formatEnvExportsPayload,
   isDangerousRootCommand,
   neutralTmuxSessionName,
@@ -324,6 +325,38 @@ describe("claude-ssh-tui JSONL parser", () => {
       { kind: "turn_end", sessionId: "sess-1", turnOwner: "turn-1", outcome: "success", stopReason: "end_turn" },
     ]));
   });
+
+  it("does not end the turn on a thinking-only end_turn line before the following text block", () => {
+    const parser = new ClaudeJsonlTurnParser(() => 2_000);
+    parser.beginTurn("turn-2", "Explain design");
+
+    const thinkingEvents = parser.normalizeLine(JSON.stringify({
+      type: "assistant",
+      sessionId: "sess-2",
+      message: {
+        id: "msg-split",
+        stop_reason: "end_turn",
+        content: [{ type: "thinking", thinking: "" }],
+      },
+    }));
+    expect(thinkingEvents.some((e) => e.kind === "turn_end")).toBe(false);
+    expect(parser.hasActiveTurn).toBe(true);
+
+    const textEvents = parser.normalizeLine(JSON.stringify({
+      type: "assistant",
+      sessionId: "sess-2",
+      message: {
+        id: "msg-split",
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "Final answer after thinking." }],
+      },
+    }));
+    expect(textEvents).toEqual(expect.arrayContaining([
+      { kind: "assistant_message_completed", text: "Final answer after thinking." },
+      { kind: "turn_end", sessionId: "sess-2", turnOwner: "turn-2", outcome: "success", stopReason: "end_turn" },
+    ]));
+    expect(parser.hasActiveTurn).toBe(false);
+  });
 });
 
 describe("ClaudeSshTuiLane orchestration", () => {
@@ -426,5 +459,97 @@ describe("ClaudeSshTuiLane orchestration", () => {
     expect(res.ok).toBe(true);
     await lane.stop({ reason: "owner_request" });
     expect(commands.some((c) => c.startsWith("tmux kill-session"))).toBe(false);
+  });
+
+  it("emits stall screen status diagnostic after 60s of JSONL inactivity and suppresses unchanged screen updates", async () => {
+    vi.useFakeTimers();
+    let nowMs = 10_000;
+    let screenText = [
+      "────────────────────────",
+      "\u001b[33m✻ Retrying API request (attempt 2/5)... (1m 5s · ↓ 2.1k tokens)\u001b[0m",
+      "────────────────────────",
+      "❯ ",
+      "⏵⏵ accept edits on",
+    ].join("\n");
+    expect(extractTuiStatusSnippet(screenText)).toBe("✻ Retrying API request (attempt 2/5)... (1m 5s · ↓ 2.1k tokens)\n❯\n⏵⏵ accept edits on");
+
+    const fakeTail = createFakeTailProcess();
+    const transport: SshTransport = {
+      async exec(remoteCommand): Promise<SshExecResult> {
+        if (remoteCommand.startsWith("tmux has-session")) return { code: 1, signal: null, stdout: "", stderr: "" };
+        if (remoteCommand.startsWith("tmux capture-pane")) return { code: 0, signal: null, stdout: screenText, stderr: "" };
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+      spawnStream: () => fakeTail,
+      async closeControlMaster() {},
+    };
+
+    const events: AdapterEvent[] = [];
+    const lane = new ClaudeSshTuiLane(makeLaunchContext({
+      enterVerifyTimeoutMs: 600_000,
+      popupPollIntervalMs: 500,
+      stallStatusIntervalMs: 60_000,
+    }), { transport, pasteEnterDelayMs: 0, now: () => nowMs });
+    lane.on("runtime_event", (ev) => events.push(ev));
+
+    const startRes = await lane.start({ text: "long task" });
+    expect(startRes.ok).toBe(true);
+
+    nowMs += 30_000;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(events.filter((e) => e.kind === "runtime_diagnostic" && e.source === "claude-ssh-tui:stall-status")).toHaveLength(0);
+
+    nowMs += 35_000;
+    await vi.advanceTimersByTimeAsync(600);
+    const stallEvents = events.filter((e) => e.kind === "runtime_diagnostic" && e.source === "claude-ssh-tui:stall-status");
+    expect(stallEvents).toHaveLength(1);
+    expect(stallEvents[0]!.kind === "runtime_diagnostic" ? stallEvents[0]!.message : "").toContain("Retrying API request");
+
+    screenText = [
+      "────────────────────────",
+      "\u001b[33m✽ Retrying API request (attempt 2/5)... (5m 5s · ↓ 2.1k tokens)\u001b[0m",
+      "────────────────────────",
+      "❯ ",
+      "⏵⏵ accept edits on",
+    ].join("\n");
+    nowMs += 240_000;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(events.filter((e) => e.kind === "runtime_diagnostic" && e.source === "claude-ssh-tui:stall-status")).toHaveLength(1);
+
+    screenText = [
+      "────────────────────────",
+      "● Running 1 shell command: pnpm test",
+      "❯ ",
+      "⏵⏵ accept edits on",
+    ].join("\n");
+    nowMs += 65_000;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(events.filter((e) => e.kind === "runtime_diagnostic" && e.source === "claude-ssh-tui:stall-status")).toHaveLength(2);
+
+    await lane.stop({ reason: "owner_request" });
+  });
+
+  it("ignores non-UUID requested sessionId such as ssh-tui-standby and starts with a fresh UUID", async () => {
+    const launchCmds: string[] = [];
+    const fakeTail = createFakeTailProcess();
+    const transport: SshTransport = {
+      async exec(remoteCommand): Promise<SshExecResult> {
+        launchCmds.push(remoteCommand);
+        if (remoteCommand.startsWith("tmux has-session")) return { code: 1, signal: null, stdout: "", stderr: "" };
+        if (remoteCommand.startsWith("tmux capture-pane")) return { code: 0, signal: null, stdout: "❯ \n", stderr: "" };
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+      spawnStream: () => fakeTail,
+      async closeControlMaster() {},
+    };
+    const lane = new ClaudeSshTuiLane(makeLaunchContext({ popupPollIntervalMs: 0 }), {
+      transport,
+      pasteEnterDelayMs: 0,
+    });
+    const res = await lane.start({ text: "hello", sessionId: "ssh-tui-standby" });
+    expect(res.ok).toBe(true);
+    expect(lane.currentSessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(launchCmds.some((c) => c.includes("ssh-tui-standby"))).toBe(false);
+    await lane.stop({ reason: "owner_request" });
   });
 });

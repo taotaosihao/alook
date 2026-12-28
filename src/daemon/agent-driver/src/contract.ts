@@ -85,6 +85,7 @@ export interface ClaudeSshTuiConfig extends BaseBackendConfig {
   readonly popupPollIntervalMs?: number;
   readonly popupSettleMs?: number;
   readonly maxPopupRetries?: number;
+  readonly stallStatusIntervalMs?: number;
 }
 
 export interface ClaudeConfig extends BaseBackendConfig {

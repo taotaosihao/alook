@@ -35,6 +35,7 @@ export {
 } from "./env-policy.js";
 export {
   classifyClaudeTuiScreen,
+  extractTuiStatusSnippet,
   isDangerousRootCommand,
   PopupDecisionTracker,
   type ClaudeTuiScreenClassification,

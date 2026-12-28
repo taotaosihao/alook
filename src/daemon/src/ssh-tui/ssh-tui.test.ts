@@ -2,9 +2,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadSshTuiBotBindings, toClaudeSshTuiConfig } from "./config-store.js";
+import {
+  loadSshTuiBotBindings,
+  resolveBindingForChannel,
+  resolveScopeKey,
+  toClaudeSshTuiConfig,
+  type SshTuiBotBinding,
+} from "./config-store.js";
 import { sanitizeIncomingWakeDetailed, sanitizeIncomingWakeForRemote } from "./message-sanitizer.js";
 import { SshTuiBotRelay, wrapSessionWithSshTuiRelay } from "./bot-relay.js";
+import {
+  createSshTuiMultiSession,
+  SSH_TUI_SESSIONS_FILENAME,
+  SshTuiScopeSessionStore,
+} from "./session-router.js";
 import {
   createSshFileBridge,
   extractOutboundFileMarkers,
@@ -436,6 +447,78 @@ describe("ssh-tui bot-relay", () => {
     expect(sentMessages[0]!.content).toEqual({ text: "Here are the artifacts:" });
     expect(sentMessages[0]!.attachments).toEqual(["att_out_1", "att_out_2"]);
   });
+
+  it("runs prepareDeliveryBatch before mention/DM filtering so cold-start unread notices resolve real DM messages", async () => {
+    const relay = new SshTuiBotRelay({
+      serverUrl: "https://alook.example",
+      runnerKey: "runner-key",
+      agentId: "bot_1",
+      requireMention: true,
+      mentionTokens: ["cognomate"],
+      prepareDeliveryBatch: async (messages) => messages.map((m) => ({
+        ...m,
+        text: [
+          "You have 1 new unread message [ack:f1a2]:",
+          JSON.stringify({
+            msg_ref: "/.dm/Scott#3989#3",
+            sender: "@Scott#3989",
+            content: { text: "instabox 的 alook 代码更新到最新" },
+          }),
+        ].join("\n"),
+      })),
+    });
+
+    const prepared = await relay.prepareMessageDetailed({
+      id: "wake-1",
+      kind: "user",
+      text: "You have new unread messages in /.dm/Scott#3989. Run inbox pull.",
+    });
+    expect(prepared.kind).toBe("deliver");
+    if (prepared.kind === "deliver") {
+      expect(prepared.message.text).toBe("instabox 的 alook 代码更新到最新");
+    }
+  });
+
+  it("logs and relays stall screen status diagnostics without prematurely acking user cursors", async () => {
+    const sentPayloads: Array<Record<string, unknown>> = [];
+    const warnings: Array<{ msg: string; fields?: Record<string, unknown> }> = [];
+    const relay = new SshTuiBotRelay({
+      serverUrl: "https://alook.example",
+      runnerKey: "runner-key",
+      agentId: "bot_1",
+      log: {
+        info: () => {},
+        warn: (msg, fields) => warnings.push({ msg, fields }),
+        error: () => {},
+        debug: () => {},
+      } as never,
+      fetchImpl: (async (_url, init) => {
+        sentPayloads.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return new Response(JSON.stringify({ state: "sent" }), { status: 200 });
+      }) as typeof fetch,
+    });
+
+    await relay.prepareMessage({
+      id: "m-stall",
+      kind: "user",
+      text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/.dm/Scott#3989#17", sender: "scott", content: { text: "run checks" } })}`,
+    });
+
+    relay.observeEvent({
+      type: "diagnostic",
+      severity: "warning",
+      source: "claude-ssh-tui:stall-status",
+      message: "No JSONL update for 65s (ssh -t cognomate tmux attach -t s-123)\n✻ Retrying API request...",
+    } as never);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.msg).toBe("ssh-tui stall screen status");
+    expect(sentPayloads).toHaveLength(1);
+    expect((sentPayloads[0]!.content as { text: string }).text).toContain("[SSH TUI 状态]");
+    expect((sentPayloads[0]!.content as { text: string }).text).toContain("Retrying API request");
+    expect(sentPayloads[0]!.ackCursors).toBeUndefined();
+  });
 });
 
 describe("ssh-tui ssh-files", () => {
@@ -495,5 +578,267 @@ describe("ssh-tui ssh-files", () => {
     await expect(bridge.pullFromWorkspace("escape.txt")).rejects.toThrow(/escapes remoteCwd/);
     await expect(bridge.pullFromWorkspace("huge.bin")).rejects.toThrow(/exceeds/);
     await expect(bridge.pullFromWorkspace("../etc/passwd")).rejects.toThrow(/outside remoteCwd/);
+  });
+});
+
+describe("ssh-tui multi-session router", () => {
+  it("resolves scope keys and hierarchical route overrides cleanly", () => {
+    expect(resolveScopeKey("/proj#1234/backend", "channel")).toBe("/proj#1234/backend");
+    expect(resolveScopeKey("/proj#1234/backend/#7", "server")).toBe("/proj#1234");
+    expect(resolveScopeKey("/.dm/Scott#3989", "server")).toBe("/.dm/Scott#3989");
+    expect(resolveScopeKey("/proj#1234/backend", "shared")).toBe("default");
+
+    const base: SshTuiBotBinding = {
+      sshTarget: "cognomate",
+      remoteCwd: "/root/scott",
+      remoteEnv: { BASE_KEY: "1" },
+      routes: {
+        "/proj#1234": { remoteCwd: "/root/proj", remoteEnv: { PROJ_KEY: "2" } },
+        "/proj#1234/infra": { sshTarget: "prod-box", remoteCwd: "/srv/infra" },
+      },
+    };
+    const serverMatched = resolveBindingForChannel(base, "/proj#1234/general");
+    expect(serverMatched.sshTarget).toBe("cognomate");
+    expect(serverMatched.remoteCwd).toBe("/root/proj");
+    expect(serverMatched.remoteEnv).toEqual({ BASE_KEY: "1", PROJ_KEY: "2" });
+
+    const channelMatched = resolveBindingForChannel(base, "/proj#1234/infra/#9");
+    expect(channelMatched.sshTarget).toBe("prod-box");
+    expect(channelMatched.remoteCwd).toBe("/srv/infra");
+
+    const fallback = resolveBindingForChannel(base, "/.dm/Scott#3989");
+    expect(fallback.sshTarget).toBe("cognomate");
+    expect(fallback.remoteCwd).toBe("/root/scott");
+  });
+
+  it("isolates channels into separate persistent UUID sessions, supports parallel turns, and evicts idle LRU sessions", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ssh-tui-multi-"));
+    try {
+      const store1 = new SshTuiScopeSessionStore(dir);
+      const dmUuid = store1.getOrCreate("/.dm/Scott#3989");
+      const store2 = new SshTuiScopeSessionStore(dir);
+      expect(store2.get("/.dm/Scott#3989")).toBe(dmUuid);
+
+      const openedScopes: Array<{ scopeKey: string; sessionId: string; remoteCwd: string }> = [];
+      const stoppedScopes: string[] = [];
+      const posted: Array<{ channel: string; text: string }> = [];
+      const childControllers = new Map<string, {
+        emit: (ev: Record<string, unknown>) => void;
+        finish: () => void;
+      }>();
+
+      const multi = createSshTuiMultiSession({
+        agentId: "bot_multi",
+        workingDirectory: dir,
+        baseBinding: {
+          sshTarget: "cognomate",
+          remoteCwd: "/root/scott",
+          sessionScope: "channel",
+          maxConcurrentSessions: 2,
+          routes: {
+            "/proj#1234/web": { remoteCwd: "/root/web" },
+          },
+        },
+        serverUrl: "https://alook.example",
+        runnerKey: "runner-key",
+        fetchImpl: (async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { channel?: string; content?: { text?: string } };
+          if (body.channel && body.content?.text) {
+            posted.push({ channel: body.channel, text: body.content.text });
+          }
+          return new Response(JSON.stringify({ state: "sent" }), { status: 200 });
+        }) as typeof fetch,
+        openChildSession: async ({ scopeKey, binding, sessionId }) => {
+          openedScopes.push({ scopeKey, sessionId, remoteCwd: binding.remoteCwd });
+          const queue: Array<Record<string, unknown>> = [];
+          let notify: (() => void) | null = null;
+          let done = false;
+          const emit = (ev: Record<string, unknown>) => {
+            queue.push(ev);
+            notify?.();
+            notify = null;
+          };
+          const finish = () => {
+            done = true;
+            notify?.();
+            notify = null;
+          };
+          childControllers.set(scopeKey, { emit, finish });
+          async function* stream() {
+            while (true) {
+              while (queue.length > 0) yield queue.shift()!;
+              if (done) return;
+              await new Promise<void>((r) => { notify = r; });
+            }
+          }
+          return {
+            backend: "claude-ssh-tui",
+            capabilities: {} as never,
+            sessionInstanceId: `child:${scopeKey}`,
+            events: Object.assign(stream(), { maxBufferedBytes: 1_000_000 }) as never,
+            closed: Promise.resolve({} as never),
+            start: async () => {
+              emit({ type: "session_started", backendSessionId: sessionId });
+              return { status: "accepted", delivery: "prompt", commandId: "c1", turnId: "t1" } as never;
+            },
+            send: async () => ({ status: "accepted", delivery: "prompt", commandId: "c2", turnId: "t2" } as never),
+            interrupt: async () => ({ status: "noop" } as never),
+            stop: async () => {
+              stoppedScopes.push(scopeKey);
+              finish();
+              return { status: "stopping" } as never;
+            },
+            snapshot: () => ({} as never),
+            invokeExtension: async () => ({} as never),
+          };
+        },
+      });
+
+      const collectedOuter: Array<{ type: string; turnId?: string }> = [];
+      const drainOuter = (async () => {
+        for await (const ev of multi.events) {
+          collectedOuter.push({
+            type: ev.type,
+            ...("turnId" in ev && typeof ev.turnId === "string" ? { turnId: ev.turnId } : {}),
+          });
+        }
+      })();
+
+      await multi.start({
+        id: "m1",
+        kind: "user",
+        text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/.dm/Scott#3989#1", sender: "scott", content: { text: "dm task" } })}`,
+      });
+      await multi.send({
+        id: "m2",
+        kind: "user",
+        text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/proj#1234/web#1", sender: "scott", content: { text: "web task" } })}`,
+      });
+
+      expect(openedScopes).toHaveLength(2);
+      expect(openedScopes[0]!.scopeKey).toBe("/.dm/Scott#3989");
+      expect(openedScopes[0]!.sessionId).toBe(dmUuid);
+      expect(openedScopes[0]!.remoteCwd).toBe("/root/scott");
+      expect(openedScopes[1]!.scopeKey).toBe("/proj#1234/web");
+      expect(openedScopes[1]!.sessionId).not.toBe(dmUuid);
+      expect(openedScopes[1]!.remoteCwd).toBe("/root/web");
+
+      childControllers.get("/proj#1234/web")!.emit({ type: "assistant_message_completed", turnId: "t2", text: "web done", truncated: false });
+      childControllers.get("/proj#1234/web")!.emit({ type: "turn_completed", turnId: "t2", commandIds: ["m2"], result: { outcome: "success" } });
+      await new Promise((r) => setTimeout(r, 25));
+      expect(posted).toEqual([{ channel: "/proj#1234/web", text: "web done" }]);
+      expect(collectedOuter.some((e) => e.type === "turn_completed")).toBe(false);
+      const outerTurnId = collectedOuter.find((e) => e.type === "turn_started")?.turnId;
+      expect(outerTurnId).toBeTruthy();
+      expect(collectedOuter.find((e) => e.type === "assistant_message_completed")?.turnId).toBe(outerTurnId);
+
+      childControllers.get("/.dm/Scott#3989")!.emit({ type: "assistant_message_completed", turnId: "t1", text: "dm done", truncated: false });
+      childControllers.get("/.dm/Scott#3989")!.emit({ type: "turn_completed", turnId: "t1", commandIds: ["m1"], result: { outcome: "success" } });
+      await new Promise((r) => setTimeout(r, 25));
+      expect(posted).toEqual([
+        { channel: "/proj#1234/web", text: "web done" },
+        { channel: "/.dm/Scott#3989", text: "dm done" },
+      ]);
+      expect(collectedOuter.some((e) => e.type === "turn_completed")).toBe(true);
+
+      await multi.send({
+        id: "m3",
+        kind: "user",
+        text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/proj#1234/api#1", sender: "scott", content: { text: "api task" } })}`,
+      });
+      expect(stoppedScopes).toHaveLength(1);
+      expect(openedScopes).toHaveLength(3);
+      expect(openedScopes[2]!.remoteCwd).toBe("/root/scott");
+
+      const snap = multi.snapshot() as unknown as { diagnostics?: { turnSilence?: { normalBudgetMs?: number } } };
+      expect(snap.diagnostics?.turnSilence?.normalBudgetMs).toBe(8 * 60 * 60 * 1_000);
+
+      await multi.stop({ reason: "owner_request" } as never);
+      await drainOuter;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("applies per-session model and effort strictly from config files without intercepting chat messages", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ssh-tui-cfg-file-"));
+    try {
+      const dmSessionId = "11111111-1111-4111-8111-111111111111";
+      writeFileSync(join(dir, SSH_TUI_SESSIONS_FILENAME), JSON.stringify({
+        version: 1,
+        scopes: {
+          "/.dm/Scott#3989": {
+            sessionId: dmSessionId,
+            model: "sonnet",
+            reasoningEffort: "xhigh",
+            updatedAt: "2026-12-28T00:00:00.000Z",
+          },
+        },
+      }), { mode: 0o600 });
+
+      const opened: Array<{ scopeKey: string; sessionId: string; model?: string; effort?: string }> = [];
+      const deliveredPrompts: string[] = [];
+
+      const multi = createSshTuiMultiSession({
+        agentId: "bot_cfg",
+        workingDirectory: dir,
+        baseBinding: {
+          sshTarget: "cognomate",
+          remoteCwd: "/root/scott",
+          sessionScope: "channel",
+          routes: {
+            "/srv#1234/dev": { model: "opus", reasoningEffort: "high" },
+          },
+        },
+        serverUrl: "https://alook.example",
+        runnerKey: "runner-key",
+        openChildSession: async ({ scopeKey, binding, sessionId }) => {
+          opened.push({ scopeKey, sessionId, model: binding.model, effort: binding.reasoningEffort });
+          async function* emptyStream() {
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          return {
+            backend: "claude-ssh-tui",
+            capabilities: {} as never,
+            sessionInstanceId: `child:${scopeKey}:${opened.length}`,
+            events: Object.assign(emptyStream(), { maxBufferedBytes: 1_000_000 }) as never,
+            closed: Promise.resolve({} as never),
+            start: async (msg) => {
+              deliveredPrompts.push(msg.text);
+              return { status: "accepted", delivery: "prompt", commandId: "c1", turnId: "t1" } as never;
+            },
+            send: async (msg) => {
+              deliveredPrompts.push(msg.text);
+              return { status: "accepted", delivery: "prompt", commandId: "c2", turnId: "t2" } as never;
+            },
+            interrupt: async () => ({ status: "noop" } as never),
+            stop: async () => ({ status: "stopping" } as never),
+            snapshot: () => ({} as never),
+            invokeExtension: async () => ({} as never),
+          };
+        },
+      });
+
+      await multi.start({
+        id: "m-dm",
+        kind: "user",
+        text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/.dm/Scott#3989#1", sender: "scott", content: { text: "/model sonnet" } })}`,
+      });
+      await multi.send({
+        id: "m-ch",
+        kind: "user",
+        text: `You have 1 new unread message:\n${JSON.stringify({ msg_ref: "/srv#1234/dev#1", sender: "scott", content: { text: "hello dev" } })}`,
+      });
+
+      expect(deliveredPrompts).toEqual(["/model sonnet", "hello dev"]);
+      expect(opened).toEqual([
+        { scopeKey: "/.dm/Scott#3989", sessionId: dmSessionId, model: "sonnet", effort: "xhigh" },
+        expect.objectContaining({ scopeKey: "/srv#1234/dev", model: "opus", effort: "high" }),
+      ]);
+
+      await multi.stop({ reason: "owner_request" } as never);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -152,6 +152,34 @@ export function classifyClaudeTuiScreen(
   };
 }
 
+const ANSI_ESCAPE_RE = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+const DIVIDER_LINE_RE = /^[\s─━═\-_·•│┃┌┐└┘├┤┬┴┼]+$/;
+
+export function extractTuiStatusSnippet(screen: string, maxLines = 6, maxChars = 360): string {
+  const cleaned = screen
+    .replace(ANSI_ESCAPE_RE, "")
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0 && !DIVIDER_LINE_RE.test(line));
+  if (cleaned.length === 0) return "";
+  const tail = cleaned.slice(-maxLines).join("\n");
+  if (tail.length <= maxChars) return tail;
+  return `…${tail.slice(-(maxChars - 1))}`;
+}
+
+export function normalizeStallSnippetForDiff(snippet: string): string {
+  return snippet
+    .split("\n")
+    .map((line) => line
+      .replace(/^[·✢*✶✻✽✳⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s*/u, "")
+      .replace(/\(\s*(?:\d+h\s*)?(?:\d+m\s*)?\d+s(?:\s*·[^)]*)?\)/gi, "(TIME)")
+      .replace(/\s+/g, " ")
+      .trim())
+    .filter((line) => line.length > 0 && !line.startsWith("⎿ Tip:"))
+    .join("\n");
+}
+
 export class PopupDecisionTracker {
   private readonly attempts = new Map<string, number>();
 

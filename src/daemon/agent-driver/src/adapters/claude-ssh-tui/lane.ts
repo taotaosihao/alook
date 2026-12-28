@@ -26,7 +26,12 @@ import {
 } from "./config.js";
 import { buildClaudeSshTuiEnv } from "./env-policy.js";
 import { ClaudeJsonlTurnParser } from "./jsonl-parser.js";
-import { classifyClaudeTuiScreen, PopupDecisionTracker } from "./popup-detector.js";
+import {
+  classifyClaudeTuiScreen,
+  extractTuiStatusSnippet,
+  normalizeStallSnippetForDiff,
+  PopupDecisionTracker,
+} from "./popup-detector.js";
 import { createSshTransport, type SshCommandProcess, type SshSpawnFn, type SshTransport } from "./ssh-transport.js";
 import { RemoteTmuxController } from "./tmux-controller.js";
 
@@ -35,6 +40,9 @@ const DEFAULT_MAX_ENTER_RETRIES = 2;
 const DEFAULT_POPUP_POLL_INTERVAL_MS = 1_500;
 const DEFAULT_POPUP_SETTLE_MS = 200;
 const DEFAULT_MAX_POPUP_RETRIES = 2;
+const DEFAULT_STALL_STATUS_INTERVAL_MS = 60_000;
+const SCREEN_PROGRESS_HEARTBEAT_MS = 20_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ClaudeSshTuiLaneDeps {
   readonly transport?: SshTransport;
@@ -72,6 +80,11 @@ export class ClaudeSshTuiLane implements RuntimeLane {
   private activeTurnReceipt: string | null = null;
   private alertedFingerprints = new Set<string>();
   private pollingPopup = false;
+  private lastJsonlActivityMs = 0;
+  private lastStallStatusReportMs = 0;
+  private lastStallStatusSnippet = "";
+  private lastObservedScreenSnippet = "";
+  private lastScreenProgressEmitMs = 0;
 
   constructor(
     private readonly ctx: AdapterLaunchContext<"claude-ssh-tui", ClaudeSshTuiConfig>,
@@ -122,7 +135,8 @@ export class ClaudeSshTuiLane implements RuntimeLane {
     this.started = true;
     const receipt = input.terminalOwner ?? `claude-ssh-tui:${randomUUID()}`;
     try {
-      const requestedId = input.sessionId ?? this.ctx.config.sessionId;
+      const rawRequestedId = input.sessionId ?? this.ctx.config.sessionId;
+      const requestedId = rawRequestedId && UUID_RE.test(rawRequestedId) ? rawRequestedId : undefined;
       const env = buildClaudeSshTuiEnv(this.config, this.hostEnv);
       let resolvedId = requestedId ?? randomUUID();
       let resume = false;
@@ -240,6 +254,11 @@ export class ClaudeSshTuiLane implements RuntimeLane {
   ): Promise<void> {
     this.activeTurnReceipt = receipt;
     this.enterRetriesUsed = 0;
+    this.lastJsonlActivityMs = this.now();
+    this.lastStallStatusReportMs = 0;
+    this.lastStallStatusSnippet = "";
+    this.lastObservedScreenSnippet = "";
+    this.lastScreenProgressEmitMs = 0;
     this.alertedFingerprints.clear();
     this.popupTracker.clear();
     this.parser.beginTurn(receipt, text, inputs);
@@ -301,6 +320,9 @@ export class ClaudeSshTuiLane implements RuntimeLane {
     const processLine = (line: string) => {
       const trimmed = line.trim();
       if (!trimmed) return;
+      this.lastJsonlActivityMs = this.now();
+      this.lastStallStatusReportMs = 0;
+      this.lastStallStatusSnippet = "";
       this.onRawStdoutLine?.(trimmed);
       for (const event of this.parser.normalizeLine(trimmed)) {
         if (event.kind === "input_observed" || (event.kind === "internal_progress" && event.itemType === "user_echo")) {
@@ -382,7 +404,10 @@ export class ClaudeSshTuiLane implements RuntimeLane {
         pendingToolText: oldestTool?.inputText,
         extraDeniedCommandPatterns: this.config.extraDeniedCommandPatterns,
       });
-      if (classification.kind === "none") return;
+      if (classification.kind === "none") {
+        this.maybeReportStallScreenStatus(screen);
+        return;
+      }
 
       const attachHint = buildTmuxAttachHint(this.config, this.sessionName);
       const autoAccept = this.config.autoAcceptPrompts ?? "single";
@@ -470,6 +495,48 @@ export class ClaudeSshTuiLane implements RuntimeLane {
       severity: "warn",
       source: "claude-ssh-tui",
       message,
+    });
+  }
+
+  private maybeReportStallScreenStatus(screen: string): void {
+    if (!this.parser.hasActiveTurn || this.lastJsonlActivityMs <= 0) return;
+    const currentMs = this.now();
+    const snippet = extractTuiStatusSnippet(screen);
+    if (snippet && snippet !== this.lastObservedScreenSnippet) {
+      this.lastObservedScreenSnippet = snippet;
+      if (currentMs - this.lastScreenProgressEmitMs >= SCREEN_PROGRESS_HEARTBEAT_MS) {
+        this.lastScreenProgressEmitMs = currentMs;
+        this.emitEvent({
+          kind: "internal_progress",
+          source: "claude_ssh_tui",
+          itemType: "tui_activity",
+        });
+      }
+    }
+    const intervalMs = this.config.stallStatusIntervalMs ?? DEFAULT_STALL_STATUS_INTERVAL_MS;
+    if (intervalMs <= 0) return;
+    const elapsedMs = currentMs - this.lastJsonlActivityMs;
+    if (elapsedMs < intervalMs) return;
+
+    const normalizedKey = normalizeStallSnippetForDiff(snippet);
+    if (this.lastStallStatusReportMs > 0) {
+      if (normalizedKey === this.lastStallStatusSnippet) {
+        return;
+      }
+      if (currentMs - this.lastStallStatusReportMs < intervalMs) {
+        return;
+      }
+    }
+
+    this.lastStallStatusReportMs = currentMs;
+    this.lastStallStatusSnippet = normalizedKey;
+    const elapsedSec = Math.floor(elapsedMs / 1000);
+    const attachHint = buildTmuxAttachHint(this.config, this.sessionName);
+    this.emitEvent({
+      kind: "runtime_diagnostic",
+      severity: "warning",
+      source: "claude-ssh-tui:stall-status",
+      message: `No JSONL update for ${elapsedSec}s (${attachHint})\n${snippet || "(empty screen)"}`,
     });
   }
 

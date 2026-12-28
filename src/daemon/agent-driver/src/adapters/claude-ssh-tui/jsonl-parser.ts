@@ -253,7 +253,7 @@ export class ClaudeJsonlTurnParser {
 
     const stopReason = typeof message.stop_reason === "string" ? message.stop_reason : null;
     this.lastAssistantStopReason = stopReason;
-    if (stopReason === "end_turn" && !openedTool && this.openTools.size === 0) {
+    if (stopReason === "end_turn" && textParts.length > 0 && !openedTool && this.openTools.size === 0) {
       this.finishTurn(out, "success", "end_turn");
     }
   }

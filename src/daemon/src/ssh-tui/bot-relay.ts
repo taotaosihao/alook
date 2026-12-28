@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, AgentMessage, AgentSession, BuiltinBackendSpecs, DeliveryReceipt } from "@alook/agent-driver";
+import type { DeliveryBatchPreparationContext } from "@alook/agent-driver/host";
 import { stripTrailingSlashes } from "../credentials/credential-broker.js";
 import type { Logger } from "../logger.js";
 import type { Cursor } from "../server/contract.js";
@@ -19,6 +20,15 @@ import {
 
 const MAX_INLINE_REPLY_BYTES = 1024;
 const SUMMARY_SLICE_BYTES = 600;
+const SSH_TUI_TURN_SILENCE_MS = 8 * 60 * 60 * 1_000;
+const SSH_TUI_TURN_SILENCE_POLICY = {
+  nativeIdleTimeoutMs: SSH_TUI_TURN_SILENCE_MS,
+  daemonGraceMs: 60_000,
+  recoveryGraceMs: 60_000,
+  maxRecoveryExtensions: 1,
+  normalBudgetMs: SSH_TUI_TURN_SILENCE_MS,
+} as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SshTuiRelaySenderDeps {
   readonly serverUrl: string;
@@ -29,6 +39,11 @@ export interface SshTuiRelaySenderDeps {
   readonly requireMention?: boolean;
   readonly mentionTokens?: readonly string[];
   readonly fileBridge?: SshFileBridge;
+  readonly standbySessionId?: string;
+  readonly prepareDeliveryBatch?: (
+    messages: readonly AgentMessage[],
+    context?: DeliveryBatchPreparationContext,
+  ) => Promise<readonly AgentMessage[]>;
   readonly log?: Logger;
 }
 
@@ -65,7 +80,17 @@ export class SshTuiBotRelay {
   }
 
   async prepareMessageDetailed(message: AgentMessage): Promise<PreparedRelayDispatch> {
-    const detailed = await sanitizeIncomingWakeDetailed(message.text, {
+    let baseMessage = message;
+    let rawText = message.text;
+    if (this.deps.prepareDeliveryBatch) {
+      const preparedBatch = await this.deps.prepareDeliveryBatch([message], { delivery: "prompt" });
+      if (preparedBatch.length === 0) {
+        return { kind: "skip", skippedAckCursors: [] };
+      }
+      baseMessage = preparedBatch[0]!;
+      rawText = preparedBatch.map((m) => m.text).filter((t) => t.length > 0).join("\n\n");
+    }
+    const detailed = await sanitizeIncomingWakeDetailed(rawText, {
       piiFilter: this.deps.piiFilter,
       requireMention: this.deps.requireMention,
       mentionTokens: this.deps.mentionTokens,
@@ -92,7 +117,7 @@ export class SshTuiBotRelay {
     return {
       kind: "deliver",
       message: {
-        ...message,
+        ...baseMessage,
         text: promptWithAttachments,
       },
     };
@@ -157,8 +182,31 @@ export class SshTuiBotRelay {
       const target = this.activeTarget ?? this.lastKnownTarget;
       const desc = event.request.description || event.request.title;
       if (target && desc) {
-        void this.sendText(target, `[SSH TUI] ${desc}`, false).catch((err) => {
+        const alertTarget: RelayTarget = {
+          channel: target.channel,
+          ...(target.replyToSeq !== undefined ? { replyToSeq: target.replyToSeq } : {}),
+          ackCursors: [],
+        };
+        void this.sendText(alertTarget, `[SSH TUI] ${desc}`, false).catch((err) => {
           this.deps.log?.warn("ssh-tui blocked alert send failed", { agentId: this.deps.agentId, err: String(err) });
+        });
+      }
+      return;
+    }
+    if (event.type === "diagnostic" && event.source === "claude-ssh-tui:stall-status") {
+      this.deps.log?.warn("ssh-tui stall screen status", {
+        agentId: this.deps.agentId,
+        message: event.message,
+      });
+      const target = this.activeTarget;
+      if (target && event.message.trim().length > 0) {
+        const statusTarget: RelayTarget = {
+          channel: target.channel,
+          ...(target.replyToSeq !== undefined ? { replyToSeq: target.replyToSeq } : {}),
+          ackCursors: [],
+        };
+        void this.sendText(statusTarget, `[SSH TUI 状态] ${event.message}`, false).catch((err) => {
+          this.deps.log?.warn("ssh-tui stall status send failed", { agentId: this.deps.agentId, err: String(err) });
         });
       }
       return;
@@ -180,6 +228,11 @@ export class SshTuiBotRelay {
     }
   }
 
+  resolveStandbySessionId(): string {
+    const candidate = this.deps.standbySessionId?.trim();
+    return candidate && UUID_RE.test(candidate) ? candidate : randomUUID();
+  }
+
   takeNextPendingBatch(): {
     sanitizedPrompt: string;
     attachments: readonly InboundAttachmentRef[];
@@ -194,6 +247,11 @@ export class SshTuiBotRelay {
 
   setDraining(active: boolean): void {
     this.drainingNext = active;
+  }
+
+  setActiveTarget(target: RelayTarget | null): void {
+    this.activeTarget = target;
+    if (target) this.lastKnownTarget = target;
   }
 
   async sendText(target: RelayTarget, text: string, allowAttachment: boolean): Promise<void> {
@@ -447,7 +505,7 @@ export function wrapSessionWithSshTuiRelay(
           sessionInstanceId: session.sessionInstanceId,
           at: nowMs,
           type: "session_started",
-          backendSessionId: "ssh-tui-standby",
+          backendSessionId: relay.resolveStandbySessionId(),
         });
       }
       pushSynthetic({
@@ -501,7 +559,19 @@ export function wrapSessionWithSshTuiRelay(
     ...(session.respondToInput ? { respondToInput: (input: Parameters<NonNullable<typeof session.respondToInput>>[0]) => session.respondToInput!(input) } : {}),
     ...(session.updateSettings ? { updateSettings: (input: Parameters<NonNullable<typeof session.updateSettings>>[0]) => session.updateSettings!(input) } : {}),
     stop: (input) => session.stop(input),
-    snapshot: () => session.snapshot(),
+    snapshot: () => {
+      const base = session.snapshot() as unknown as Record<string, unknown>;
+      const diagnostics = base.diagnostics && typeof base.diagnostics === "object"
+        ? base.diagnostics as Record<string, unknown>
+        : {};
+      return {
+        ...base,
+        diagnostics: {
+          ...diagnostics,
+          turnSilence: SSH_TUI_TURN_SILENCE_POLICY,
+        },
+      } as never;
+    },
     invokeExtension: (name, input) => session.invokeExtension(name as never, input as never) as never,
   };
 }
