@@ -33,6 +33,8 @@ export type CallServerMessage =
   | { type: "quick"; text: string }
   /** Post this to the chat. `cut` is how much of the previous instant answer was heard before the caller cut in. */
   | { type: "answered"; text: string; quick: string; cut?: string }
+  /** Answered within the call, so nothing is posted to the chat. */
+  | { type: "settled"; text: string; quick: string }
   /** Something to say. With `device` the phone reads it, otherwise its sound follows. */
   | { type: "say"; id: number; text: string; device: boolean }
   | { type: "said"; id: number }

@@ -248,3 +248,22 @@ it("uses MiniCPM on its own and does not send audio to another provider on an au
   await sees(got, { type: "over", reason: "lost" })
   expect(services).toHaveLength(0)
 })
+
+it("answers a MiniCPM question with the quick model and wakes the bot only when it hands over", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  modelAnswers = ["水在100度沸腾。", "HANDOFF"]
+  const { id, socket, got } = await openCall()
+  await sees(got, { type: "ready", duplex: true })
+  const live = await service("api.modelbest.cn")
+  const ask = (tool: string, task: string) => within(id, () => {
+    live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: tool, call: { name: "ask_chat", arguments: { words: task, task } } }))
+  })
+  await ask("q1", "水几度开")
+  await sees(got, { type: "settled", text: "水几度开", quick: "水在100度沸腾。" })
+  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("水在100度沸腾。") })
+  await ask("q2", "查版本")
+  await sees(got, { type: "answered", text: "查版本" })
+  expect(got.filter((message) => message.type === "answered")).toHaveLength(1)
+  expect(services).toHaveLength(1)
+  socket.close(1000)
+})

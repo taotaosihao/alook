@@ -1,5 +1,5 @@
 import { createLogger } from "@alook/shared"
-import { decideReply, getQuickModel, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
+import { decideReply, getQuickModel, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
 import { openMiniCPMTalk } from "./minicpm-talk"
@@ -44,11 +44,6 @@ type CallOptions = Omit<TalkOptions, "quick" | "decide">
 
 /** The live model when there is one, otherwise hearing, thinking and speaking in separate steps. */
 export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean }> {
-  if (env.CALL_LIVE_MODELBEST_API_KEY) {
-    const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, call, signal)
-    return { talk, duplex: true }
-  }
-
   const model = getQuickModel(env)
   let recent: number[] = []
   const mayAsk = () => {
@@ -56,6 +51,15 @@ export async function openTalk(env: CallEnv, botName: string, call: CallOptions,
     recent = recent.filter((at) => now - at < 60_000)
     return recent.push(now) <= MAX_MODEL_CALLS_PER_MINUTE
   }
+
+  if (env.CALL_LIVE_MODELBEST_API_KEY) {
+    const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, {
+      ...call,
+      solve: model && ((question, stop) => mayAsk() ? solveQuestion(model, botName, question, stop) : Promise.resolve(null)),
+    }, signal)
+    return { talk, duplex: true }
+  }
+
   const options: TalkOptions = {
     ...call,
     quick: model && ((text, history, pictures, signal) => mayAsk() ? streamQuickAnswer(model, botName, { text, history, pictures }, signal) : Promise.resolve(null)),

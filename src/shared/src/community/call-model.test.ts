@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decideReply, getQuickModel, streamQuickAnswer } from "./call-model"
+import { decideReply, getQuickModel, solveQuestion, streamQuickAnswer } from "./call-model"
 
 const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
@@ -90,4 +90,23 @@ it("does not follow a redirect with the key", async () => {
   await expect(streamQuickAnswer(model, "Coder", { text: "Hi", history: [], pictures: [] })).rejects.toThrow("302")
   expect(fetchModel).toHaveBeenCalledOnce()
   expect(fetchModel.mock.calls[0]![1].redirect).toBe("manual")
+})
+
+it("answers a question from the live model, or leaves it to the bot", async () => {
+  const fetchModel = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(events("水在", "100度沸腾。")))
+  vi.stubGlobal("fetch", fetchModel)
+  const model = getQuickModel(env)!
+  const question = { words: "它几度开", task: "水几度沸腾", history: [{ role: "user" as const, text: "说说水" }], pictures: [] }
+  await expect(solveQuestion(model, "Coder", question)).resolves.toBe("水在100度沸腾。")
+  const { messages } = JSON.parse(String(fetchModel.mock.calls[0]![1]!.body)) as { messages: { content: string }[] }
+  expect(messages[1]!.content).toBe("说说水")
+  expect(messages[2]!.content).toContain("它几度开")
+  expect(messages[2]!.content).toContain("水几度沸腾")
+
+  for (const reply of ["HANDOFF", "我查一下。HANDOFF", " "]) {
+    fetchModel.mockResolvedValueOnce(new Response(events(reply)))
+    await expect(solveQuestion(model, "Coder", question)).resolves.toBeNull()
+  }
+  fetchModel.mockResolvedValueOnce(new Response("bad key", { status: 401 }))
+  await expect(solveQuestion(model, "Coder", question)).resolves.toBeNull()
 })

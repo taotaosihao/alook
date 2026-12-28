@@ -224,3 +224,18 @@ it("leaves a stalled session request for device recognition and closes a late so
   expect(socket.readyState).toBe(3)
   expect(audio.openMicrophone).not.toHaveBeenCalled()
 })
+
+it("keeps an answer given within the call for a reconnect, without posting it to the chat", async () => {
+  const { call, socket, sockets, options } = await ready()
+  socket.say({ type: "asked", text: "水几度开" })
+  expect(call.getState().waiting).toBe(true)
+  socket.say({ type: "settled", text: "水几度开", quick: "一百度。" })
+  expect(call.getState()).toMatchObject({ said: "水几度开", quick: "一百度。", waiting: false })
+  expect(options.send).not.toHaveBeenCalled()
+  socket.close()
+  await vi.advanceTimersByTimeAsync(500)
+  sockets[1]!.open()
+  expect(sockets[1]!.sent[0]).toMatchObject({ type: "start", history: [
+    { role: "user", text: "早" }, { role: "user", text: "水几度开" }, { role: "assistant", text: "一百度。" },
+  ] })
+})

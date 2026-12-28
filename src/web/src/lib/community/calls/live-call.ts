@@ -253,6 +253,11 @@ export class LiveCall {
         })
         break
       }
+      case "settled":
+        this.remember("user", message.text)
+        this.remember("assistant", message.quick)
+        this.update({ quick: message.quick, waiting: false })
+        break
       case "say":
         if (message.device) this.read(message.id, message.text)
         break

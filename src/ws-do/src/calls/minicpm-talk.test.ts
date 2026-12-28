@@ -34,8 +34,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function call() {
-  const start = openMiniCPMTalk("key", "Case", options)
+async function call(extra: Partial<Parameters<typeof openMiniCPMTalk>[2]> = {}) {
+  const start = openMiniCPMTalk("key", "Case", { ...options, ...extra })
   await vi.advanceTimersByTimeAsync(0)
   const first = sessions[0]!
   first.emit("session.queue_done")
@@ -304,4 +304,92 @@ it("asks the original chat for verification once and returns its reply separatel
   talk.receive({ type: "reply", text: "已核实，测试版为 1.2.3。" })
   expect(first.sent.at(-1)).toMatchObject({ type: "input.standalone_event", content: expect.stringContaining("1.2.3") })
   talk.close()
+})
+
+function thinking() {
+  const answers: ((answer: string | null) => void)[] = []
+  const solve = vi.fn((_question: object, _signal: AbortSignal) => new Promise<string | null>((resolve) => { answers.push(resolve) }))
+  const answer = async (text: string | null) => { answers.shift()!(text); await vi.advanceTimersByTimeAsync(0) }
+  return { solve, answer }
+}
+const question = (session: Session, id: string, args: object) => session.emit("response.tool_call.done", { tool_call_id: id, call: { name: "ask_chat", arguments: args } })
+const messages = () => options.send.mock.calls.map(([message]) => message as { type: string; text?: string })
+const events = (session: Session) => session.sent.filter(({ type }) => type === "input.standalone_event") as { event_id: string; content: string }[]
+
+it("lets the quick mind answer in the caller's words, keeps its text on screen and does not wake the bot", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve, history: [{ role: "user", text: "说说水" }] })
+  question(first, "q1", { words: "它几度开", task: "水几度沸腾" })
+  expect(solve).toHaveBeenCalledWith({ words: "它几度开", task: "水几度沸腾", history: [{ role: "user", text: "说说水" }], pictures: [] }, expect.any(AbortSignal))
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1" })
+  await answer("水在100度沸腾。")
+  expect(messages()).toEqual([{ type: "asked", text: "它几度开" }, { type: "settled", text: "它几度开", quick: "水在100度沸腾。" }])
+  const [event] = events(first)
+  expect(event!.content).toContain("水在100度沸腾。")
+  first.emit("response.unit.started", { standalone_events: [{ event_id: event!.event_id }] })
+  first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "水大概100度开" }], audio: "AAAAPw==" })
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "水大概100度开" })
+  expect(messages().slice(2)).toEqual([{ type: "quick", text: "水在100度沸腾。" }])
+  expect(options.sendSound).toHaveBeenCalledOnce()
+  expect(events(first)).toHaveLength(1)
+  first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "还有吗" }] })
+  expect(messages().at(-1)).toEqual({ type: "quick", text: "还有吗" })
+  talk.close()
+})
+
+it("hands the self-contained request to the bot once when the quick mind cannot answer or fails", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  for (const _ of [1, 2]) question(first, "q1", { words: "把它改了", task: "把标题改成蓝色" })
+  expect(solve).toHaveBeenCalledOnce()
+  expect(messages().some(({ type }) => type === "answered")).toBe(false)
+  await answer(null)
+  solve.mockRejectedValueOnce(new Error("offline"))
+  question(first, "q2", { task: "查日志" })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(messages().filter(({ type }) => type === "answered").map(({ text }) => text)).toEqual(["把标题改成蓝色", "查日志"])
+  expect(messages().some(({ type }) => type === "settled")).toBe(false)
+  talk.close()
+})
+
+it("does not speak an answer after an interrupt, but shows it and still hands work over", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  question(first, "q1", { words: "为什么", task: "为什么" })
+  question(first, "q2", { words: "记下来", task: "记下来" })
+  talk.receive({ type: "interrupt" })
+  await answer("因为。")
+  await answer(null)
+  expect(events(first)).toHaveLength(1)
+  expect(messages().map(({ type }) => type)).toEqual(["asked", "asked", "clear", "settled", "answered"])
+  talk.close()
+})
+
+it("sends typed words to the quick mind, speaks the answer after a mode change and stops thinking on hangup", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  talk.receive({ type: "say", text: "这是什么" })
+  expect(solve.mock.calls[0]![0]).toMatchObject({ words: "这是什么", task: "这是什么" })
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  await answer("电容。")
+  expect(events(first)).toHaveLength(0)
+  sessions[1]!.emit("session.created")
+  expect(events(sessions[1]!)[0]!.content).toContain("电容。")
+  talk.receive({ type: "say", text: "再看看" })
+  expect(solve.mock.calls[1]![0]).toMatchObject({ pictures: ["A"] })
+  talk.receive({ type: "blind" })
+  await vi.advanceTimersByTimeAsync(300)
+  talk.receive({ type: "say", text: "算了" })
+  await answer("不用念")
+  await answer("也不用念")
+  talk.receive({ type: "interrupt" })
+  sessions[2]!.emit("session.created")
+  expect(events(sessions[2]!).map(({ content }) => content)).toEqual([expect.stringContaining("interrupted")])
+  talk.receive({ type: "say", text: "再说" })
+  talk.close()
+  expect(solve.mock.calls[3]![1].aborted).toBe(true)
+  options.send.mockClear()
+  await answer("晚了")
+  expect(options.send).not.toHaveBeenCalled()
 })
