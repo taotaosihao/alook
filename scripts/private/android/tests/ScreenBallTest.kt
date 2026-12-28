@@ -24,40 +24,16 @@ class ScreenBallTest {
         assertEquals(0, DockRange(12, 48, 14, 64).top(1f))
     }
 
-    private fun node(text: String, description: String = "") =
-        Element("View", "", text, description, 1, 2, false, false, false, true, null, false)
-
-    @Test fun textPrefersLabelsAndSkipsDuplicateNodes() {
-        assertEquals("标题\n返回", screenExcerpt(listOf(node(" 标题 ", "image"), node("标题"), node("", "返回"), node(""))))
+    @Test fun aScreenshotIsReadLaterAndAFailureLeavesNoText() = runBlocking {
+        assertEquals("识别出的文字", recognizedText({ byteArrayOf(1) }) { " 识别出的文字\n" })
+        assertEquals("", recognizedText({ null }) { error("not reached") })
+        assertEquals("", recognizedText({ throw SecurityException() }) { "" })
+        assertEquals("", recognizedText({ byteArrayOf(1) }) { error("OCR failed") })
     }
 
-    @Test fun boundDoesNotSplitEmoji() {
-        val prefix = "a".repeat(7999)
-        assertEquals(prefix, screenExcerpt(listOf(node(prefix + "🙂"))))
-    }
-
-    @Test fun singleTapSkipsImageWhenTextIsAvailable() = runBlocking {
-        var shots = 0
-        val page = screenContent(false, { "一\n二\n三\n四" }) { shots++; null }
-        assertEquals(ScreenContent("一\n二\n三\n四", null), page)
-        assertEquals(0, shots)
-    }
-
-    @Test fun aMissingOrBrokenTreeCanStillProduceAnImage() = runBlocking {
-        val image = byteArrayOf(1)
-        assertEquals(ScreenContent("识别出的文字", null), screenContent(false, { "" }, { "识别出的文字" }) { image })
-        assertEquals(image, screenContent(true, { error("tree unavailable") }, { error("OCR failed") }) { image }?.image)
-        assertEquals(ScreenContent("hello", image), screenContent(true, { "hello" }) { image })
-    }
-
-    @Test fun aRejectedScreenshotKeepsTextWithoutReusingAnOldImage() = runBlocking {
-        assertEquals(ScreenContent("text", null), screenContent(true, { "text" }) { throw SecurityException() })
-        assertEquals(null, screenContent(true, { "" }) { null })
-    }
-
-    @Test fun cancellationDoesNotStartTheOtherSource() {
+    @Test fun closingTheHandleStopsReading() {
         assertThrows(CancellationException::class.java) {
-            runBlocking { screenContent(true, { throw CancellationException() }) { null } }
+            runBlocking { recognizedText({ throw CancellationException() }) { "" } }
         }
     }
 
@@ -81,28 +57,18 @@ class ScreenBallTest {
         assertEquals(dark.success, dark.toneDot(AlookTone.SUCCESS))
     }
 
-    @Test fun phoneTaskPrefixToggleIsReversible() {
-        assertEquals("[手机任务] ", togglePhoneTaskPrefix(""))
-        assertEquals("[手机任务] 打开微信", togglePhoneTaskPrefix("打开微信"))
-        assertEquals("打开微信", togglePhoneTaskPrefix("[手机任务] 打开微信"))
-        assertEquals("", togglePhoneTaskPrefix("  [手机任务]  "))
-    }
-
-    @Test fun sourceLabelAndReviewCountdownFormatCleanly() {
-        assertEquals("mm", formatScreenSource("com.tencent.mm"))
-        assertEquals("", formatScreenSource("   "))
+    @Test fun reviewCountdownFormatsCleanly() {
         assertEquals("剩余 90 秒", formatReviewCountdown(90_000L))
         assertEquals("剩余 1 秒", formatReviewCountdown(1L))
         assertEquals("已超时", formatReviewCountdown(0L))
         assertEquals("已超时", formatReviewCountdown(-500L))
     }
 
-    @Test fun floatingSheetHeightUsesOneThirdWithMinimumFloorAndCompactCounterFormats() {
-        assertEquals(800, floatingSheetHeight(2400, 236))
-        assertEquals(236, floatingSheetHeight(600, 236))
-        assertEquals(236, floatingSheetHeight(0, 236))
-        assertEquals("0/32k", formatCompactCounter(0))
-        assertEquals("128/32k", formatCompactCounter(128))
+    @Test fun sheetGrowsForAConversationAndStaysAboveTheKeyboard() {
+        assertEquals(864, floatingSheetHeight(2400, 2200, 330, conversing = false))
+        assertEquals(1392, floatingSheetHeight(2400, 2200, 330, conversing = true))
+        assertEquals(330, floatingSheetHeight(600, 560, 330, conversing = false))
+        assertEquals(280, floatingSheetHeight(600, 280, 330, conversing = true))
     }
 
     @Test fun localeModeResolvesSystemAndManualOverridesAndEnglishCountdown() {

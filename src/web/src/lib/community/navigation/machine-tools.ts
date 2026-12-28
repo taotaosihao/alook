@@ -6,6 +6,7 @@ export const toolTitles = {
 export type MachineTool = keyof typeof toolTitles
 
 export const TODOS_HREF = "/c/me/schedule?tab=tasks"
+export const NOTES_HREF = "/c/me/schedule?tab=notes"
 
 export function machineTool(params: URLSearchParams): MachineTool | null {
   const tool = params.get("tool")

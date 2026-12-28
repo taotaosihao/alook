@@ -92,13 +92,9 @@ activity.write_text(
     .replace(
         "override fun onCreate(savedInstanceState: Bundle?) {",
         '''private fun takePrivateCommunityUrl(): String? {
-        val page = intent.getStringExtra(PHONE_TOOL_WEB_PAGE)
-        val id = intent.getStringExtra("alook-private-dm")
-        intent.removeExtra(PHONE_TOOL_WEB_PAGE)
-        intent.removeExtra("alook-private-dm")
-        val path = PhoneToolWebPage.entries.firstOrNull { it.name == page }?.path
-            ?: id?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) }?.let { "/c/me/$it" }
-        return path?.let { PHONE_TOOLS_ORIGIN + it }
+        val target = communityAddress(intent.getStringExtra(PHONE_TOOL_WEB_PAGE), intent.getStringExtra(PRIVATE_DM), intent.getStringExtra(PRIVATE_DRAFT))
+        for (name in listOf(PHONE_TOOL_WEB_PAGE, PRIVATE_DM, PRIVATE_DRAFT)) intent.removeExtra(name)
+        return target
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -115,7 +111,10 @@ activity.write_text(
         takePrivateCommunityUrl()?.let { target ->
             val view = mainWebView
             if (view == null) pendingCrashNavigationUrl = target
-            else if (view.url != target) view.loadUrl(target)
+            else if (view.url != target) {
+                if (view.url?.substringBefore('#') == target.substringBefore('#')) view.evaluateJavascript("location.replace(" + org.json.JSONObject.quote(target) + ");location.reload()", null)
+                else view.loadUrl(target)
+            }
         }
         AndroidMachine.resume(this)
         RuntimeService.maybeAutoStart(this)

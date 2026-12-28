@@ -68,6 +68,7 @@
     "./call-quick": "./src/community/call-quick.ts",
     "./call-live": "./src/community/call-live.ts",
     "./call-model": "./src/community/call-model.ts",
+    "./screen-model": "./src/community/screen-model.ts",
     "./call-text": "./src/community/call-text.ts",
     "./page-cover": "./src/community/page-cover.ts",
     "./auth-status-page": "./src/lib/auth-status-page.ts",

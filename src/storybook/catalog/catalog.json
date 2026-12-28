@@ -5499,6 +5499,24 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/messages/message-sections.tsx",
+      "application": "Web",
+      "candidates": [
+        "AutomaticMessageBody",
+        "Icon",
+        "MessageSections",
+        "Section"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-conversation-surfaces--text-channel",
+          "region": "Original text conversation: message rows/menu/reactions, real composer and suggestion/accessory layers. Open the applicable menu/compose control; local command failures remain explicit."
+        }
+      ],
+      "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+    },
+    {
       "source": "src/web/src/components/community/messages/message-selection-quote-overlay.tsx",
       "application": "Web",
       "candidates": [
@@ -5659,6 +5677,24 @@
         }
       ],
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
+    },
+    {
+      "source": "src/web/src/components/community/notes/notes-view.tsx",
+      "application": "Web",
+      "candidates": [
+        "BotField",
+        "BotRequest",
+        "NoteEditor",
+        "NotesView"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--notes",
+          "region": "Search, tags, type filters, note list and note detail"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
     },
     {
       "source": "src/web/src/components/community/official-server-badge.tsx",
@@ -5969,6 +6005,7 @@
       "application": "Web",
       "candidates": [
         "MeSchedulePage",
+        "Notes",
         "ScheduleCalendar",
         "Todos"
       ],
@@ -15091,6 +15128,12 @@
       "id": "web-pages-community-shell--to-dos",
       "title": "Web/Pages/Community shell",
       "name": "To Dos",
+      "source": "src/storybook/stories/pages/community-shell.stories.tsx"
+    },
+    {
+      "id": "web-pages-community-shell--notes",
+      "title": "Web/Pages/Community shell",
+      "name": "Notes",
       "source": "src/storybook/stories/pages/community-shell.stories.tsx"
     },
     {

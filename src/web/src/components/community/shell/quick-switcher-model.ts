@@ -58,6 +58,7 @@ const HOME_ITEMS: readonly (QuickSwitcherItem & { labelKey: MessageKey; subtitle
   { id: "home:machines", kind: "home", label: "Machines", labelKey: "sidebar.machines", href: "/c/me/machines", keywords: "home devices connectors hosts" },
   { id: "home:bots", kind: "home", label: "My Bots", labelKey: "sidebar.myBots", href: "/c/me/bots", keywords: "home agents automation" },
   { id: "home:schedule", kind: "home", label: "Schedule", labelKey: "sidebar.schedule", href: "/c/me/schedule", keywords: "home cron reminders timers" },
+  { id: "home:notes", kind: "home", label: "Notes", labelKey: "notes.title", href: "/c/me/schedule?tab=notes", keywords: "home bookmarks saved memo" },
   { id: "home:privacy", kind: "home", label: "Privacy", labelKey: "sidebar.privacy", href: "/c/me/privacy", keywords: "home filters pii security" },
 ]
 

@@ -5,6 +5,7 @@ export async function runPersonalToolsProbe({ page, cdp, baseUrl, coveredSurface
   for (const [path, label, surface] of [
     ['/c/me/machines?tool=pages', 'Pin page', 'workbench_pages'],
     ['/c/me/schedule?tab=tasks', 'New to-do', 'workbench_todos'],
+    ['/c/me/schedule?tab=notes', 'New note', 'workbench_notes'],
   ]) {
     await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
     const button = page.getByRole('button', { name: label, exact: true })

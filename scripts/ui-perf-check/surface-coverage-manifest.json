@@ -136,6 +136,9 @@
     "overlay:src/web/src/components/community/machines/workbench-todos.tsx": [
       "workbench_todos"
     ],
+    "overlay:src/web/src/components/community/notes/notes-view.tsx": [
+      "workbench_notes"
+    ],
     "overlay:src/web/src/components/community/machines/machine-autostart.tsx": [
       "machine_autostart"
     ],

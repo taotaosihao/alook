@@ -1,8 +1,8 @@
 <resources>
     <string name="pc_ball_title">快聊</string>
     <string name="pc_ball_enable">显示侧边快捷条</string>
-    <string name="pc_ball_help">单击读取屏幕文字；双击附带截图；长按说话。上下拖动调整位置，拖过屏幕中线换边。需要开启无障碍，截图需 Android 14 或更高版本。</string>
-    <string name="pc_ball_unavailable">未能获取屏幕内容，请换个页面或双击尝试截图。</string>
+    <string name="pc_ball_help">点一下打开快聊，并带上当前页面的内容；要截图可在快聊里点「截图」。长按说话。上下拖动调整位置，拖过屏幕中线换边。需要开启无障碍，截图需 Android 14 或更高版本。</string>
+    <string name="pc_ball_unavailable">没有读到这个页面的内容。</string>
     <string name="pc_ball_text">屏幕文字</string>
     <string name="pc_ball_image">屏幕截图</string>
     <string name="pc_ball_no_image">无法截取此窗口，应用可能禁止截图。</string>

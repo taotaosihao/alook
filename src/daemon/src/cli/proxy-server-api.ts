@@ -734,6 +734,14 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
       return withTransientMutationRetry(() => requestJson("/api/community/todos", "POST", "todoAdd", req, { "Idempotency-Key": key }));
     },
     todoUpdate: (req) => withTransientMutationRetry(() => requestJson(`/api/community/todos/${encodeURIComponent(req.id)}`, "PATCH", "todoUpdate", req.patch)),
+    noteList: (req) => requestJson(`/api/community/notes?${new URLSearchParams({ view: req.view ?? "all", ...(req.tag ? { tag: req.tag } : {}), ...(req.query ? { q: req.query } : {}), ...(req.cursor ? { cursor: req.cursor } : {}) })}`, "GET", "noteList"),
+    noteTags: () => requestJson("/api/community/notes/tags", "GET", "noteTags"),
+    noteGet: (req) => requestJson(`/api/community/notes/${encodeURIComponent(req.id)}`, "GET", "noteGet"),
+    noteAdd: (req) => {
+      const key = crypto.randomUUID();
+      return withTransientMutationRetry(() => requestJson("/api/community/notes", "POST", "noteAdd", req, { "Idempotency-Key": key }));
+    },
+    noteUpdate: (req) => withTransientMutationRetry(() => requestJson(`/api/community/notes/${encodeURIComponent(req.id)}`, "PATCH", "noteUpdate", req.patch)),
     phoneTargets: () => requestJson("/api/community/machines/phone-targets", "GET", "phoneTargets"),
     phoneToolCall: (req) =>
       requestJson(
@@ -747,6 +755,8 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
           ...(req.unattended !== undefined ? { unattended: req.unattended } : {}),
         },
       ),
+    screenStep: (req) => requestJson(`/api/community/machines/${encodeURIComponent(req.machineId)}/screen-step`, "POST", "screenStep", req.request),
+    screenLocate: (req) => requestJson(`/api/community/machines/${encodeURIComponent(req.machineId)}/screen-locate`, "POST", "screenLocate", req.request),
     scheduleList: callScheduleList,
     scheduleCreate: callScheduleCreate,
     scheduleUpdate: callScheduleUpdate,

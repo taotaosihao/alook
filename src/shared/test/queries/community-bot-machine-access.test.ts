@@ -17,18 +17,19 @@ beforeEach(async () => {
   await db.insert(communityMachine).values([
     { id: "phone", userId: "owner", hostname: "phone", platform: "android" },
     { id: "laptop", userId: "owner", hostname: "laptop", platform: "darwin" },
+    { id: "server", userId: "owner", hostname: "server", platform: "linux" },
     { id: "theirs", userId: "other", hostname: "theirs", platform: "android" },
   ]);
 });
 afterEach(() => fixture.sqlite.close());
 
-it("grants only the owner's machines and offers the bot only phones", async () => {
+it("grants only the owner's machines and offers the bot only phones and Macs", async () => {
   const { db } = fixture;
   expect(await access.findUnownedMachineId(db, "owner", [])).toBeNull();
   expect(await access.findUnownedMachineId(db, "owner", ["phone", "theirs"])).toBe("theirs");
-  expect(await access.replaceAllowedMachineIdsForBot(db, "owner", "bot", ["phone", " phone ", "laptop"]))
-    .toEqual({ ok: true, allowedMachineIds: ["phone", "laptop"] });
-  expect((await access.listAllowedPhoneMachinesForBot(db, "owner", "bot")).map((row) => row.id)).toEqual(["phone"]);
+  expect(await access.replaceAllowedMachineIdsForBot(db, "owner", "bot", ["phone", " phone ", "laptop", "server"]))
+    .toEqual({ ok: true, allowedMachineIds: ["phone", "laptop", "server"] });
+  expect((await access.listAllowedPhoneMachinesForBot(db, "owner", "bot")).map((row) => row.id).sort()).toEqual(["laptop", "phone"]);
   expect(await access.replaceAllowedMachineIdsForBot(db, "owner", "bot", ["theirs"]))
     .toEqual({ ok: false, invalidMachineId: "theirs" });
   expect(await access.hasBotMachineAccess(db, "owner", "bot", "phone")).toBe(true);

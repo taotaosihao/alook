@@ -325,3 +325,39 @@ describe("composer-draft", () => {
     expect(migrateLegacyComposerDraft(doc)).toBe(doc)
   })
 })
+
+describe("quick window handoff", () => {
+  const store = new Map<string, string>()
+  async function openAt(hash: string) {
+    vi.resetModules()
+    store.clear()
+    const history = { state: { page: 1 }, replaceState: vi.fn() }
+    vi.stubGlobal("window", { location: { pathname: "/c/me/dm_1", search: "", hash }, history })
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+      removeItem: (key: string) => { store.delete(key) },
+    })
+    return { draft: await import("./composer-draft"), history }
+  }
+
+  it("adds the text to that conversation's draft once and clears the address", async () => {
+    const { draft, history } = await openAt(`#quick-draft=${encodeURIComponent("第一行\n100% & more")}`)
+    draft.writeComposerDraft("owner:dm/dm_1", { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "earlier" }] }] })
+    draft.adoptHandoffDraft("owner:dm/dm_2")
+    expect(draft.readComposerDraft("owner:dm/dm_2")).toBeNull()
+    draft.adoptHandoffDraft("owner:dm/dm_1")
+    draft.adoptHandoffDraft("owner:dm/dm_1")
+    const saved = JSON.stringify(draft.readComposerDraft("owner:dm/dm_1"))
+    expect(saved.match(/第一行/g)).toHaveLength(1)
+    expect(saved).toContain("earlier")
+    expect(saved).toContain("100% & more")
+    expect(history.replaceState).toHaveBeenCalledExactlyOnceWith({ page: 1 }, "", "/c/me/dm_1")
+  })
+
+  it("ignores a broken address", async () => {
+    const { draft } = await openAt("#quick-draft=%E0%A4%A")
+    draft.adoptHandoffDraft("owner:dm/dm_1")
+    expect(draft.readComposerDraft("owner:dm/dm_1")).toBeNull()
+  })
+})

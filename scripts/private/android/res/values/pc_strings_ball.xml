@@ -1,8 +1,8 @@
 <resources>
     <string name="pc_ball_title">Quick chat</string>
     <string name="pc_ball_enable">Edge shortcut</string>
-    <string name="pc_ball_help">Tap to read the text on screen. Double-tap to add a screenshot. Press and hold to speak. Drag up or down to move, or past the middle of the screen to switch sides. Needs accessibility; screenshots need Android 14 or later.</string>
-    <string name="pc_ball_unavailable">No screen content available. Try another page or double-tap for a screenshot.</string>
+    <string name="pc_ball_help">Tap to open quick chat with the content of this page. Tap Screenshot there to add a picture. Press and hold to speak. Drag up or down to move, or past the middle of the screen to switch sides. Needs accessibility access; screenshots need Android 14 or later.</string>
+    <string name="pc_ball_unavailable">Could not read this page.</string>
     <string name="pc_ball_text">Screen text</string>
     <string name="pc_ball_image">Screenshot</string>
     <string name="pc_ball_no_image">Could not take a screenshot of this window. The app may block screenshots.</string>

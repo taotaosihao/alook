@@ -20,6 +20,7 @@ import { pathToFileURL } from "node:url";
 import { checkSupportedNodeVersion } from "./node-version.js";
 import { registerPlatformCommands } from "./platform.js";
 import { registerTodoCommands } from "./todo.js";
+import { registerNoteCommands } from "./note.js";
 import { registerScheduleCommands } from "./schedule.js";
 import { registerUseCommands } from "./use.js";
 import { registerPiiCommands } from "./pii.js";
@@ -45,6 +46,7 @@ import { registerSettingCommands } from "./cli-setting-commands.js";
 import { registerDaemonCommands, renderDaemonList } from "./cli-daemon-commands.js";
 import { registerFileCommands } from "./cli-file-commands.js";
 import { registerPhoneCommands } from "./cli-phone-commands.js";
+import { registerScreenCommands } from "./cli-screen-commands.js";
 import { registerComputerCommands, setComputerRuntimeForTesting } from "./cli-computer-commands.js";
 
 export {
@@ -80,6 +82,7 @@ function buildProgram(stdin: CliInputStream): Command {
     });
   });
   registerTodoCommands(program, getApi, printEnvelope);
+  registerNoteCommands(program, getApi, printEnvelope, stdin);
   registerScheduleCommands(program, getApi, printEnvelope);
   registerUseCommands(program, printEnvelope);
   registerPiiCommands(program, printEnvelope);
@@ -91,6 +94,7 @@ function buildProgram(stdin: CliInputStream): Command {
   registerDaemonCommands(program);
   registerComputerCommands(program, stdin);
   registerPhoneCommands(program);
+  registerScreenCommands(program);
   registerFileCommands(program);
 
   return program;

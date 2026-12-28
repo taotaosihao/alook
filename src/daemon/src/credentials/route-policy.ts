@@ -310,6 +310,25 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
     locality: { kind: "cloud_only", timeoutMs: () => 112_000 },
   },
   {
+    id: "machines.screenStep",
+    requestTransform: "piiJsonStrings",
+    methods: ["POST"],
+    pattern: /^\/api\/community\/machines\/([^/]+)\/screen-step$/,
+    params: (match) => ({ id: decodeSegment(match[1]!) }),
+    capability: "write",
+    auditOperation: null,
+    locality: { kind: "cloud_only", timeoutMs: () => 30_000 },
+  },
+  {
+    id: "machines.screenLocate",
+    methods: ["POST"],
+    pattern: /^\/api\/community\/machines\/([^/]+)\/screen-locate$/,
+    params: (match) => ({ id: decodeSegment(match[1]!) }),
+    capability: "write",
+    auditOperation: null,
+    locality: { kind: "cloud_only", timeoutMs: () => 30_000 },
+  },
+  {
     id: "machines.denied",
     methods: "*",
     pattern: /^\/api\/community\/machines(?:\/|$)/,
@@ -714,6 +733,22 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
   {
     id: "todos.item", methods: ["PATCH"], pattern: /^\/api\/community\/todos\/[^/]+$/,
     capability: "send", auditOperation: null, requestTransform: "piiJsonStrings", locality: { kind: "cloud_only" },
+  },
+  {
+    id: "notes.collection", methods: ["GET", "POST"], pattern: /^\/api\/community\/notes$/,
+    capability: (method) => method === "GET" ? "read" : "send",
+    auditOperation: null, requestTransform: (method) => method === "POST" ? "piiJsonStrings" : undefined,
+    cloneReadAllowed: true, locality: { kind: "cloud_only" },
+  },
+  {
+    id: "notes.tags", methods: ["GET"], pattern: /^\/api\/community\/notes\/tags$/,
+    capability: "read", auditOperation: null, cloneReadAllowed: true, locality: { kind: "cloud_only" },
+  },
+  {
+    id: "notes.item", methods: ["GET", "PATCH"], pattern: /^\/api\/community\/notes\/(?!tags$)[^/]+$/,
+    capability: (method) => method === "GET" ? "read" : "send",
+    auditOperation: null, requestTransform: (method) => method === "PATCH" ? "piiJsonStrings" : undefined,
+    cloneReadAllowed: true, locality: { kind: "cloud_only" },
   },
   {
     id: "schedule.events.collection",

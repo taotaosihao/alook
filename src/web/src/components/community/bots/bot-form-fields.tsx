@@ -137,8 +137,7 @@ export function BotAllowedDevicesField({
 }) {
   const t = useT()
   const selected = new Set(selectedIds)
-  // Only Android phones accept direct control; the setting has no effect on other machines.
-  const phones = machines.filter((machine) => machine.platform === "android")
+  const phones = machines.filter((machine) => machine.platform === "android" || machine.platform === "darwin")
   if (phones.length === 0) return null
   function toggle(id: string) {
     const next = new Set(selected)

@@ -7,15 +7,17 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 
 internal object ScreenBotPreference {
     private fun prefs(context: Context) = context.getSharedPreferences("screen_bot", Context.MODE_PRIVATE)
     fun id(context: Context) = prefs(context).getString("id", null)
+    fun name(context: Context) = prefs(context).getString("name", null)
     fun save(context: Context, bot: JSONObject) {
         prefs(context).edit().putString("id", bot.getString("id")).putString("name", bot.getString("name")).apply()
         val shortcut = ShortcutInfo.Builder(context, "default-bot")
@@ -28,48 +30,86 @@ internal object ScreenBotPreference {
     }
 }
 
+/** Text recognized after the quick window opened, matched to the capture it belongs to. */
+internal data class LateText(val capture: Long, val text: String)
+
 internal object ScreenChats : ScreenChatHost {
     private lateinit var app: Context
     override val screenChatVisible = MutableStateFlow(false)
     @Volatile var draftOpen = false
+    val late = MutableStateFlow<LateText?>(null)
     val status = MutableStateFlow<ScreenTaskStatus?>(null)
     fun forContext(context: Context): ScreenChats { app = context.applicationContext; return this }
     override fun screenTaskStatuses(): Flow<ScreenTaskStatus?> = status
-    override fun openScreenChat(capture: ScreenCapture?, voice: Boolean) {
+
+    override fun openScreenChat(capture: ScreenCapture?, voice: Boolean) = open(capture, voice, note = false)
+    fun openNote(context: ScreenContext) = open(ScreenCapture(context), voice = false, note = true)
+
+    private fun open(capture: ScreenCapture?, voice: Boolean, note: Boolean) {
         val image = capture?.jpeg?.let { bytes ->
             runCatching { File.createTempFile("screen-", ".jpg", app.cacheDir).also { it.writeBytes(bytes) } }.getOrNull()
         }
-        val problem = captureProblem(if (image == null) capture?.copy(jpeg = null) else capture, Build.VERSION.SDK_INT)
-        val intent = Intent(app, ScreenChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra("text", capture?.text.orEmpty()).putExtra("source", capture?.source.orEmpty()).putExtra("voice", voice)
-            .putExtra("capture", image?.name).putExtra("problem", problem?.name)
-        app.startActivity(intent)
+        app.startActivity(Intent(app, ScreenChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("voice", voice).putExtra("note", note).putExtra("captured", capture != null)
+            .putExtra("window", capture?.window ?: -1).putExtra("capture", capture?.id ?: 0L).putExtra("reading", capture?.reading == true)
+            .putExtra("image", image?.name).putExtra("context", capture?.context?.toBundle()))
     }
-    override fun openScreenConversation(teamId: String, sessionId: String) {
-        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("alook-private-dm", sessionId.removePrefix("channels/")))
+
+    override fun openScreenConversation(teamId: String, sessionId: String) = openConversation(app, sessionId.removePrefix("channels/"), "")
+    fun openConversation(context: Context, channel: String, draft: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(PRIVATE_DM, channel).putExtra(PRIVATE_DRAFT, draft))
     }
+
+    /** The window under the quick window is still drawn, so it can be captured on request. */
+    suspend fun screenshot(window: Int): ByteArray? {
+        val service = LocalControl.connected ?: return null
+        if (window < 0 || Build.VERSION.SDK_INT < 34) return null
+        return try {
+            windowJpeg(service, window)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    fun ownerId(api: PersonalApi): String = api.request("account").getJSONObject("user").getString("id")
     fun ownBots(api: PersonalApi): List<JSONObject> {
-        val owner = api.request("account").getJSONObject("user").getString("id")
+        val owner = ownerId(api)
         val list = api.request("bots").getJSONArray("bots")
         return (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("ownerUserId") == owner }
     }
-    fun send(api: PersonalApi, bot: String, text: String, image: ByteArray? = null): JSONObject {
+    fun conversation(api: PersonalApi, bot: String): String {
         check(ownBots(api).any { it.getString("id") == bot }) { "助手已不可用，请重新选择" }
-        val dm = api.request("channels", JSONObject().put("type", "dm").put("userId", bot))
-        val route = "channels/" + Uri.encode(dm.getJSONObject("conversation").getString("id"))
-        val attachments = JSONArray()
-        val content = if (text.length <= 4000) text else text.take(3500) + "\n完整内容见附件 context.txt。"
-        val message = JSONObject().put("content", content)
-        if (text.length > 4000) {
-            val uploaded = api.request("$route/attachments", multipart = "Content-Disposition: form-data; name=\"file\"; filename=\"context.txt\"\r\nContent-Type: text/plain", file = text.toByteArray())
-            attachments.put(uploaded.getString("id"))
-        }
-        if (image != null) {
-            require(image.size <= 16 * 1024 * 1024)
-            val upload = api.request("$route/attachments", multipart = "Content-Disposition: form-data; name=\"file\"; filename=\"screen.jpg\"\r\nContent-Type: image/jpeg", file = image)
-            attachments.put(upload.getString("id"))
-        }
-        if (attachments.length() > 0) message.put("attachments", attachments)
-        return api.request("$route/messages", message).getJSONObject("message")
+        return openChannel(api, bot)
     }
+    fun openChannel(api: PersonalApi, bot: String): String =
+        api.request("channels", JSONObject().put("type", "dm").put("userId", bot)).getJSONObject("conversation").getString("id")
+    fun messages(api: PersonalApi, channel: String): JSONObject = api.request("${route(channel)}/messages?limit=20")
+
+    fun send(api: PersonalApi, bot: String, text: String): JSONObject = post(api, conversation(api, bot), text)
+    fun post(api: PersonalApi, channel: String, text: String, context: ScreenContext? = null, attachments: JSONArray = JSONArray(), nonce: String? = null): JSONObject {
+        val outgoing = composeMessage(text, context)
+        for (file in outgoing.files) attachments.put(upload(api, channel, file.name, "text/plain", file.text.toByteArray()))
+        val message = JSONObject().put("content", outgoing.content)
+        if (nonce != null) message.put("nonce", nonce)
+        if (attachments.length() > 0) message.put("attachments", attachments)
+        return api.request("${route(channel)}/messages", message).getJSONObject("message")
+    }
+
+    /** Gives the content to the bot, which writes the note. The original is stored right away. */
+    fun note(api: PersonalApi, bot: String, channel: String, text: String, context: ScreenContext?, attachments: JSONArray, key: String): JSONObject {
+        val body = JSONObject().put("botId", bot).put("text", text.trim()).put("attachments", attachments)
+        if (context != null && !context.isEmpty) body.put("source", JSONObject().put("app", context.app.ifBlank { context.kind }.take(100)).put("title", context.title.take(300)).apply {
+            if (context.url.isNotBlank()) put("url", context.url)
+            if (context.text.isNotBlank()) put("text", context.text)
+        })
+        return api.request("notes/capture", body, idempotencyKey = key).getJSONObject("note")
+    }
+    fun upload(api: PersonalApi, channel: String, name: String, type: String, bytes: ByteArray): String {
+        require(bytes.size <= 16 * 1024 * 1024)
+        return api.request("${route(channel)}/attachments", multipart = "Content-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: $type", file = bytes).getString("id")
+    }
+    private fun route(channel: String) = "channels/" + Uri.encode(channel)
 }

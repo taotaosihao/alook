@@ -40,8 +40,9 @@ internal data class AlookBotItem(
     val online: Boolean = true,
 )
 
-internal fun floatingSheetHeight(screenHeightPx: Int, minHeightPx: Int): Int =
-    (screenHeightPx / 3).coerceAtLeast(minHeightPx)
+/** Small at first so the page behind stays readable, taller once a conversation is going on, never above the keyboard's free space. */
+internal fun floatingSheetHeight(screenHeightPx: Int, availablePx: Int, minHeightPx: Int, conversing: Boolean): Int =
+    (screenHeightPx * (if (conversing) 58 else 36) / 100).coerceAtLeast(minHeightPx).coerceAtMost(availablePx.coerceAtLeast(1))
 
 internal data class AlookPalette(
     val dark: Boolean,

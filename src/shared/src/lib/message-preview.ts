@@ -1,3 +1,4 @@
+import { splitMessageSections } from "../community/message-sections";
 import type { Root } from "mdast"
 import type { CommunityMessageResource } from "../community/resources"
 import {
@@ -674,7 +675,8 @@ export function messagePreviewText(message: MessagePreviewInput): string {
     return formatBotMemoryUpdateFallbackContent(botMemoryUpdate).replace(REDACTED, "[redacted]").replace(/\s+/gu, " ").trim()
   }
   const forwarded = message.forwarded ?? extractForwardedMessageFromEmbeds(message.embeds).card
-  const content = message.content ?? ""
+  const { text: ownText, sections } = splitMessageSections(message.content ?? "");
+  const content = ownText || (sections[0] ? sections[0].title : "");
   const fastText = projectMarkdownPreviewFast(content, message.attachments)
   let text: string
   let selected: Map<string, HtmlPreviewAttachment>

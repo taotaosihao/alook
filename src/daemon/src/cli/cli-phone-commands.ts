@@ -26,6 +26,18 @@ async function adb(...args: string[]) {
   }
 }
 
+export async function chooseScreenMachine(api: Pick<ReturnType<typeof getApi>, "phoneTargets">, requested?: string): Promise<string> {
+  const chosen = requested?.trim();
+  if (chosen) return chosen;
+  if (!api.phoneTargets) throw new CliError("Screen control is unavailable.");
+  const { machines } = await api.phoneTargets();
+  const online = machines.filter((machine) => machine.status === "online");
+  const candidates = online.length > 0 ? online : machines;
+  if (candidates.length === 1) return candidates[0]!.id;
+  if (candidates.length === 0) throw new CliError("No Android phones or Macs are authorized for this bot. Enable device access in bot settings.");
+  throw new CliError("Several devices are authorized — pass --machine <id> (see alook phone devices).");
+}
+
 export function registerPhoneCommands(program: Command) {
   const phone = silentCommand(program, "phone", "local Android via adb (requires ALOOK_PHONE_SERIAL)");
   silentCommand(phone, "status", "read Android display size").action(async () => {
@@ -58,34 +70,22 @@ export function registerPhoneCommands(program: Command) {
   silentCommand(phone, "back", "send Android Back").action(() => input("keyevent", "4"));
   silentCommand(phone, "home", "send Android Home").action(() => input("keyevent", "3"));
 
-  silentCommand(phone, "devices", "list Android phones this bot is allowed to control").action(async () => {
+  silentCommand(phone, "devices", "list Android phones and Macs this bot is allowed to control").action(async () => {
     const api = getApi();
     if (!api.phoneTargets) throw new CliError("Remote phone control is unavailable.");
     const data = await api.phoneTargets();
     printEnvelope({ success: data });
   });
 
-  silentCommand(phone, "call <tool>", "invoke a structured phone tool on an allowed Android device")
-    .option("--machine <id>", "target Android machine id (auto-selected if only one is authorized)")
+  silentCommand(phone, "call <tool>", "invoke one structured screen tool on an allowed Android phone or Mac")
+    .option("--machine <id>", "target machine id (auto-selected if only one is authorized)")
     .option("--args <json>", "JSON object of tool arguments")
     .option("--call-id <id>", "optional call id")
     .option("--unattended", "run on virtual display when supported")
     .action(async (tool: string, options: { machine?: string; args?: string; callId?: string; unattended?: boolean }) => {
       const api = getApi();
       if (!api.phoneToolCall || !api.phoneTargets) throw new CliError("Remote phone control is unavailable.");
-      let machineId = options.machine?.trim();
-      if (!machineId) {
-        const { machines } = await api.phoneTargets();
-        const online = machines.filter((m) => m.status === "online");
-        const candidates = online.length > 0 ? online : machines;
-        if (candidates.length === 1) {
-          machineId = candidates[0]!.id;
-        } else if (candidates.length === 0) {
-          throw new CliError("No Android phones are authorized for this bot. Enable device access in bot settings.");
-        } else {
-          throw new CliError("Multiple Android phones are authorized — pass --machine <id> (see alook phone devices).");
-        }
-      }
+      const machineId = await chooseScreenMachine(api, options.machine);
       let parsedArgs: Record<string, unknown> | undefined;
       if (options.args !== undefined) {
         let raw: unknown;

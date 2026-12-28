@@ -24,7 +24,7 @@ import {
   buildPlainTextComposerDoc,
   clearComposerDraft,
   flushComposerDraft,
-  readComposerDraft,
+  adoptHandoffDraft, readComposerDraft,
   scheduleComposerDraftWrite,
 } from "@/lib/community/messages/composer-draft"
 import { detectMentionType } from "@/lib/community/messages/mention-extension"
@@ -512,6 +512,7 @@ export function useComposerController(
       hydratedScopeRef.current.draftKey !== undefined &&
       hydratedScopeRef.current.draftKey !== draftKey
     hydratedScopeRef.current = { editor, draftKey }
+    adoptHandoffDraft(draftKey)
     const doc = readComposerDraft(draftKey)
     if (doc) {
       resetPopups(editor)

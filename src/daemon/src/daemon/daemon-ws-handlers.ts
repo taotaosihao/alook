@@ -1,3 +1,4 @@
+import { callMacControl } from "./mac-control.js";
 import { randomUUID } from "node:crypto";
 import type { DaemonImTriggerConfig } from "@alook/shared";
 import type { DaemonLocalClonesRuntime } from "../clones/daemon-runtime.js";
@@ -202,6 +203,15 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
         const startup = remoteStartup(command, selfMachineId, opts.ownerUserId, opts.daemonDir);
         channel.reportMachineTunnelRes({ ...reply, status: 200, startup });
       }).catch(() => channel.reportMachineTunnelRes({ ...reply, status: 503 }));
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:phone_tool") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      if (process.platform !== "darwin" || !opts.ownerUserId || command.ownerUserId !== opts.ownerUserId || command.machineId !== selfMachineId) {
+        channel.reportMachineTunnelRes({ ...reply, status: 403, error: "Screen control is unavailable on this machine." });
+        return WS_CONTROL_COMMAND_CONSUMED;
+      }
+      void callMacControl(command).then((result) => channel.reportMachineTunnelRes({ ...reply, status: 200, phoneTool: { result } }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type !== "machine:tunnel_req") return;

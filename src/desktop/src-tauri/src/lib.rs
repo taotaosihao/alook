@@ -73,6 +73,8 @@ mod macos_app_install_core;
 mod macos_single_instance;
 #[cfg(target_os = "macos")]
 mod macos_window;
+#[cfg(target_os = "macos")]
+mod screen_control;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

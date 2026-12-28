@@ -69,6 +69,11 @@ class ScreenActions(
         return method.takeIf { editor.packageName == field.packageName?.toString() && !passwordEditor(editor.inputType) }
     }
 
+    internal fun imeAction(field: AccessibilityNodeInfo): Int? =
+        inputMethod(field)?.currentInputEditorInfo?.let { it.imeOptions and EditorInfo.IME_MASK_ACTION }
+
+    internal fun draft(): String = focusedField()?.takeIf { !it.isShowingHintText }?.text?.toString().orEmpty().trim()
+
     internal fun pressImeAction(field: AccessibilityNodeInfo, search: Boolean): Boolean {
         readField(field)
         val method = inputMethod(field)

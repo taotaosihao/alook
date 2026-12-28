@@ -2016,6 +2016,50 @@ async function createTodoHousehold() {
   return { owner, bot, machineId: id }
 }
 
+it("hands a captured note to the owner's bot, saves its version and keeps other accounts out", async () => {
+  const db = getPrimaryDb(runtimeEnv.DB)
+  async function household() {
+    const { owner, bot, machineId } = await createTodoHousehold()
+    const { runnerKey } = await queries.communityMachine.mintAgentRunnerKey(db, { userId: owner.id, machineId, agentId: bot.botId })
+    const token = `note_${crypto.randomUUID()}`
+    const now = new Date().toISOString()
+    await db.insert(schema.session).values({ id: token, userId: owner.id, token, expiresAt: "2099-01-01T00:00:00.000Z", createdAt: now, updatedAt: now })
+    const human = { Cookie: await signSessionCookie(token, runtimeEnv.BETTER_AUTH_SECRET), Origin: "https://alook.ai", "Content-Type": "application/json", [COMMUNITY_CONTRACT_HEADER]: String(BUSINESS_SCHEMA_VERSION) }
+    return { bot, human, agent: { Authorization: `Bearer ${runnerKey}`, "Content-Type": "application/json" } }
+  }
+  const a = await household(); const b = await household()
+  const send = (path: string, method: string, body?: unknown, headers: Record<string, string> = a.human) =>
+    worker.fetch(new Request(`https://alook.ai/api/community/notes${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }))
+  const input = { botId: a.bot.botId, text: "这家店不错", source: { app: "地图", title: "面馆", url: "https://example.com/shop", text: "营业到 22:00" } }
+  const key = { ...a.human, "Idempotency-Key": crypto.randomUUID() }
+  const created = await send("/capture", "POST", input, key)
+  expect(created.status).toBe(201)
+  const { note } = await created.json() as { note: { id: string; message: { channelId: string; seq: number } } }
+  expect(note).toMatchObject({ state: "organizing", kind: "bookmark", sourceTitle: "地图 · 面馆", message: { seq: expect.any(Number) } })
+  expect(await (await send("/capture", "POST", input, key)).json()).toMatchObject({ note: { id: note.id } })
+  const sent = await runtimeEnv.DB.prepare("SELECT content FROM community_message WHERE channel_id=? AND client_nonce=?").bind(note.message.channelId, note.id).all<{ content: string }>()
+  expect(sent.results).toHaveLength(1)
+  expect(sent.results[0]!.content).toContain(`alook note save ${note.id}`)
+
+  const saved = await send(`/${note.id}`, "PATCH", { title: "面馆", content: "- 营业到 22:00", tags: ["吃"] }, a.agent)
+  expect(await saved.json()).toMatchObject({ note: { state: "ready", title: "面馆", original: expect.stringContaining("这家店不错") } })
+  expect(await (await send("?tag=" + encodeURIComponent("吃"), "GET")).json()).toMatchObject({ notes: [{ id: note.id }], nextCursor: null })
+  expect(await (await send("/tags", "GET", undefined, a.agent)).json()).toEqual({ tags: [{ tag: "吃", count: 1 }] })
+  expect(await (await send(`/${note.id}/organize`, "POST", {})).json()).toMatchObject({ note: { state: "organizing", title: "面馆" } })
+  expect((await send("/tidy", "POST", { botId: a.bot.botId })).status).toBe(201)
+
+  for (const headers of [b.human, b.agent]) {
+    expect((await send(`/${note.id}`, "GET", undefined, headers)).status).toBe(404)
+    expect((await send(`/${note.id}`, "PATCH", { title: "stolen" }, headers)).status).toBe(404)
+  }
+  expect((await send("/capture", "POST", input, b.human)).status).toBe(404)
+  expect((await send(`/${note.id}`, "DELETE", undefined, b.human)).status).toBe(404)
+  expect((await send(`/${note.id}`, "DELETE", undefined, a.agent)).status).toBeGreaterThanOrEqual(400)
+  expect((await send("/capture", "POST", input, a.agent)).status).toBeGreaterThanOrEqual(400)
+  expect((await send("?view=mine", "GET")).status).toBe(400)
+  expect((await send(`/${note.id}`, "DELETE")).status).toBe(200)
+})
+
 it("manages owner todos with real bot credentials and denies cross-owner access", async () => {
   const db = getPrimaryDb(runtimeEnv.DB)
   async function household() {

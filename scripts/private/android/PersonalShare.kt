@@ -90,7 +90,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         } finally { conn.disconnect() }
     }
 
-    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null, method: String? = null): JSONObject {
+    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null, method: String? = null, idempotencyKey: String? = null): JSONObject {
         val requestCookie = boundCookie ?: cookie
         check(!requestCookie.isNullOrBlank() && (boundCookie == null || current()))
         require(pairing == null || route == "daemon/activate")
@@ -98,6 +98,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         val conn = connect(path, requestCookie.takeIf { pairing == null }, pairing)
         try {
             if (method != null) conn.requestMethod = method
+            if (idempotencyKey != null) conn.setRequestProperty("Idempotency-Key", idempotencyKey)
             if (body != null || file != null) {
                 conn.doOutput = true
                 val boundary = UUID.randomUUID().toString()
@@ -159,6 +160,10 @@ class PersonalShare : Activity() {
             checkUriPermission(stream, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED)) {
             finish(); return
         }
+        if (stream == null && text.length <= SCREEN_TEXT_LIMIT && !intent.hasExtra("bot") && !intent.hasExtra(Intent.EXTRA_SHORTCUT_ID)) {
+            ScreenChats.forContext(this).openNote(sharedContext(intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty(), text))
+            finish(); return
+        }
         launch {
             val name = stream?.let {
                 contentResolver.query(it, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -168,7 +173,11 @@ class PersonalShare : Activity() {
             val preferred = intent.getStringExtra("bot") ?: ScreenBotPreference.id(this)
             val own = ScreenChats.ownBots(api)
             val default = own.firstOrNull { it.getString("id") == preferred }
-            if (default != null) { send(default.getString("id"), text, stream, name); return@launch }
+            if (default != null) {
+                if (intent.hasExtra("bot") || intent.hasExtra(Intent.EXTRA_SHORTCUT_ID)) send(default.getString("id"), text, stream, name)
+                else runOnUiThread { confirm(default.getString("id"), default.getString("name"), text, stream, name) }
+                return@launch
+            }
             if (own.isEmpty()) { runOnUiThread { Toast.makeText(this, tr("没有可用的本人助手", "No personal assistants available"), Toast.LENGTH_LONG).show(); finish() }; return@launch }
             val items = own.map { obj ->
                 AlookBotItem(
@@ -191,18 +200,8 @@ class PersonalShare : Activity() {
                     onCancel = { finish() },
                 ) { picked, rememberDefault ->
                     val bot = own.firstOrNull { it.getString("id") == picked.id } ?: run { finish(); return@showBotPicker }
-                    AlertDialog.Builder(this)
-                        .setTitle(tr("发送给 ${picked.name}？", "Send to ${picked.name}?"))
-                        .setMessage(listOfNotNull(name, text.take(3500)).joinToString("\n"))
-                        .setPositiveButton(tr("发送", "Send")) { _, _ ->
-                            launch {
-                                if (rememberDefault) ScreenBotPreference.save(this, bot)
-                                send(picked.id, text, stream, name)
-                            }
-                        }
-                        .setNegativeButton(tr("取消", "Cancel")) { _, _ -> finish() }
-                        .setOnCancelListener { finish() }
-                        .show()
+                    if (rememberDefault) ScreenBotPreference.save(this, bot)
+                    confirm(picked.id, picked.name, text, stream, name)
                 }
             }
         }
@@ -213,16 +212,22 @@ class PersonalShare : Activity() {
         state.putBoolean("sending", sending)
     }
 
-    private fun send(bot: String, text: String, stream: Uri?, name: String?) {
+    private fun confirm(bot: String, botName: String, text: String, stream: Uri?, name: String?) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle(tr("交给 $botName", "Give to $botName"))
+            .setMessage(listOfNotNull(name, text.take(3500).takeIf { it.isNotBlank() }).joinToString("\n"))
+            .setPositiveButton(tr("整理成笔记", "Turn into a note")) { _, _ -> launch { send(bot, text, stream, name, note = true) } }
+            .setNeutralButton(tr("直接发送", "Send")) { _, _ -> launch { send(bot, text, stream, name) } }
+            .setNegativeButton(tr("取消", "Cancel")) { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun send(bot: String, text: String, stream: Uri?, name: String?, note: Boolean = false) {
         sending = true
-        val dm = api.request("channels", JSONObject().put("type", "dm").put("userId", bot))
-        val channel = Uri.encode(dm.getJSONObject("conversation").getString("id"))
+        val channel = ScreenChats.conversation(api, bot)
         val attachments = JSONArray()
-        val message = JSONObject().put("content", if (text.length <= 4000) text else text.take(3500) + tr("\n完整内容见附件 context.txt。", "\nFull content attached as context.txt."))
-        if (text.length > 4000) {
-            val uploaded = api.request("channels/$channel/attachments", multipart = "Content-Disposition: form-data; name=\"file\"; filename=\"context.txt\"\r\nContent-Type: text/plain", file = text.toByteArray())
-            attachments.put(uploaded.getString("id"))
-        }
         if (stream != null) {
             val data = contentResolver.openInputStream(stream)!!.use { input ->
                 val output = java.io.ByteArrayOutputStream()
@@ -236,14 +241,20 @@ class PersonalShare : Activity() {
                 output.toByteArray()
             }
             val type = contentResolver.getType(stream)?.takeIf { it.matches(Regex("[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+")) } ?: "application/octet-stream"
-            val header = "Content-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: $type"
-            val attachment = api.request("channels/$channel/attachments", multipart=header, file=data)
-            attachments.put(attachment.getString("id"))
+            attachments.put(ScreenChats.upload(api, channel, name ?: "attachment", type, data))
         }
-        if (attachments.length() > 0) message.put("attachments", attachments)
-        api.request("channels/$channel/messages", message).getJSONObject("message")
+        if (note) {
+            if (text.length > SCREEN_TEXT_LIMIT) attachments.put(ScreenChats.upload(api, channel, "shared.txt", "text/plain", text.toByteArray()))
+            ScreenChats.note(api, bot, channel, "", ScreenContext(CONTEXT_SHARED, title = name.orEmpty(), text = bounded(text)), attachments, UUID.randomUUID().toString())
+        } else {
+            val outgoing = composeMessage(text, null)
+            for (file in outgoing.files) attachments.put(ScreenChats.upload(api, channel, file.name, "text/plain", file.text.toByteArray()))
+            val message = JSONObject().put("content", outgoing.content)
+            if (attachments.length() > 0) message.put("attachments", attachments)
+            api.request("channels/${Uri.encode(channel)}/messages", message).getJSONObject("message")
+        }
         runOnUiThread {
-            Toast.makeText(this, tr("已发送", "Sent"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (note) tr("已交给助手整理", "The bot is organizing it") else tr("已发送", "Sent"), Toast.LENGTH_SHORT).show()
             finish()
         }
     }

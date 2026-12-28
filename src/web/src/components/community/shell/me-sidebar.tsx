@@ -2,6 +2,7 @@
 
 import { usePhoneTools } from "@/lib/community/phone-tools"
 import { useCallback, useMemo, useState } from "react"
+import { NOTES_HREF } from "@/lib/community/navigation/machine-tools"
 import { startAnalyticsTimer } from "@/lib/analytics-foundation"
 import { useCommunityRuntime } from "@/stores/community/runtime"
 import { dmHref, resolveCommunityModulePlan, workThreadHref, workThreadsHref } from "@/lib/community/navigation/community-route"
@@ -20,7 +21,7 @@ import type { DM } from "@/lib/community/models/people"
 import { toastApiError } from "@/lib/api/client"
 import { useT } from "@/lib/i18n"
 
-export function MeSidebar({ pathname, routeCommitted }: { pathname: string; routeCommitted: boolean }) {
+export function MeSidebar({ pathname, tab, routeCommitted }: { pathname: string; tab?: string | null; routeCommitted: boolean }) {
   usePhoneTools()
   const communityRuntime = useCommunityRuntime()
   const main = resolveCommunityModulePlan(pathname).main
@@ -61,6 +62,7 @@ export function MeSidebar({ pathname, routeCommitted }: { pathname: string; rout
   return (
     <MeDmSidebar
       pathname={pathname}
+      tab={tab}
       routeCommitted={routeCommitted}
       routeDmId={main.kind === "dm" ? main.dmId : null}
       onShowMachines={onShowMachines}
@@ -70,11 +72,13 @@ export function MeSidebar({ pathname, routeCommitted }: { pathname: string; rout
 
 function MeDmSidebar({
   pathname,
+  tab,
   routeCommitted,
   routeDmId,
   onShowMachines,
 }: {
   pathname: string
+  tab?: string | null
   routeCommitted: boolean
   routeDmId: string | null
   onShowMachines: () => void
@@ -100,7 +104,8 @@ function MeDmSidebar({
 
   const machinesActive = pathname === "/c/me/machines"
   const privacyActive = pathname === "/c/me/privacy"
-  const scheduleActive = pathname === "/c/me/schedule"
+  const notesActive = pathname === "/c/me/schedule" && tab === "notes"
+  const scheduleActive = pathname === "/c/me/schedule" && !notesActive
   const botsActive = pathname === "/c/me/bots"
   const friendsActive = pathname === "/c/me/friends"
 
@@ -133,6 +138,11 @@ function MeDmSidebar({
   const onShowSchedule = useCallback(() => {
     communityRuntime.ui.actions.setCurrentChannelId(null)
     communityRuntime.ui.get().uiHandlers.navigatePath?.("/c/me/schedule")
+  }, [communityRuntime.ui])
+
+  const onShowNotes = useCallback(() => {
+    communityRuntime.ui.actions.setCurrentChannelId(null)
+    communityRuntime.ui.get().uiHandlers.navigatePath?.(NOTES_HREF)
   }, [communityRuntime.ui])
 
   const blockedUserIds = useMemo(
@@ -173,8 +183,10 @@ function MeDmSidebar({
         onShowBots={onShowBots}
         onShowPrivacy={onShowPrivacy}
         onShowSchedule={onShowSchedule}
+        onShowNotes={onShowNotes}
         privacyActive={privacyActive}
         scheduleActive={scheduleActive}
+        notesActive={notesActive}
         friendsActive={friendsActive}
         machinesActive={machinesActive}
         botsActive={botsActive}

@@ -13,6 +13,7 @@ import { MessageCell } from "./markdown/renderers/message-cell"
 import { MessageReplyPreview } from "./message-reply-preview"
 import { Avatar } from "../community-avatar"
 import { MessageBody } from "./markdown/message-body"
+import { AutomaticMessageBody, MessageSections, messageParts } from "./message-sections"
 import { isViewerOwnedBotProfile } from "@/lib/community/social/bot-ownership"
 import { MessageAuthorLine } from "./message-author-line"
 import { messageExternalLinkTargetFromEventTarget } from "./markdown/message-external-link"
@@ -345,7 +346,7 @@ function useMessageRowView({
   const replyAuthorName = m.replyTo?.authorId
     ? (replyAuthorProfile?.name ?? t("chat.common.deletedUser"))
     : (m.replyTo?.authorName ?? t("chat.common.deletedUser"))
-  const visibleContent = m.content ?? ""
+  const { text: visibleContent, sections, automatic } = messageParts(m.content ?? "", Boolean(viewerUserId && m.authorId === viewerUserId))
   const workTurnVisibleFinalText = m.workTurn ? extractVisibleFinalText(m.workTurn.blocks) : ""
   const htmlPreviewSource = m.approval || m.botCreation || m.serverSetup || m.botTrigger || m.decisionCard || m.botError
     ? ""
@@ -645,6 +646,7 @@ function useMessageRowView({
               />
             ) : (
               <>
+                {automatic && <AutomaticMessageBody message={automatic} />}
                 {visibleContent && (
                   <MessageBody
                     key={bodyKey ?? m.id}
@@ -660,6 +662,7 @@ function useMessageRowView({
                     }
                   />
                 )}
+                <MessageSections sections={sections} />
                 {m.forwarded && (
                   <ForwardedMessageCard
                     messageId={m.id}

@@ -161,7 +161,7 @@ describe("DmSidebar navigation intent", () => {
     expect(onShowPrivacy).toHaveBeenCalledOnce()
   })
 
-  it("places Schedule before Privacy and Privacy at the bottom without navigating on hover", () => {
+  it("places Schedule and Notes before Privacy, with Privacy at the bottom without navigating on hover", () => {
     const onShowSchedule = vi.fn()
     const view = render(createElement(DmSidebar, {
       dms: [],
@@ -172,10 +172,11 @@ describe("DmSidebar navigation intent", () => {
       onShowBots: vi.fn(),
       onShowPrivacy: vi.fn(),
       onShowSchedule,
+      onShowNotes: vi.fn(),
       scheduleActive: true,
     }))
     const links = view.getAllByRole("link")
-    expect(links.map(link => link.textContent)).toEqual(["Friends", "Machines", "My Bots", "Schedule", "Privacy"])
+    expect(links.map(link => link.textContent)).toEqual(["Friends", "Machines", "My Bots", "Schedule", "Notes", "Privacy"])
     const schedule = view.getByRole("link", { name: "Schedule" })
     expect(schedule).toHaveAttribute("href", "/c/me/schedule")
     expect(schedule).toHaveAttribute("aria-current", "page")

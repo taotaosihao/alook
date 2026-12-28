@@ -37,7 +37,11 @@ class MainToolsTest {
         assertNull(PhoneTool.fromAction("https://agents.gewulogic.com/c/me/machines"))
     }
 
-    @Test fun opensToDosInsideSchedule() {
-        assertEquals("/c/me/schedule?tab=tasks", PhoneToolWebPage.TASKS.path)
+    @Test fun opensOnlyKnownPagesAndConversations() {
+        assertEquals("$PHONE_TOOLS_ORIGIN/c/me/schedule?tab=tasks", communityAddress("TASKS", null, null))
+        assertEquals("$PHONE_TOOLS_ORIGIN/c/me/schedule?tab=notes", communityAddress("NOTES", null, null))
+        assertEquals("$PHONE_TOOLS_ORIGIN/c/me/dm_1", communityAddress(null, "dm_1", " "))
+        assertEquals("$PHONE_TOOLS_ORIGIN/c/me/dm_1#quick-draft=a%20b%26%23%E5%A5%BD", communityAddress(null, "dm_1", "a b&#好"))
+        assertEquals(null, communityAddress("OTHER", "../x", null))
     }
 }

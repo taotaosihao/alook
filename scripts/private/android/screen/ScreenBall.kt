@@ -20,6 +20,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -39,15 +40,23 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
-data class ScreenCapture(val source: String, val text: String, val jpeg: ByteArray?, val requestedImage: Boolean)
+/** [reading] means the text is still being recognized and will arrive through [ScreenChats.late]. */
+internal class ScreenCapture(
+    val context: ScreenContext?,
+    val jpeg: ByteArray? = null,
+    val window: Int = -1,
+    val id: Long = 0,
+    val reading: Boolean = false,
+)
 
 enum class ScreenTaskPhase { Approval, Waiting, Running, Done, Stopped, Failed }
 
 data class ScreenTaskStatus(val teamId: String, val sessionId: String, val phase: ScreenTaskPhase)
 
-interface ScreenChatHost {
+internal interface ScreenChatHost {
     val screenChatVisible: StateFlow<Boolean>
     fun screenTaskStatuses(): Flow<ScreenTaskStatus?>
     fun openScreenChat(capture: ScreenCapture?, voice: Boolean = false)
@@ -71,43 +80,15 @@ internal fun screenBallTone(reviewPending: Boolean, reading: Boolean, phase: Scr
     else -> AlookTone.NEUTRAL
 }
 
-internal fun screenExcerpt(elements: Collection<Element>): String = elements.asSequence()
-    .map { it.text.ifBlank { it.description }.trim() }
-    .filter { it.isNotEmpty() }.distinct().joinToString("\n") { it.take(8000) }.take(8000)
-    .dropLastWhile { it.isHighSurrogate() }
-
-internal data class ScreenContent(val text: String, val image: ByteArray?)
-internal suspend fun screenContent(
-    withImage: Boolean,
-    read: suspend () -> String,
-    recognize: suspend (ByteArray) -> String = ::recognizeScreen,
+internal suspend fun recognizedText(
     screenshot: suspend () -> ByteArray?,
-): ScreenContent? {
-    val text = try {
-        read()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: RuntimeException) {
-        ""
-    }
-    val sparse = text.lineSequence().count { it.isNotBlank() } < OCR_SPARSE_TEXT_COUNT
-    val image = if (withImage || sparse) try {
-        screenshot()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: RuntimeException) {
-        null
-    } else null
-    val recognized = if (sparse && image != null) try {
-        recognize(image).trim().take(8000).dropLastWhile { it.isHighSurrogate() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: RuntimeException) {
-        ""
-    } else ""
-    val merged = listOf(text, recognized).filter { it.isNotBlank() }.distinct().joinToString("\n").take(8000)
-    if (merged.isBlank() && image == null) return null
-    return ScreenContent(merged, if (withImage) image else null)
+    recognize: suspend (ByteArray) -> String = ::recognizeScreen,
+): String = try {
+    screenshot()?.let { bounded(recognize(it).trim()) }.orEmpty()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: RuntimeException) {
+    ""
 }
 
 internal class DockRange(width: Int, height: Int, handleWidth: Int, handleHeight: Int) {
@@ -348,7 +329,7 @@ internal class ScreenBall(private val service: LocalControl) {
         var downY = 0f
         var fromLeft = false
         var y = 0
-        handle.setOnClickListener { capture(false) }
+        handle.setOnClickListener { capture() }
         handle.setOnLongClickListener {
             if (!canShow() || capturing) return@setOnLongClickListener false
             host.openScreenChat(null, voice = true)
@@ -356,13 +337,9 @@ internal class ScreenBall(private val service: LocalControl) {
         }
         val gestures = GestureDetector(service, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent) = true
-            override fun onSingleTapConfirmed(event: MotionEvent) = handle.performClick()
-            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked == MotionEvent.ACTION_UP) capture(true)
-                return true
-            }
+            override fun onSingleTapUp(event: MotionEvent) = handle.performClick()
             override fun onLongPress(event: MotionEvent) { handle.performLongClick() }
-        })
+        }).apply { setOnDoubleTapListener(null) }
         handle.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -453,11 +430,10 @@ internal class ScreenBall(private val service: LocalControl) {
         return active?.takeIf { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
     }
 
-    private fun capture(withImage: Boolean) {
+    private fun capture() {
         if (capturing || !canShow()) return
         capturing = true
         render()
-        val failed = ScreenCapture("", "", null, withImage)
         scope.launch {
             val loading = launch {
                 delay(250)
@@ -468,25 +444,29 @@ internal class ScreenBall(private val service: LocalControl) {
                 val window = activeWindow()
                 val root = window?.root
                 val source = root?.packageName?.toString()?.takeIf { it.isNotBlank() }
-                if (window == null || root == null || source == null || source == service.packageName) {
-                    if (canShow()) host.openScreenChat(if (source == service.packageName) null else failed)
-                    return@launch
-                }
-                val content = screenContent(
-                    withImage,
-                    read = { screenExcerpt(capture(root, StableIds()).elements.values) },
-                    screenshot = { if (Build.VERSION.SDK_INT >= 34) windowJpeg(service, window.id) else null },
-                )
-                val now = activeWindow()
-                if (canShow() && now?.id == window.id && now.root?.packageName?.toString() == source) {
-                    host.openScreenChat(ScreenCapture(source, content?.text.orEmpty(), content?.image, withImage))
-                } else if (canShow()) {
-                    host.openScreenChat(failed)
+                if (source == service.packageName) return@launch host.openScreenChat(null)
+                if (window == null || root == null || source == null) return@launch host.openScreenChat(ScreenCapture(null))
+                val screen = withTimeoutOrNull(1500) { capture(root, StableIds()) }
+                val elements = screen?.elements?.values.orEmpty()
+                val app = appName(source)
+                val selected = screen?.nodes?.values?.firstNotNullOfOrNull(::selectedText).orEmpty()
+                val text = selected.ifEmpty { pageText(elements) }
+                val sparse = selected.isEmpty() && screen?.hasPassword != true && Build.VERSION.SDK_INT >= 34 &&
+                    text.lineSequence().count { it.isNotBlank() } < OCR_SPARSE_TEXT_COUNT
+                val id = System.nanoTime()
+                if (!canShow()) return@launch
+                host.openScreenChat(ScreenCapture(
+                    ScreenContext(app = app, title = pageTitle(elements, window.title?.toString().orEmpty(), app), url = pageAddress(elements), text = text),
+                    window = window.id, id = id, reading = sparse,
+                ))
+                if (sparse) scope.launch {
+                    val recognized = recognizedText({ ScreenChats.screenshot(window.id) })
+                    ScreenChats.late.value = LateText(id, listOf(text, recognized).filter { it.isNotBlank() }.distinct().joinToString("\n"))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: RuntimeException) {
-                if (canShow()) host.openScreenChat(failed)
+                if (canShow()) host.openScreenChat(ScreenCapture(null))
             } finally {
                 loading.cancel()
                 showProgress = false
@@ -494,5 +474,16 @@ internal class ScreenBall(private val service: LocalControl) {
                 render()
             }
         }
+    }
+
+    private fun appName(source: String): String = runCatching {
+        service.packageManager.run { getApplicationLabel(getApplicationInfo(source, 0)).toString() }
+    }.getOrDefault(source.substringAfterLast('.'))
+
+    private fun selectedText(node: AccessibilityNodeInfo): String? {
+        val text = node.text ?: return null
+        val start = node.textSelectionStart
+        val end = node.textSelectionEnd
+        return if (start in 0 until end && end <= text.length) bounded(text.substring(start, end).trim()).takeIf { it.isNotEmpty() } else null
     }
 }

@@ -6,6 +6,7 @@ import { withImageGallery } from "./media/image-preview-gallery"
 import { Hash, ArrowUpRight } from "@/components/icons/lucide";
 import { Avatar } from "../community-avatar"
 import { MessageBody } from "./markdown/message-body"
+import { AutomaticMessageBody, MessageSections, messageParts } from "./message-sections"
 import {
   MessageBlockActionsContext,
   type MessageBlockActionsContextValue,
@@ -142,7 +143,7 @@ export function ThreadOpener({
   const avatarLabel = msg.authorId
     ? (authorProfile?.avatar ?? avatarInitial(authorName))
     : (msg.authorAvatar ?? avatarInitial(authorName))
-  const visibleContent = msg.content ?? ""
+  const { text: visibleContent, sections, automatic } = messageParts(msg.content ?? "", msg.authorId === viewerUserId)
   const htmlPreviews = selectHtmlPreviews(visibleContent, msg.attachments)
 
   return (
@@ -187,6 +188,7 @@ export function ThreadOpener({
             timestampProps={{ dateTime: msg.createdAt }}
           />
 
+          {automatic && <AutomaticMessageBody message={automatic} />}
           {visibleContent && (
             <MessageBlockActionsContext value={blockActions}>
               <MessageBody
@@ -200,6 +202,7 @@ export function ThreadOpener({
               />
             </MessageBlockActionsContext>
           )}
+          <MessageSections sections={sections} />
 
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="flex flex-col gap-2">

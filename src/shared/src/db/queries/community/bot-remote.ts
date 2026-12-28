@@ -201,7 +201,7 @@ export async function listAllowedPhoneMachinesForBot(
         eq(communityBotMachineAccess.ownerUserId, ownerUserId),
         eq(communityBotMachineAccess.botUserId, botUserId),
         eq(communityMachine.userId, ownerUserId),
-        eq(communityMachine.platform, "android"),
+        inArray(communityMachine.platform, ["android", "darwin"]),
       ),
     );
 }

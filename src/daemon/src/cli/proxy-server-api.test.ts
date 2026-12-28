@@ -1082,6 +1082,11 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         todoList: (c) => run("todoList", () => c.todoList!({ completed: true, cursor: "1|todo_1" })),
         todoAdd: (c) => run("todoAdd", () => c.todoAdd!({ title: "t" })),
         todoUpdate: (c) => run("todoUpdate", () => c.todoUpdate!({ id: "todo_1", patch: { status: "done" } })),
+        noteList: (c) => run("noteList", () => c.noteList!({ view: "note", tag: "t", query: "q", cursor: "1|note_1" })),
+        noteTags: (c) => run("noteTags", () => c.noteTags!()),
+        noteGet: (c) => run("noteGet", () => c.noteGet!({ id: "note_1" })),
+        noteAdd: (c) => run("noteAdd", () => c.noteAdd!({ title: "t" })),
+        noteUpdate: (c) => run("noteUpdate", () => c.noteUpdate!({ id: "note_1", patch: { archived: true } })),
         scheduleList: (c) => run("scheduleList", () => c.scheduleList!({ from: "2026-01-01T00:00:00Z" })),
         scheduleCreate: (c) => run("scheduleCreate", () => c.scheduleCreate!({ title: "t" } as never)),
         scheduleUpdate: (c) => run("scheduleUpdate", () => c.scheduleUpdate!({ id: "ev_1", patch: {} } as never)),
@@ -1155,6 +1160,8 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         listFriends: (c) => run("listFriends", () => c.listFriends({ agentId: "a1" })),
         phoneTargets: (c) => run("phoneTargets", () => c.phoneTargets!()),
         phoneToolCall: (c) => run("phoneToolCall", () => c.phoneToolCall!({ machineId: "m_phone", tool: "screen" })),
+        screenStep: (c) => run("screenStep", () => c.screenStep!({ machineId: "m_phone", request: { goal: "open", app: "", elements: [], history: [] } })),
+        screenLocate: (c) => run("screenLocate", () => c.screenLocate!({ machineId: "m_phone", request: { description: "gear", jpeg: "/9j/", width: 1, height: 1 } })),
         commit: (c) => run("commit", () => c.commit({ log: "reviewed", reset: false })),
       };
 
@@ -1183,6 +1190,8 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         "POST bots.triggerRequests": "piiJsonStrings",
         "POST todos.collection": "piiJsonStrings",
         "PATCH todos.item": "piiJsonStrings",
+        "POST notes.collection": "piiJsonStrings",
+        "PATCH notes.item": "piiJsonStrings",
         "POST schedule.events.collection": "piiJsonStrings",
         "PATCH schedule.events.item": "piiJsonStrings",
         "DELETE schedule.events.item": null,
@@ -1210,6 +1219,8 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         "POST friends.request": null,
         "DELETE friends.remove": null,
         "POST machines.phoneTool": "piiJsonStrings",
+        "POST machines.screenStep": "piiJsonStrings",
+        "POST machines.screenLocate": null,
       };
 
       const seenWriteKeys = new Set<string>();

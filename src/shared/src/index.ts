@@ -742,6 +742,8 @@ export { consumeEnvVarCaseInsensitive, sanitizeChildEnv } from "./lib/child-env"
 export { RecordFirstHumanMessageSchema, RecordUserAttributionSchema } from "./schemas";
 
 export * from "./community/todo";
+export * from "./community/note";
+export * from "./community/message-sections";
 export * from "./community/pinned-page";
 export * from "./community/device-file";
 export * from "./community/call-quick";

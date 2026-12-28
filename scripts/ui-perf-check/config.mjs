@@ -29,6 +29,7 @@ export const ALL_DECLARED_SURFACES = [
   'machine_autostart',
   'workbench_pages',
   'workbench_todos',
+  'workbench_notes',
   'work_threads',
   'mobile_viewport',
 ]

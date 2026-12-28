@@ -7,37 +7,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreenDraftTest {
-    private val first = ScreenDraft().receive("first page", "screen-1.jpg", "Browser")
+    private val mail = ScreenContext(app = "Mail", text = "second page")
+    private val typed = ScreenDraft("my question", ScreenContext(app = "Browser", text = "first page"), "screen-1.jpg")
 
-    @Test fun aNewCaptureReplacesAnUntouchedDraft() {
-        assertFalse(first.edited)
-        assertEquals(ScreenDraft("second page", "second page", null, "Mail"), first.receive("second page", null, "Mail"))
+    @Test fun aNewCaptureReplacesTheOldPageButNeverTheTypedText() {
+        assertEquals(ScreenDraft("my question", mail, null), typed.receive(mail, null))
+        assertEquals(typed, typed.receive(null, null))
     }
 
-    @Test fun aNewCaptureKeepsWhatTheUserWrote() {
-        val edited = first.copy(text = "my question")
-        val next = edited.receive("second page", "screen-2.jpg", "Mail")
-        assertEquals("my question\n\nsecond page", next.text)
-        assertEquals("screen-2.jpg", next.image)
-        assertTrue(next.edited)
-        assertEquals("screen-1.jpg", edited.receive("second page", null, "Mail").image)
-    }
-
-    @Test fun anEmptyCaptureChangesNothing() {
-        assertEquals(first, first.receive(" ", null, "Mail"))
-    }
-
-    @Test fun saysWhenARequestedScreenshotIsMissing() {
-        assertNull(captureProblem(null, 34))
-        assertNull(captureProblem(ScreenCapture("Browser", "text", null, false), 34))
-        assertEquals(ScreenCaptureProblem.NO_IMAGE, captureProblem(ScreenCapture("Browser", "text", null, true), 34))
-        assertEquals(ScreenCaptureProblem.NEEDS_ANDROID_14, captureProblem(ScreenCapture("Browser", "text", null, true), 33))
-        assertEquals(ScreenCaptureProblem.UNREADABLE, captureProblem(ScreenCapture("Browser", "", null, false), 34))
+    @Test fun needsTextOrAnAttachedPage() {
+        assertTrue(ScreenDraft(context = mail).sendable(attach = true))
+        assertFalse(ScreenDraft(context = mail).sendable(attach = false))
+        assertFalse(ScreenDraft(context = ScreenContext(app = "Game")).sendable(attach = true))
+        assertTrue(ScreenDraft(image = "screen-1.jpg").sendable(attach = true))
+        assertTrue(ScreenDraft("hi").sendable(attach = false))
     }
 
     @Test fun onlyAcceptsItsOwnImageFiles() {
         assertEquals("screen-1.jpg", screenImageName("screen-1.jpg"))
         assertNull(screenImageName("screen-/../../secret.jpg"))
         assertNull(screenImageName("other.jpg"))
+    }
+
+    @Test fun asksOftenWhileWaitingAndBacksOffWhenOffline() {
+        assertEquals(2_500L, pollDelay(awaitingReply = true, failures = 0))
+        assertEquals(10_000L, pollDelay(awaitingReply = false, failures = 0))
+        assertEquals(5_000L, pollDelay(awaitingReply = true, failures = 1))
+        assertEquals(30_000L, pollDelay(awaitingReply = true, failures = 50))
     }
 }

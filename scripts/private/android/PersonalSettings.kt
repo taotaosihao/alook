@@ -192,6 +192,9 @@ class PersonalSettings : Activity() {
         AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("待办", "To-dos"), tr("记录待办并设置提醒", "Keep to-dos and set reminders")) {
             openCommunity(PhoneToolWebPage.TASKS)
         })
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("笔记", "Notes"), tr("助手整理好的笔记与收藏", "Notes and saved items organized by your bot")) {
+            openCommunity(PhoneToolWebPage.NOTES)
+        })
         AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("日程", "Schedule"), tr("查看助手的定时任务", "See scheduled bot tasks")) {
             openCommunity(PhoneToolWebPage.SCHEDULE)
         })

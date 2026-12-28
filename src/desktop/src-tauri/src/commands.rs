@@ -477,9 +477,12 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     .build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
 
-    let menu = MenuBuilder::new(app)
-        .item(&show)
-        .separator()
+    let menu = MenuBuilder::new(app).item(&show).separator();
+    #[cfg(target_os = "macos")]
+    let menu = menu
+        .item(&crate::screen_control::menu_item(app)?)
+        .separator();
+    let menu = menu
         .item(&version)
         .item(&update_item)
         .item(&reset_cache_item)
@@ -498,6 +501,10 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 Some(TrayMenuAction::Show) => show_main_window(app),
                 Some(TrayMenuAction::Quit) => {
                     app.exit(0);
+                }
+                #[cfg(target_os = "macos")]
+                None if event.id().as_ref() == crate::screen_control::MENU_ID => {
+                    crate::screen_control::toggle(app)
                 }
                 None => {}
             },

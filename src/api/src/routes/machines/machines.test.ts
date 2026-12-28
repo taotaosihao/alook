@@ -41,12 +41,17 @@ const m = vi.hoisted(() => ({
   deleteMachineForUser: vi.fn(),
   listBotsForMachine: vi.fn(),
   listAllowedPhoneMachinesForBot: vi.fn(),
+  checkRateLimit: vi.fn(),
   hasBotMachineAccess: vi.fn(),
   listMemberUserIds: vi.fn(),
   resolveChannelContentRecipientUserIds: vi.fn(),
 }))
 
 vi.mock("../../services/db", () => makeMockDbServices())
+vi.mock("../../services/rate-limit", async (load) => ({
+  ...(await load<typeof import("../../services/rate-limit")>()),
+  checkRateLimit: (...args: unknown[]) => m.checkRateLimit(...args),
+}))
 
 vi.mock("@alook/shared/db", () =>
   mockSharedDbQueries({
@@ -575,5 +580,35 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
     })
     expect(callRes.status).toBe(200)
     await expect(callRes.json()).resolves.toMatchObject({ result: { ok: true, app: "com.example" } })
+  })
+
+  it("chooses screen steps only for allowed bots on phones and Macs", async () => {
+    const answer = vi.fn(async () => Response.json({ choices: [{ message: { content: '{"action":"done","summary":"ok"}' } }] }))
+    vi.stubGlobal("fetch", answer)
+    try {
+      const model = { SCREEN_MODEL_BASE_URL: "https://model.test/v1", SCREEN_MODEL_API_KEY: "key", SCREEN_MODEL_NAME: "fast" }
+      const body = { goal: "open", app: "", elements: [], history: [] }
+      const ask = (platform: string, allowed: boolean, env: Record<string, unknown>, sent: unknown = body) => {
+        m.hasBotMachineAccess.mockResolvedValueOnce(allowed)
+        m.getMachineByIdForUser.mockResolvedValueOnce({ id: "m_mac", platform, status: "online" })
+        return req.raw("POST", "/api/community/machines/m_mac/screen-step", {
+          headers: { Authorization: "Bearer crk_bot" }, body: sent, env: { ...makeEnv({}), ...env },
+        })
+      }
+      expect((await req.human("POST", "/api/community/machines/m_mac/screen-step", { body, env: makeEnv({}) })).status).toBe(403)
+      expect((await ask("darwin", false, model)).status).toBe(403)
+      expect((await ask("linux", true, model)).status).toBe(409)
+      expect((await ask("darwin", true, {})).status).toBe(501)
+      expect((await ask("darwin", true, model, { goal: "" })).status).toBe(400)
+      m.checkRateLimit.mockResolvedValueOnce({ allowed: false })
+      expect((await ask("darwin", true, model)).status).toBe(429)
+      expect(answer).not.toHaveBeenCalled()
+      m.checkRateLimit.mockResolvedValueOnce({ allowed: true })
+      const response = await ask("darwin", true, model)
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({ action: { action: "done", summary: "ok" } })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

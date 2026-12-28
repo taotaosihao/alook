@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { createPreloadableLazy } from "@/lib/preloadable-lazy"
-import { TODOS_HREF } from "@/lib/community/navigation/machine-tools"
+import { NOTES_HREF, TODOS_HREF } from "@/lib/community/navigation/machine-tools"
 import { useCommunityModuleLocation } from "@/contexts/community/module-route"
 import { useBots } from "@/hooks/community/use-bots"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
@@ -38,24 +38,32 @@ const Todos = createPreloadableLazy(
   () => <Skeleton className="h-36 w-full" />,
 ).Component
 
+const Notes = createPreloadableLazy(
+  () => import("../notes/notes-view").then((module) => module.NotesView),
+  () => <Skeleton className="h-36 w-full" />,
+).Component
+
+const HREFS = { calendar: "/c/me/schedule", todos: TODOS_HREF, notes: NOTES_HREF } as const
+
 const ASK_BOT_SCHEDULE_PROMPT =
   "Help me set up a recurring or one-time schedule for yourself. First ask me what task I want scheduled, when it should run, and which conversation to post in."
 
 export default function MeSchedulePage() {
   const handlers = useUiHandlers()
   const { router, searchParams } = useCommunityModuleLocation()
-  const section: ScheduleSection = searchParams.get("tab") === "tasks" ? "todos" : "calendar"
+  const tab = searchParams.get("tab")
+  const section: ScheduleSection = tab === "tasks" ? "todos" : tab === "notes" ? "notes" : "calendar"
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScheduleSections
         section={section}
-        onSectionChange={(next) => router.replace(next === "todos" ? TODOS_HREF : "/c/me/schedule")}
+        onSectionChange={(next) => router.replace(HREFS[next])}
         onBack={() => handlers.goBackMobile?.()}
       />
       {section === "calendar" ? <ScheduleCalendar /> : (
         <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade-y scroll-fade-4" contentClassName="p-4 sm:p-6">
           <div className={HOME_TAB_COLUMN_CLASS}>
-            <div className="mx-auto max-w-2xl"><Todos /></div>
+            <div className="mx-auto max-w-2xl">{section === "todos" ? <Todos /> : <Notes />}</div>
           </div>
         </ScrollArea>
       )}

@@ -1357,7 +1357,7 @@ jobs:
           sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -qq -o APT::Update::Error-Mode=any update
           sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -qq install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
       - if: runner.os == 'Linux'
-        run: cargo test --locked
+        run: cargo test --locked -p alook-desktop -p alook-mac-control
       - if: runner.os == 'Linux'
         run: cargo machete
       - if: runner.os == 'Windows'
@@ -1423,7 +1423,7 @@ jobs:
         run: pnpm install --filter @alook/desktop... --frozen-lockfile --ignore-scripts
       - name: Run macOS Rust tests
         working-directory: src/desktop/src-tauri
-        run: cargo test --locked
+        run: cargo test --locked -p alook-desktop -p alook-mac-control
       - name: Build desktop binary for WKWebView smoke
         working-directory: src/desktop/src-tauri
         run: cargo build --locked --bin alook-desktop

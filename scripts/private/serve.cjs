@@ -32,7 +32,7 @@ const workers = Object.entries(ports).map(([key, port]) => {
   if (process.env.ALOOK_WEB_ORIGIN) options.bindings.ALOOK_WEB_ORIGIN = process.env.ALOOK_WEB_ORIGIN
   if (process.env.ALOOK_PUBLIC_SHARE_ORIGIN) options.bindings.ALOOK_PUBLIC_SHARE_ORIGIN = process.env.ALOOK_PUBLIC_SHARE_ORIGIN
   if (process.env.ALOOK_EMBED_ORIGINS) options.bindings.ALOOK_EMBED_ORIGINS = process.env.ALOOK_EMBED_ORIGINS
-  const callSettings = key === 'api' ? /^CALL_QUICK_/ : key === 'ws-do' ? /^CALL_(QUICK|EARS|VOICE|LIVE)_/ : null
+  const callSettings = key === 'api' ? /^(CALL_QUICK|SCREEN_(MODEL|LOCATE))_/ : key === 'ws-do' ? /^CALL_(QUICK|EARS|VOICE|LIVE)_/ : null
   if (callSettings) for (const [name, value] of Object.entries(process.env)) if (value && callSettings.test(name)) options.bindings[name] = value
   if ((key === 'api' || key === 'ws-do') && process.env.INSTABOX_API_KEY) {
     options.bindings.INSTABOX_API_KEY = process.env.INSTABOX_API_KEY

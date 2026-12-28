@@ -76,3 +76,4 @@ export * as communityWorkThread from "./queries/community/work-thread";
 export * as reliability from "./queries/community/reliability";
 
 export * as communityTodo from "./queries/community/todo";
+export * as communityNote from "./queries/community/note";

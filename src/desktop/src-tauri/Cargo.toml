@@ -48,6 +48,7 @@ objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", features = ["NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSObject", "NSString", "NSURL", "NSURLError", "NSURLRequest", "NSURLResponse"] }
 
 [target."cfg(target_os = \"macos\")".dependencies]
+alook-mac-control = { path = "mac-control" }
 block2 = "=0.6.2"
 objc2-app-kit = { version = "=0.3.2", features = ["NSAlert", "NSApplication", "NSButton", "NSColor", "NSControl", "NSResponder", "NSRunningApplication", "NSView", "NSWindow"] }
 objc2-foundation = { version = "=0.3.2", features = ["NSDate", "NSNotification", "NSOperation", "NSPropertyList", "NSSet", "block2"] }
@@ -73,6 +74,7 @@ opt-level = 3
 
 [workspace]
 members = [
+  "mac-control",
   "plugins/file-save",
   "plugins/mobile-push",
   "plugins/mobile-share-image",

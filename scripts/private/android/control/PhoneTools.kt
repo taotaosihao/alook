@@ -7,6 +7,7 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
@@ -121,7 +122,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
 
     private suspend fun screenTool(
         service: LocalControl, screen: ScreenActions, tool: String, args: JSONObject,
-        displayId: Int, unattended: Boolean,
+        displayId: Int, unattended: Boolean, approved: ScreenConsent? = null,
     ): JSONObject {
         val virtual = displayId != Display.DEFAULT_DISPLAY
         val mainIntent = tool in setOf("app_open_link", "app_send_intent", "share_to_app")
@@ -173,6 +174,23 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             if (needsTarget && target == null && line == null) {
                 val page = if (ocrClick) checkNotNull(before) else readOcr(service, screen, checkNotNull(tree), displayId)
                 return staleTarget(page)
+            }
+            val full = flag(args, "full")
+            val spot = if (tool == "tap_point") spot(screen, checkNotNull(before), args) ?: return staleTarget(checkNotNull(tree)) else null
+            val consent = consent(screen, tool, args, before, target, line, spot, key)
+            if (consent != approved) {
+                if (consent == null || approved != null) return failure("stale_target")
+                if (!confirmPhoneAction(service, service.tr("允许执行这一步？", "Allow this step?"), describe(service, consent))) {
+                    return failure("user_declined")
+                }
+                val window = checkNotNull(before).window
+                val deadline = SystemClock.elapsedRealtime() + 3000
+                while (screen.root()?.windowId != window) {
+                    check(SystemClock.elapsedRealtime() < deadline) { "stale_target" }
+                    delay(100)
+                }
+                display.requireCurrent(displayId, unattended)
+                return screenTool(service, screen, tool, args, displayId, unattended, consent).put("confirmed", true)
             }
             var detail: JSONObject? = null
             when (tool) {
@@ -238,6 +256,12 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                         if (virtual) display.tap(displayId, x, y)
                         else dispatch(service, displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, 55)
                     }
+                }
+                "tap_point" -> {
+                    val (x, y) = checkNotNull(spot)
+                    needsRead = true
+                    if (virtual) display.tap(displayId, x, y)
+                    else dispatch(service, displayId, Path().apply { moveTo(x.toFloat(), y.toFloat()) }, 55)
                 }
                 "input" -> {
                     val text = args.get("text") as? String ?: return failure("invalid_arguments")
@@ -316,7 +340,8 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             if (virtual) display.readCompleted()
             rememberOcr(after)
             needsRead = false
-            val result = after.json(before)
+            val result = if (full) after.json().put("full", true).put("changed", before == null || after.changedFrom(before))
+            else after.json(before)
             if (detail != null) for (name in detail.keys()) result.put(name, detail.get(name))
             val launched = tool != "app_start" || after.app == args.optString("package")
             val progressed = launched && (before == null || after.madeProgressFrom(before))
@@ -346,6 +371,71 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                 return failure("result_unknown").put("reason", e.message)
             }
             return failure(if (e is IllegalStateException) e.message ?: "unavailable" else "invalid_arguments")
+        }
+    }
+
+    private fun spot(screen: ScreenActions, page: PhoneScreen, args: JSONObject): Pair<Int, Int>? {
+        require(args.getString("description").isNotBlank())
+        if (args.getString("package") != page.app) return null
+        val point = screen.windowArea(page)?.imagePoint(args.getInt("x"), args.getInt("y"), args.getInt("width"), args.getInt("height"))
+        return point?.takeIf { (x, y) -> screen.canTap(page, x, y) }
+    }
+
+    private fun names(node: AccessibilityNodeInfo): List<String> {
+        val own = listOf(node.text, node.contentDescription).map { it?.toString().orEmpty() }.filter(String::isNotBlank)
+        if (own.isNotEmpty()) return own
+        val found = mutableListOf<String>()
+        fun visit(parent: AccessibilityNodeInfo, depth: Int) {
+            for (index in 0 until parent.childCount) {
+                if (found.size >= 6) return
+                val child = parent.getChild(index) ?: continue
+                listOf(child.text, child.contentDescription).mapNotNullTo(found) { it?.toString()?.takeIf(String::isNotBlank) }
+                if (depth < 4) visit(child, depth + 1)
+            }
+        }
+        visit(node, 0)
+        return found
+    }
+
+    private fun consent(
+        screen: ScreenActions, tool: String, args: JSONObject, page: PhoneScreen?, target: AccessibilityNodeInfo?,
+        line: Element?, spot: Pair<Int, Int>?, key: String?,
+    ): ScreenConsent? {
+        if (page == null) return null
+        val submits = (tool == "input" && flag(args, "submit")) || key == "enter"
+        if (submits) {
+            val field = target ?: screen.focusedField() ?: return null
+            val about = listOf(field.hintText, field.contentDescription, field.viewIdResourceName).map { it?.toString().orEmpty() }
+            if (!ScreenPolicy.submitNeedsOwner(screen.imeAction(field), about)) return null
+            val text = if (tool == "input") args.optString("text") else screen.draft()
+            return ScreenConsent(page.app, "Enter", text)
+        }
+        if (tool != "click" && spot == null) return null
+        val hit = target ?: spot?.let { (x, y) ->
+            page.nodes.values.map { it to Rect().also(it::getBoundsInScreen) }.filter { (_, bounds) -> bounds.contains(x, y) }
+                .minByOrNull { (_, bounds) -> bounds.width().toLong() * bounds.height() }?.first
+        }
+        if (hit?.isEditable == true) return null
+        val found = if (line != null) listOf(line.text) else hit?.let(::names).orEmpty()
+        val described = if (spot != null) args.getString("description").take(300) else ""
+        val draft = screen.draft()
+        val needed = ScreenPolicy.pressNeedsOwner(
+            found, hit?.viewIdResourceName.orEmpty(), page.elements.values.map { it.text.ifBlank { it.description } }, draft.isNotEmpty(),
+        ) || ScreenPolicy.sensitive(described, anyLength = true)
+        if (!needed) return null
+        val step = found.joinToString(" ").ifBlank { described }.ifBlank { hit?.viewIdResourceName?.substringAfterLast('/').orEmpty() }
+        return ScreenConsent(page.app, step.take(200), draft)
+    }
+
+    private fun describe(service: LocalControl, consent: ScreenConsent): String {
+        val app = runCatching {
+            service.packageManager.getApplicationLabel(service.packageManager.getApplicationInfo(consent.app, 0)).toString()
+        }.getOrDefault(consent.app)
+        val step = consent.step.ifBlank { service.tr("没有名称的按钮", "a button without a name") }
+        return buildString {
+            append(service.tr("应用：$app", "App: $app")).append('\n')
+            append(service.tr("按下：$step", "Press: $step"))
+            if (consent.content.isNotBlank()) append("\n\n").append(consent.content.take(2000))
         }
     }
 

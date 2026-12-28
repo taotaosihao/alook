@@ -126,7 +126,7 @@ it("lists authorized remote phones and invokes phone tools via proxy API", async
     });
     expect((await run("call", "screen", "--args", "not-json")).error).toMatch(/JSON/);
     phones = [];
-    expect((await run("call", "screen")).error).toMatch(/No Android phones/);
+    expect((await run("call", "screen")).error).toMatch(/No Android phones or Macs/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

@@ -4,11 +4,23 @@ import java.net.URI
 
 internal const val PHONE_TOOLS_ORIGIN = "https://agents.gewulogic.com"
 internal const val PHONE_TOOL_WEB_PAGE = "alook-phone-tool-web-page"
+internal const val PRIVATE_DM = "alook-private-dm"
+internal const val PRIVATE_DRAFT = "alook-private-draft"
 
 internal enum class PhoneToolWebPage(val path: String) {
     DEVICES("/c/me/machines"),
     SCHEDULE("/c/me/schedule"),
     TASKS("/c/me/schedule?tab=tasks"),
+    NOTES("/c/me/schedule?tab=notes"),
+}
+
+/** The page an app shortcut or the quick window asks for. The fragment stays on the phone and is not sent to the server. */
+internal fun communityAddress(page: String?, dm: String?, draft: String?): String? {
+    PhoneToolWebPage.entries.firstOrNull { it.name == page }?.let { return PHONE_TOOLS_ORIGIN + it.path }
+    if (dm == null || !dm.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return null
+    val text = draft?.trim().orEmpty()
+    val encoded = if (text.isEmpty()) "" else "#quick-draft=" + java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    return "$PHONE_TOOLS_ORIGIN/c/me/$dm$encoded"
 }
 
 internal enum class PhoneTool(val action: String) {

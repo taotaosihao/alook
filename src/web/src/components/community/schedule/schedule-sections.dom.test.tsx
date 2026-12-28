@@ -12,6 +12,8 @@ it("switches between the calendar and to-dos and reports only real changes", asy
   expect(change).not.toHaveBeenCalled()
   await user.click(view.getByRole("tab", { name: "To-dos" }))
   expect(change).toHaveBeenCalledExactlyOnceWith("todos")
+  await user.click(view.getByRole("tab", { name: "Notes" }))
+  expect(change).toHaveBeenLastCalledWith("notes")
   await user.click(view.getByRole("button", { name: "Back" }))
   expect(back).toHaveBeenCalledOnce()
 })

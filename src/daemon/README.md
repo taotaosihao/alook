@@ -482,6 +482,17 @@ Check the result before another action. `ALOOK_PHONE_SERIAL` is the single local
 capture and input; `ALOOK_PHONE_CONTROL` is no longer required. Bot and proxy contexts may use
 this explicitly selected device. Keep shared agents under a separate OS account without device access.
 
+### Screen goals on Android and macOS
+
+`alook screen do "<goal>" [--machine <id>] [--app <name>] [--max-steps 25] [--timeout 180]` finishes one small goal on
+an allowed Android phone or Mac. The result `status` is `done`, `stuck`, `declined`, `needs_owner`, `unknown` or `limit`.
+After `unknown`, check the screen before repeating: the last approved step may already have happened. The loop runs in the
+CLI process, the server picks each step, and the device itself asks the owner before anything is sent, paid or deleted.
+
+On macOS the daemon passes `machine:phone_tool` to the Alook desktop app over `~/.alook/screen-control/control.sock`.
+The app holds the system permissions and is off until the owner turns it on from the tray menu. `desktop_app_closed`
+means the app is closed or screen control is off.
+
 ### Private group bursts
 
 The daemon adds no delay by default. To batch rapid private group messages,

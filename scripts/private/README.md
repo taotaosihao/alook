@@ -77,6 +77,10 @@ node scripts/private/serve.cjs /absolute/path/to/prepared-state
 
 带到期时间的 Todo 创建、到期时间或状态变更的成功响应表示闹钟同步已经得到确认；无到期时间的创建、纯改标题不依赖闹钟服务。无参 `reopen` 会清除旧到期时间，需要新提醒时显式传 `--due-at`。若持续失败返回 `TODO_REMINDER_UNCONFIRMED`，待办可能已经保存，错误 hint 会给出 ID：不要再次 `add`，用该 ID 的 `update --due-at <原时间>` 重试或 `--clear-due` 清除提醒。CLI 对一次 add 的短暂故障重试复用同一个 Idempotency-Key，后端幂等重放仍会重新确认闹钟。API 请求失败且客户端随后消失的未确认注册不属于自动恢复承诺。
 
+## 笔记与收藏
+
+新增迁移 `0172_community_notes.sql`，须随后端更新应用。网页「日程 → 笔记」和手机「记一下」把内容交给本人的一个助手：后端先以 `organizing` 状态保存原文，再在本人与该助手的私聊中发一条整理请求；消息没有送达时笔记仍保留，网页显示「未送达」，可点「重新整理」。助手使用 `alook note list|tags|get|add|save|archive|restore` 整理，删除只能由本人在网页操作。笔记按 Owner 隔离，删除助手不影响笔记。旧版 Daemon 没有 `alook note`，更新前笔记会一直停在「整理中」。
+
 Linux 用户服务在 systemd 250 及以上使用前台 daemon 和 ExitType=cgroup，保留升级替换进程。启用自启时服务退出 10 秒后自动重启。关闭或卸载不打断当前连接，后续停止时不再拉起。已有 oneshot 单元需通过新版 daemon 重新安装，并在机器空闲时切换到新服务。LargeDroid 没有用户 systemd 时使用 XDG 登录自启，依赖 Linux 桌面会话。
 
 ## 虚拟屏预览、Linux 窗口和设备文件
@@ -94,6 +98,26 @@ alook file download <文件ID> --out ./received.zip
 ```
 
 下载不会覆盖已有文件。只在本地终端使用机器配对凭据，受管 Bot 与工作线程不能直接调用这组文件命令。
+
+## 操作手机和 Mac 的屏幕
+
+已授权的 Bot 用 `alook screen do "在微信里打开和张三的聊天"` 完成一个小目标。快模型逐步看屏幕、操作并检查结果，Bot 只在结束时收到一次答复。目标设备在 Bot 设置的「可访问设备」中勾选。
+
+- `SCREEN_MODEL_BASE_URL`、`SCREEN_MODEL_API_KEY`、`SCREEN_MODEL_NAME`：兼容 OpenAI Chat Completions 的快模型，只读取屏幕文字。不设时沿用 `CALL_QUICK_*`，都没有则返回 `SCREEN_MODEL_MISSING`。
+- `SCREEN_LOCATE_BASE_URL`、`SCREEN_LOCATE_API_KEY`、`SCREEN_LOCATE_NAME`：可选，按描述在截图上找没有名字的图标，须能看图并输出坐标。不设时沿用上面的模型。
+- `SCREEN_MODEL_OPTIONS`、`SCREEN_LOCATE_OPTIONS`：可选，附加到请求的 JSON，例如用来关闭推理。
+
+这些变量只设在 `api`，私服启动程序已转发。屏幕文字和找图标用的截图会发给所配置的模型服务。更新时服务端、`alook` 命令行、APK 和 Mac 桌面应用须一起更新。
+
+发送、支付、删除、拨打、授权等操作由设备自己识别，每次都要本人在设备上确认，90 秒无人处理即作废，模型和 Bot 无法跳过。识别依据是按钮文字、控件名和未发出的草稿，名称含糊的按钮仍可能漏判，重要账号请留意。
+
+### Mac
+
+1. 打开 Alook 桌面应用，在菜单栏图标中勾选 **Allow Bots to Control This Mac**。
+2. 按系统提示在「隐私与安全性」中允许「辅助功能」和「屏幕录制」。后者用于截图和文字识别，授权后可能要重开应用。
+3. 再次点击该菜单项即可停止。每次启动应用都默认关闭，网页和 Bot 不能打开它。
+
+桌面应用须保持运行，daemon 通过 `~/.alook/screen-control/control.sock` 转交操作，仅限同一系统用户。密码框不读取；系统密码弹窗、登录窗口、钥匙串和密码应用不操作；系统设置里的点击都要确认。屏幕锁定时拒绝执行。
 
 ## 通话
 

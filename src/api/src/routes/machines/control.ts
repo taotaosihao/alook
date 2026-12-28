@@ -1,5 +1,6 @@
 import {
   StartupRequestSchema,
+  createLogger,
   PhonePreviewRequestSchema,
   PhoneToolRequestSchema,
   PHONE_TOOL_TUNNEL_TIMEOUT_MS,
@@ -12,6 +13,15 @@ import {
   resolveModelConfig,
   SELF_UPDATE_MIN_DAEMON_VERSION,
 } from "@alook/shared"
+import {
+  chooseScreenStep,
+  getLocateModel,
+  getScreenModel,
+  locateOnScreen,
+  ScreenLocateRequestSchema,
+  ScreenStepRequestSchema,
+  type ScreenPlatform,
+} from "@alook/shared/screen-model"
 import { queries } from "@alook/shared/db"
 import { Hono, type Context } from "hono"
 import { requireCommunityActor, requireHumanAuth } from "../../middleware/auth"
@@ -28,8 +38,11 @@ import { isCookieHumanSameOrigin } from "../../services/session-auth"
 import { wsDoFetch } from "../../services/ws-do-client"
 import { getDb, getPrimaryDb } from "../../services/db"
 import { generateApiId } from "../../services/member-dto"
+import { checkRateLimit } from "../../services/rate-limit"
 import type { AppEnv } from "../../types"
 import { buildMachinePairPayload } from "./core"
+
+const log = createLogger({ service: "api-machine-control" })
 
 type OwnedMachine = NonNullable<
   Awaited<ReturnType<typeof queries.communityMachine.getMachineByIdForUser>>
@@ -50,6 +63,30 @@ async function resolveOnlineMachine(
   if (!machine) return { response: c.json({ error: "machine not found" }, 404) }
   if (machine.status !== "online") return { response: c.json({ error: offlineMessage }, 409) }
   return { machine, machineId }
+}
+
+async function resolveScreenDevice(c: Context<AppEnv>) {
+  const actor = c.get("actor")!
+  if (actor.kind !== "bot" || actor.delegatedByUserId) {
+    return { response: c.json({ error: "forbidden: bot actor required" }, 403) }
+  }
+  if (!actor.isActive) return { response: c.json({ error: "forbidden: bot is inactive" }, 403) }
+  const machineId = c.req.param("id")?.trim() ?? ""
+  if (!machineId) return { response: c.json({ error: "machine id is required" }, 400) }
+  const db = getPrimaryDb(c.env.DB)
+  const [allowed, machine] = await Promise.all([
+    queries.communityBot.hasBotMachineAccess(db, actor.ownerUserId, actor.userId, machineId),
+    queries.communityMachine.getMachineByIdForUser(db, actor.ownerUserId, machineId),
+  ])
+  if (!allowed) {
+    return { response: c.json({ error: "This bot is not allowed to access this device.", code: "DEVICE_ACCESS_DENIED" }, 403) }
+  }
+  if (!machine) return { response: c.json({ error: "machine not found" }, 404) }
+  if (machine.platform !== "android" && machine.platform !== "darwin") {
+    return { response: c.json({ error: "Select an Android phone or a Mac." }, 409) }
+  }
+  if (machine.status !== "online") return { response: c.json({ error: "This machine is offline." }, 503) }
+  return { actor, machineId, platform: machine.platform as ScreenPlatform }
 }
 
 function lifecycleCommandResponse(
@@ -102,28 +139,11 @@ export const machineControlRoutes = new Hono<AppEnv>()
     return c.json(preview)
   })
   .post("/:id/phone-tool", requireCommunityActor(), async (c) => {
-    const actor = c.get("actor")!
-    if (actor.kind !== "bot" || actor.delegatedByUserId) {
-      return c.json({ error: "forbidden: bot actor required" }, 403)
-    }
-    if (!actor.isActive) {
-      return c.json({ error: "forbidden: bot is inactive" }, 403)
-    }
-    const machineId = c.req.param("id")?.trim() ?? ""
-    if (!machineId) return c.json({ error: "machine id is required" }, 400)
     const input = PhoneToolRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: "Invalid phone tool request." }, 400)
-    const db = getPrimaryDb(c.env.DB)
-    const [allowed, machine] = await Promise.all([
-      queries.communityBot.hasBotMachineAccess(db, actor.ownerUserId, actor.userId, machineId),
-      queries.communityMachine.getMachineByIdForUser(db, actor.ownerUserId, machineId),
-    ])
-    if (!allowed) {
-      return c.json({ error: "This bot is not allowed to access this device.", code: "DEVICE_ACCESS_DENIED" }, 403)
-    }
-    if (!machine) return c.json({ error: "machine not found" }, 404)
-    if (machine.platform !== "android") return c.json({ error: "Select an Android phone." }, 409)
-    if (machine.status !== "online") return c.json({ error: "This machine is offline." }, 503)
+    const resolved = await resolveScreenDevice(c)
+    if ("response" in resolved) return resolved.response
+    const { actor, machineId } = resolved
     const requestId = crypto.randomUUID()
     const callId = input.data.callId ?? requestId
     const result = await wsDoFetch(
@@ -148,7 +168,7 @@ export const machineControlRoutes = new Hono<AppEnv>()
       { label: "phone-tool", type: "rpc" },
     )
     if (result.status === 409) {
-      return c.json({ error: "Update Alook on your phone to use remote phone control.", code: "UPGRADE_REQUIRED" }, 409)
+      return c.json({ error: "Update Alook on this device to use screen control.", code: "UPGRADE_REQUIRED" }, 409)
     }
     if (result.status === 504) {
       return c.json({ error: "Phone tool call timed out.", code: "PHONE_TOOL_TIMEOUT" }, 504)
@@ -162,6 +182,36 @@ export const machineControlRoutes = new Hono<AppEnv>()
       return c.json({ error: reply.success && reply.data.error ? reply.data.error : "Phone tool execution failed." }, 502)
     }
     return c.json({ callId, result: phoneTool.result }, 200)
+  })
+  .post("/:id/screen-step", requireCommunityActor(), async (c) => {
+    const resolved = await resolveScreenDevice(c)
+    if ("response" in resolved) return resolved.response
+    const model = getScreenModel(c.env)
+    if (!model) return c.json({ error: "Screen tasks are not set up on this server.", code: "SCREEN_MODEL_MISSING" }, 501)
+    const input = ScreenStepRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "Invalid screen step request." }, 400)
+    if (!(await checkRateLimit(c.env, "community:screenStep", resolved.actor.ownerUserId)).allowed) return c.json({ error: "too many requests" }, 429)
+    try {
+      return c.json({ action: await chooseScreenStep(model, resolved.platform, input.data, c.req.raw.signal) }, 200, { "Cache-Control": "no-store" })
+    } catch (cause) {
+      log.warn("screen_step_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
+      return c.json({ error: "The screen model did not answer." }, 502)
+    }
+  })
+  .post("/:id/screen-locate", requireCommunityActor(), async (c) => {
+    const resolved = await resolveScreenDevice(c)
+    if ("response" in resolved) return resolved.response
+    const model = getLocateModel(c.env)
+    if (!model) return c.json({ error: "Screen tasks are not set up on this server.", code: "SCREEN_MODEL_MISSING" }, 501)
+    const input = ScreenLocateRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: "Invalid screen locate request." }, 400)
+    if (!(await checkRateLimit(c.env, "community:screenStep", resolved.actor.ownerUserId)).allowed) return c.json({ error: "too many requests" }, 429)
+    try {
+      return c.json({ point: await locateOnScreen(model, input.data, c.req.raw.signal) }, 200, { "Cache-Control": "no-store" })
+    } catch (cause) {
+      log.warn("screen_locate_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
+      return c.json({ error: "The screen model did not answer." }, 502)
+    }
   })
   .post("/:id/autostart", requireHumanAuth(), async (c) => {
     const input = StartupRequestSchema.safeParse(await c.req.json().catch(() => null))

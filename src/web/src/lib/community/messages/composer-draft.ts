@@ -284,6 +284,32 @@ export function migrateLegacyComposerDraft(doc: unknown): unknown {
   }
 }
 
+const HANDOFF_PREFIX = "#quick-draft="
+
+function readHandoff(): { dmId: string; text: string } | null {
+  if (typeof window === "undefined" || !window.location?.hash?.startsWith(HANDOFF_PREFIX)) return null
+  try {
+    const dmId = /^\/c\/me\/([^/]+)$/.exec(window.location.pathname)?.[1]
+    const text = decodeURIComponent(window.location.hash.slice(HANDOFF_PREFIX.length)).trim()
+    return dmId && text ? { dmId: decodeURIComponent(dmId), text } : null
+  } catch {
+    return null
+  }
+}
+
+let handoff = readHandoff()
+
+/** Text left unsent in the phone's quick window continues in the conversation it was opened from. */
+export function adoptHandoffDraft(scope: string): void {
+  if (!handoff || !scope.endsWith(`:dm/${handoff.dmId}`)) return
+  const added = buildPlainTextComposerDoc(handoff.text)
+  handoff = null
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`)
+  const existing = readComposerDraft(scope) as LegacyJsonNode | null
+  const kept = Array.isArray(existing?.content) ? existing.content : []
+  writeComposerDraft(scope, { type: "doc", content: [...kept, ...added.content] })
+}
+
 export function readComposerDraft(scope: string): unknown | null {
   if (typeof window === "undefined") return null
   const pending = pendingDrafts.get(scope)

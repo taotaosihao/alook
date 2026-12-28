@@ -161,7 +161,7 @@ class LocalControl : AccessibilityService() {
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         null
                     }
-                    ScreenChats.openScreenChat(ScreenCapture(root.packageName?.toString().orEmpty(), "", bytes, true))
+                    ScreenChats.openScreenChat(ScreenCapture(ScreenContext(app = root.packageName?.toString().orEmpty()), bytes, root.windowId))
                 }
             }
         }
