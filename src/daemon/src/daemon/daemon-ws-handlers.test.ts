@@ -36,6 +36,7 @@ function send(platform: NodeJS.Platform, frame: Record<string, unknown>) {
       opts: { ownerUserId: "u1" }, channel, selfMachineId: "m1", isStopping: () => false,
       log: { info() {}, warn() {}, error() {}, debug() {} }, botSync: {}, recovery: {}, imConnectorManager: {}, workThreads: {},
       stopSignal: new AbortController().signal, getFollowWatchdog: () => null, getLocalClones: () => null,
+      sshTuiTerminals: { preview: async (botUserId: string, chat: string) => ({ state: "live", screen: `${botUserId} ${chat}` }) },
     };
     registerDaemonWsHandlers(deps as unknown as RegisterDaemonWsHandlersDeps);
     const sent = { ...command, ...frame } as unknown as HostCommand;
@@ -54,5 +55,17 @@ it("passes screen tools to the desktop app on a Mac", async () => {
 it("refuses other owners, other machines and other systems", async () => {
   for (const [platform, frame] of [["linux", {}], ["darwin", { ownerUserId: "u2" }], ["darwin", { machineId: "m2" }]] as const) {
     await expect(send(platform, frame)).resolves.toMatchObject({ requestId: "r1", status: 403 });
+  }
+});
+
+it("shows a bot's terminal to the owner of this machine only", async () => {
+  const ask = { type: "machine:terminal_preview", botUserId: "b1", channel: "/team/dev" };
+  await expect(send("linux", ask)).resolves.toEqual({
+    type: "machine:tunnel_res", requestId: "r1", status: 200, terminalPreview: { state: "live", screen: "b1 /team/dev" },
+  });
+  for (const other of [{ ownerUserId: "u2" }, { machineId: "m2" }]) {
+    const reply = await send("linux", { ...ask, ...other });
+    expect(reply).toMatchObject({ status: 403 });
+    expect(reply.terminalPreview).toBeUndefined();
   }
 });

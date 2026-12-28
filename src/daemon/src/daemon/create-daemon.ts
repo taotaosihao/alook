@@ -55,6 +55,7 @@ import { createRecentContextPromptAppender } from "./recent-context-prompt.js";
 import { createRuntimeSelfHeal } from "./runtime-self-heal.js";
 import { RuntimeUpdater } from "./runtime-updater.js";
 import { loadSshTuiBotBindings } from "../ssh-tui/config-store.js";
+import { SshTuiTerminals } from "../ssh-tui/terminal-preview.js";
 
 export {
   createRuntimeRawLineTap,
@@ -281,6 +282,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
       : join(workingDirectoryBase, "ssh-tui-bots.json"),
     onWarning: (message) => log.warn(message),
   });
+  const sshTuiTerminals = new SshTuiTerminals((agentId) => sshTuiBindings.get(agentId));
   const daemonSessionFactory: SessionFactory = opts.sessionFactory ?? createBuiltinDaemonSessionFactory(
     onRuntimeRawLine,
     (agentId, text) => {
@@ -288,6 +290,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     },
     {
       resolveBinding: (agentId) => sshTuiBindings.get(agentId),
+      onSharedLaunch: (agentId, launchId) => sshTuiTerminals.sharedOpened(agentId, launchId),
       serverUrl: opts.serverUrl,
       piiFilterFor: (agentId) => async (text) => (await localPiiStore.filterWithResult(agentId, text)).text,
       log,
@@ -621,6 +624,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     getFollowWatchdog: () => followSync.getWatchdog(),
     getManager: () => managerRef,
     getLocalClones: () => localClonesRef,
+    sshTuiTerminals,
     onBotRemoved: (agentId) => {
       prepareUnreadDelivery.clearAgent(agentId);
       memoryTurnTracker.clearAgent(agentId);

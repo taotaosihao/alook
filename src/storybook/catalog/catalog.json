@@ -7997,6 +7997,22 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/terminal/terminal-preview.tsx",
+      "application": "Web",
+      "candidates": [
+        "TerminalPreview",
+        "TerminalScreen"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-terminal-preview--live",
+          "region": "Terminal screen docked above the message composer"
+        }
+      ],
+      "reason": "The story mounts the production panel and composer button with a local screen source. Real screens require an SSH host with tmux."
+    },
+    {
       "source": "src/web/src/components/community/work/add-work-project-dialog.tsx",
       "application": "Web",
       "candidates": [
@@ -14337,6 +14353,24 @@
       "title": "Web/Business/SidebarNarrowPolish",
       "name": "Inbox Dock Trigger Badge States Dark",
       "source": "src/storybook/stories/business/sidebar-narrow-polish.stories.tsx"
+    },
+    {
+      "id": "web-business-terminal-preview--live",
+      "title": "Web/Business/Terminal Preview",
+      "name": "Live",
+      "source": "src/storybook/stories/business/terminal-preview.stories.tsx"
+    },
+    {
+      "id": "web-business-terminal-preview--several-bots",
+      "title": "Web/Business/Terminal Preview",
+      "name": "Several Bots",
+      "source": "src/storybook/stories/business/terminal-preview.stories.tsx"
+    },
+    {
+      "id": "web-business-terminal-preview--nothing-running",
+      "title": "Web/Business/Terminal Preview",
+      "name": "Nothing Running",
+      "source": "src/storybook/stories/business/terminal-preview.stories.tsx"
     },
     {
       "id": "web-business-threads-and-panels--members",

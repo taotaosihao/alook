@@ -756,7 +756,6 @@ export function createProxyServerApi(config: ProxyServerApiConfig): ServerApi {
         },
       ),
     screenStep: (req) => requestJson(`/api/community/machines/${encodeURIComponent(req.machineId)}/screen-step`, "POST", "screenStep", req.request),
-    screenLocate: (req) => requestJson(`/api/community/machines/${encodeURIComponent(req.machineId)}/screen-locate`, "POST", "screenLocate", req.request),
     scheduleList: callScheduleList,
     scheduleCreate: callScheduleCreate,
     scheduleUpdate: callScheduleUpdate,

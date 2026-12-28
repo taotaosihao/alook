@@ -13,7 +13,7 @@ import {
 } from "react"
 import { QueryClientContext } from "@tanstack/react-query"
 import { EditorContent, type Editor } from "@tiptap/react"
-import { Camera, FileIcon, ImageIcon, LoaderCircle, PlusCircle, Sticker, X } from "@/components/icons/lucide";
+import { Camera, FileIcon, ImageIcon, LoaderCircle, PlusCircle, Sticker, Terminal, X } from "@/components/icons/lucide";
 import { isMobile } from "@alook/shared"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SkeletonGroup } from "@/components/ui/skeleton-group"
@@ -46,6 +46,7 @@ import {
   CommunityMentionList,
 } from "./composer-suggestion-popups"
 import type { ComposerReplyTarget, MentionCandidateSource } from "./composer-types"
+import { COMPOSER_END_SPACE } from "./composer-static-shell"
 import { ComposerSendButton } from "./composer-send-button"
 import type { SelectedMeme } from "./memes-popover-content"
 import { useHydratedClient } from "@/hooks/use-hydrated-client"
@@ -246,6 +247,8 @@ export type ComposerViewProps = {
   attachTestId?: string
   fileInputTestId?: string
   outerClassName?: string
+  onToggleTerminal?: () => void
+  terminalOpen?: boolean
   motionScopeKey?: string
   onSend: () => void
   onUploadFile: () => void
@@ -286,6 +289,8 @@ export function ComposerView({
   attachTestId,
   fileInputTestId,
   outerClassName,
+  onToggleTerminal,
+  terminalOpen = false,
   motionScopeKey,
   onSend,
   onUploadFile,
@@ -487,7 +492,7 @@ export function ComposerView({
               className={`chat-composer relative py-3 ${
                 isForumThreadBody
                   ? "px-2"
-                  : showSend ? (showMemesSlot ? "pl-12 pr-25 sm:pr-24" : "pl-12 pr-16 sm:pr-14") : "px-12"
+                  : showSend ? `pl-12 ${COMPOSER_END_SPACE[Number(showMemesSlot) + Number(Boolean(onToggleTerminal))]}` : "px-12"
               }`}
               data-testid={inputTestId ?? tid.composerInput}
               onClick={(event) => {
@@ -589,6 +594,19 @@ export function ComposerView({
               <PlusCircle className="size-5" />
             </IconButton>
           )
+        )}
+        {onToggleTerminal && showSend && (
+          <IconButton
+            variant="ghost" size="icon" type="button" data-testid={tid.composerTerminalToggle}
+            data-send-active={!sendDisabled ? "true" : undefined}
+            aria-pressed={terminalOpen}
+            tooltip={t(terminalOpen ? "chat.terminal.hide" : "chat.terminal.show")}
+            onMouseDown={preserveEditorFocusOnMouseDown}
+            onClick={onToggleTerminal}
+            className={`community-composer-memes absolute bottom-2 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground ${showMemesSlot ? "right-21 sm:right-20" : "right-12 sm:right-11"}`}
+          >
+            <Terminal className="size-5" />
+          </IconButton>
         )}
         {showMemesSlot && onSelectMeme && (
           <Popover open={memesOpen} onOpenChange={setMemesOpen}>

@@ -1,14 +1,15 @@
-import { CallQuickRequestSchema, createLogger } from "@alook/shared"
+import { CALL_RECORD_MESSAGE_TYPE, CallQuickRequestSchema, CallRecordRequestSchema, callRecordText, createLogger } from "@alook/shared"
 import { getQuickModel, streamQuickAnswer } from "@alook/shared/call-model"
 import type { CallPreparation } from "@alook/shared/call-live"
 import { queries } from "@alook/shared/db"
 import { Hono } from "hono"
 import { requireHumanAuth } from "../middleware/auth"
-import { getDb } from "../services/db"
+import { getDb, getPrimaryDb } from "../services/db"
+import { createCommunityMessage } from "../services/message-create"
 import { checkRateLimit } from "../services/rate-limit"
 import { wsDoFetch } from "../services/ws-do-client"
 import type { AppEnv } from "../types"
-import { parseValidatedJsonBody } from "./route-helpers"
+import { makeMessageSendDeps, parseValidatedJsonBody } from "./route-helpers"
 import { z } from "zod"
 
 const log = createLogger({ service: "api-community-calls-routes" })
@@ -36,6 +37,31 @@ export const callsRoutes = new Hono<AppEnv>()
     if (prepared.status === 501) return c.json({ error: "live calls are not set up" }, 501)
     if (!prepared.ok) return c.json({ error: "call could not start" }, 502)
     return c.json({ id }, 201, { "Cache-Control": "no-store" })
+  })
+  /** Puts what was answered within a call into the chat, so that the bot knows it later. */
+  .post("/record", requireHumanAuth(), async (c) => {
+    const [body, error] = await parseValidatedJsonBody(c.req.raw, CallRecordRequestSchema, "invalid call record", "invalid JSON")
+    if (error) return error
+    const { userId } = c.get("humanAuth")!
+    const db = getPrimaryDb(c.env.DB)
+    const [bot, rate] = await Promise.all([
+      queries.communityBot.getBotOwnedBy(db, body.botUserId, userId),
+      checkRateLimit(c.env, "community:msgSend", userId),
+    ])
+    if (!bot) return c.json({ error: "bot not found" }, 404)
+    if (!rate.allowed) return c.json({ error: "too many requests" }, 429)
+    const { id: channelId } = await queries.communityDm.createOrGetDM(db, { userId1: userId, userId2: body.botUserId })
+    const created = await createCommunityMessage(makeMessageSendDeps(c, db), {
+      authorId: userId,
+      authorKind: "human",
+      target: { kind: "dm", channelId, otherUserId: body.botUserId },
+      type: CALL_RECORD_MESSAGE_TYPE,
+      body: { content: callRecordText(bot.name, body) },
+      clientNonce: body.nonce,
+      source: "web",
+    })
+    if (!created.ok) return c.json({ error: created.error }, created.status as 400)
+    return c.json({ ok: true }, 201)
   })
   .post("/quick", requireHumanAuth(), async (c) => {
     const model = getQuickModel(c.env)

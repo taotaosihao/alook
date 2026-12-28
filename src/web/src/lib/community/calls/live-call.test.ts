@@ -39,6 +39,7 @@ async function setup({ connect, microphone = () => Promise.resolve() }: { connec
     createSpeech: () => speech,
     look: vi.fn(),
     send: vi.fn(() => Promise.resolve(true)),
+    record: vi.fn((_turns: { role: string; text: string }[], _nonce: string) => Promise.resolve(true)),
     view: () => view,
     onUnavailable: vi.fn(),
   }
@@ -79,6 +80,7 @@ it("streams the microphone, plays the answer and posts the talk to the chat", as
   expect(options.look).toHaveBeenCalledOnce()
   socket.say({ type: "quick", text: "周三。" })
   socket.say({ type: "answered", text: "会议哪天", quick: "周三。", cut: "刚" })
+  await vi.advanceTimersByTimeAsync(0)
   expect(options.send).toHaveBeenCalledWith("会议哪天", "周三。", "刚")
   socket.sound(1)
   socket.say({ type: "said", id: 1 })
@@ -238,4 +240,34 @@ it("keeps an answer given within the call for a reconnect, without posting it to
   expect(sockets[1]!.sent[0]).toMatchObject({ type: "start", history: [
     { role: "user", text: "早" }, { role: "user", text: "水几度开" }, { role: "assistant", text: "一百度。" },
   ] })
+})
+
+it("puts what was answered in the call into the chat before the bot gets work, and the rest at the end", async () => {
+  const { call, socket, options } = await ready()
+  const order: string[] = []
+  let recorded = (_ok: boolean) => {}
+  options.record.mockImplementationOnce(() => { order.push("record"); return new Promise((resolve) => { recorded = resolve }) })
+  options.send.mockImplementation(() => { order.push("send"); return Promise.resolve(true) })
+  socket.say({ type: "settled", text: "周三还是周四", quick: "周四。" })
+  socket.say({ type: "answered", text: "发给张三", quick: "" })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(order).toEqual(["record"])
+  recorded(true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(order).toEqual(["record", "send"])
+  expect(options.record).toHaveBeenCalledWith([{ role: "user", text: "周三还是周四" }, { role: "assistant", text: "周四。" }], expect.any(String))
+
+  // One that did not arrive goes out again with the next.
+  options.record.mockResolvedValueOnce(false)
+  socket.say({ type: "settled", text: "一", quick: "1" })
+  socket.say({ type: "answered", text: "记下", quick: "" })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(order).toEqual(["record", "send", "send"])
+  socket.say({ type: "settled", text: "二", quick: "2" })
+  call.end()
+  await vi.advanceTimersByTimeAsync(0)
+  const sent = options.record.mock.calls.slice(1).map(([turns, nonce]) => ({ said: turns.map(({ text }) => text), nonce }))
+  expect(sent.map(({ said }) => said)).toEqual([["一", "1"], ["一", "1"], ["二", "2"]])
+  expect(sent[1]!.nonce).toBe(sent[0]!.nonce)
+  expect(sent[2]!.nonce).not.toBe(sent[0]!.nonce)
 })

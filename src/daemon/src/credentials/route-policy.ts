@@ -40,6 +40,7 @@ export type RequestTransform =
   | "piiDocWrite"
   | "piiAttachmentUpload"
   | "piiJsonStrings"
+  | "piiScreenStep"
   | "piiPageUpload";
 export type ResponseTransform = "syncChannelFollow" | "annotatePii" | "ingestLocalWakes";
 export type ResponseObserver = "inboxPull" | "inboxAck" | "selfUploadCache";
@@ -311,18 +312,9 @@ export const PROXY_ROUTE_TABLE: readonly ProxyRouteSpec[] = [
   },
   {
     id: "machines.screenStep",
-    requestTransform: "piiJsonStrings",
+    requestTransform: "piiScreenStep",
     methods: ["POST"],
     pattern: /^\/api\/community\/machines\/([^/]+)\/screen-step$/,
-    params: (match) => ({ id: decodeSegment(match[1]!) }),
-    capability: "write",
-    auditOperation: null,
-    locality: { kind: "cloud_only", timeoutMs: () => 30_000 },
-  },
-  {
-    id: "machines.screenLocate",
-    methods: ["POST"],
-    pattern: /^\/api\/community\/machines\/([^/]+)\/screen-locate$/,
     params: (match) => ({ id: decodeSegment(match[1]!) }),
     capability: "write",
     auditOperation: null,

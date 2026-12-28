@@ -1,5 +1,5 @@
 import { unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
-import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
+import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, CALL_RECORD_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { speechLanguage, type CallLanguage } from "@alook/shared/call-text"
 import type { CallAudio, CallAudioEvents } from "./call-audio"
 import { initialCallState, type CallState } from "./call-session"
@@ -22,6 +22,8 @@ type LiveCallOptions = {
   /** Keeps the view that belongs to what was just said. */
   look: () => void
   send: (text: string, quick: string, cut: string | undefined) => Promise<boolean>
+  /** Keeps what was answered within the call in the chat. */
+  record: (turns: CallTurn[], nonce: string) => Promise<boolean>
   view: () => string | null
   /** The call goes on without a live session. */
   onUnavailable: (soFar: { history: CallTurn[]; heardReplies: string[]; seconds: number; muted: boolean }) => void
@@ -33,6 +35,11 @@ export class LiveCall {
   private readonly listeners = new Set<() => void>()
   private readonly history: CallTurn[]
   private readonly heardReplies = new Set<string>()
+  /** Answered within the call and not in the chat yet. */
+  private unrecorded: CallTurn[] = []
+  /** Sent, but not confirmed. It goes out again unchanged. */
+  private unconfirmed: { turns: CallTurn[]; nonce: string } | null = null
+  private recording: Promise<void> = Promise.resolve()
   private waitingReplies: string[] = []
   private readonly clock: ReturnType<typeof setInterval>
   private readonly speech: CallSpeech
@@ -113,6 +120,7 @@ export class LiveCall {
   end() {
     if (this.ended) return
     this.ended = true
+    void this.saveRecord()
     clearInterval(this.clock)
     clearTimeout(this.retry)
     clearTimeout(this.readyLimit)
@@ -248,7 +256,8 @@ export class LiveCall {
         const { text, quick, cut } = message
         this.remember("user", text)
         this.remember("assistant", quick)
-        void this.options.send(text, quick, cut).then((sent) => {
+        // The bot reads the chat, so what led to this request goes there first.
+        void this.saveRecord().then(() => this.options.send(text, quick, cut)).then((sent) => {
           if (!sent && this.state.said === text) this.update({ waiting: false, sendFailed: true })
         })
         break
@@ -256,6 +265,10 @@ export class LiveCall {
       case "settled":
         this.remember("user", message.text)
         this.remember("assistant", message.quick)
+        for (const [role, text] of [["user", message.text], ["assistant", message.quick]] as const) {
+          if (text.trim()) this.unrecorded.push({ role, text: text.trim().slice(0, CALL_QUICK_MAX_TEXT) })
+        }
+        if (this.unrecorded.length >= CALL_RECORD_MAX_TURNS) void this.saveRecord()
         this.update({ quick: message.quick, waiting: false })
         break
       case "say":
@@ -315,6 +328,17 @@ export class LiveCall {
     if (view === this.shownView) return
     this.shownView = view
     this.post(view === null ? { type: "blind" } : { type: "frame", picture: view })
+  }
+
+  /** Puts into the chat what is not there yet. Never fails: what did not arrive goes out with the next. */
+  saveRecord(): Promise<void> {
+    return this.recording = this.recording.then(async () => {
+      while (this.unconfirmed || this.unrecorded.length > 0) {
+        this.unconfirmed ??= { turns: this.unrecorded.splice(0, CALL_RECORD_MAX_TURNS), nonce: crypto.randomUUID() }
+        if (!await this.options.record(this.unconfirmed.turns, this.unconfirmed.nonce)) return
+        this.unconfirmed = null
+      }
+    })
   }
 
   private remember(role: CallTurn["role"], text: string) {

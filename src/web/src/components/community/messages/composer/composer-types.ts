@@ -104,6 +104,9 @@ type ComposerBaseProps = {
   attachTestId?: string
   fileInputTestId?: string
   outerClassName?: string
+  /** Present when this chat has a terminal to show. */
+  onToggleTerminal?: () => void
+  terminalOpen?: boolean
 }
 
 type ComposerAcceptedSend = {

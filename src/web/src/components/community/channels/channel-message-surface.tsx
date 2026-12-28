@@ -20,6 +20,8 @@ import { useConversationActivity } from "@/contexts/view-activity"
 import type { NotifLevel } from "@alook/shared"
 import type { ChannelNotifLevel } from "@/components/community/channels/channel-header"
 import type { MessageHeaderTitleState } from "./message-header"
+import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
+import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
 import { ConversationSurface } from "./conversation-surface"
 import { buildMessageListProps } from "./build-message-list-props"
 import { ChannelReadOnlyBanner, ChannelReadOnlyWriterNotice } from "./channel-read-only"
@@ -197,6 +199,7 @@ export function ChannelMessageSurfaceShell({
   const t = useT()
   const canWrite = canPost
   const isThread = subtype === "thread"
+  const terminal = useChatTerminal(channelId, orderedComposerMembers)
 
   return (
     <MessageChannelController
@@ -278,7 +281,8 @@ export function ChannelMessageSurfaceShell({
                 inert: canWrite ? !inputActive : undefined,
               }}
               inputActive={inputActive}
-              footer={canWrite ? (
+              footer={canWrite ? <>
+                {terminal.open && terminal.toggle && <TerminalPreview key={channelId} channelId={channelId} bots={terminal.bots} onClose={terminal.toggle} />}
                 <Composer
                   ref={mentionInsertion.composerRef}
                   channel={channelName}
@@ -298,8 +302,10 @@ export function ChannelMessageSurfaceShell({
                   autoFocus={autoFocusComposer}
                   deferEditorMount={deferEditorMount}
                   draftKey={draftKey}
+                  onToggleTerminal={terminal.toggle}
+                  terminalOpen={terminal.open}
                 />
-              ) : (
+              </> : (
                 <ChannelReadOnlyBanner />
               )}
               sidePanel={(

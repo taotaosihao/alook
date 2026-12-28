@@ -1,3 +1,4 @@
+import { isQuietMessageType } from "./call-quick";
 import type { ChannelRef, HostCommand, UnreadNotice } from "./cli-contract";
 import { makeRuntimeConfig, type ReasoningEffort } from "../runtime-config";
 import { resolveModelConfig } from "./bot-model";
@@ -307,7 +308,7 @@ async function prepareUnreadWakeCommand(
     ),
   ]);
   if (!msg) return { state: "skip", reason: "message_missing" };
-  if (msg.type === "system") return { state: "skip", reason: "invalid_message_scope" };
+  if (isQuietMessageType(msg.type)) return { state: "skip", reason: "invalid_message_scope" };
   if (msg.authorId === input.botUserId) return { state: "skip", reason: "self_authored" };
   if (botCtx.state !== "ready") return { state: "skip", reason: botCtx.state };
 
@@ -734,7 +735,7 @@ export function createUnreadWakeBatchContext(
               notificationEligibility.resolveNotificationEligibilityForUsers(db, botIds, messageId),
             ]);
 
-            if (!msg || msg.type === "system") {
+            if (!msg || isQuietMessageType(msg.type)) {
               const reason: SkipReason = msg ? "invalid_message_scope" : "message_missing";
               for (const botUserId of botIds) setSkip(wakeBatchKey({ messageId, botUserId }), reason);
               return;

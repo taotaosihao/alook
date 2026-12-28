@@ -1,4 +1,4 @@
-import type { ScreenAction, ScreenLocateRequest, ScreenStepRequest } from "./screen-model";
+import type { ScreenStepReply, ScreenStepRequest } from "./screen-model";
 import type { NoteAddRequest, NoteDetail, NoteListRequest, NotePage, NoteTag, NoteUpdateRequest } from "./note";
 import type { CommunityTodo, TodoCreateRequest, TodoUpdateRequest } from "./todo";
 import type { ScheduleCreateRequest, ScheduleEvent, ScheduleListResponse, ScheduleUpdateRequest } from "./schedule";
@@ -33,6 +33,5 @@ export interface PersonalServerApi {
     callId?: string;
     unattended?: boolean;
   }): Promise<{ callId: string; result: Record<string, unknown> }>;
-  screenStep?(req: { machineId: string; request: ScreenStepRequest }): Promise<{ action: ScreenAction | null }>;
-  screenLocate?(req: { machineId: string; request: ScreenLocateRequest }): Promise<{ point: { x: number; y: number } | null }>;
+  screenStep?(req: { machineId: string; request: ScreenStepRequest }): Promise<ScreenStepReply>;
 }

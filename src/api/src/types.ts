@@ -59,14 +59,6 @@ export interface ApiEnv {
   CALL_QUICK_API_KEY?: string
   CALL_QUICK_MODEL?: string
   CALL_QUICK_OPTIONS?: string
-  SCREEN_MODEL_BASE_URL?: string
-  SCREEN_MODEL_API_KEY?: string
-  SCREEN_MODEL_NAME?: string
-  SCREEN_MODEL_OPTIONS?: string
-  SCREEN_LOCATE_BASE_URL?: string
-  SCREEN_LOCATE_API_KEY?: string
-  SCREEN_LOCATE_NAME?: string
-  SCREEN_LOCATE_OPTIONS?: string
   INSTABOX_API_KEY?: string
   INSTABOX_API_URL?: string
 }

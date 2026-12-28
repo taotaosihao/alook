@@ -11,9 +11,13 @@ const mocks = vi.hoisted(() => ({
     authorName: "Alice",
     text: "Exact channel target",
   },
+  toggleTerminal: () => {},
 }))
 
 vi.mock("@/hooks/use-mobile", () => ({ useBreakpoint: () => "mobile" }))
+vi.mock("@/hooks/community/use-terminal-preview", () => ({
+  useChatTerminal: () => ({ bots: [], open: false, toggle: mocks.toggleTerminal }),
+}))
 vi.mock("@/hooks/community/use-channel-message-feed", () => ({
   useChannelMessageFeed: () => ({
     messages: [],
@@ -88,7 +92,7 @@ vi.mock("@/components/community/messages/list/message-channel-controller", () =>
 const mockedComposer = vi.mocked(Composer)
 
 describe("TextChannelSurface reply target wiring", () => {
-  it("passes the controller's exact reply target to Composer", () => {
+  it("passes the controller's exact reply target and the terminal of the chat to Composer", () => {
     render(React.createElement(TextChannelSurface, {
       channelId: "channel_1",
       serverId: "server_1",
@@ -116,5 +120,6 @@ describe("TextChannelSurface reply target wiring", () => {
     }))
 
     expect(mockedComposer.mock.calls.at(-1)?.[0].replyingTo).toBe(mocks.replyTarget)
+    expect(mockedComposer.mock.calls.at(-1)?.[0].onToggleTerminal).toBe(mocks.toggleTerminal)
   })
 })

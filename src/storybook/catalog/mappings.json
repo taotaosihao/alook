@@ -7540,6 +7540,16 @@
     ],
     "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
   },
+  "src/web/src/components/community/terminal/terminal-preview.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-terminal-preview--live",
+        "region": "Terminal screen docked above the message composer"
+      }
+    ],
+    "reason": "The story mounts the production panel and composer button with a local screen source. Real screens require an SSH host with tmux."
+  },
   "src/web/src/components/community/calls/bot-call-dialog.tsx": {
     "kind": "composition",
     "examples": [

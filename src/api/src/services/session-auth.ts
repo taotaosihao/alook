@@ -254,6 +254,13 @@ function isLoopbackHostname(hostname: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
 }
 
+/** True for a request from a page of another site. Apps and tools send no browser headers and pass. */
+export function isForeignPageRequest(req: Pick<Request, "headers" | "url">, publicUrl?: string): boolean {
+  const site = req.headers.get("sec-fetch-site")
+  return Boolean(site && site !== "same-origin" && site !== "none")
+    || (req.headers.has("origin") && !isCookieHumanSameOrigin(req, publicUrl))
+}
+
 export function isCookieHumanSameOrigin(req: Pick<Request, "headers" | "url">, publicUrl?: string): boolean {
   const originHeader = req.headers.get("Origin")
   if (!originHeader) return false

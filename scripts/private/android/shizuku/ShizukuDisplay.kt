@@ -171,9 +171,17 @@ internal object ShizukuDisplay {
         it.back(displayId, task.taskId, task.packageName)
     }
 
-    suspend fun capture(displayId: Int, maxWidth: Int = 720): ByteArray = call(displayId) {
-        val task = it.foreground(displayId)?.let(::ShizukuTask) ?: error("virtual_display_target_changed")
-        it.capture(displayId, task.taskId, task.packageName, maxWidth) ?: error("screenshot_unavailable")
+    /** Pages only the owner may act on are captured [forOwner], to be shown on this phone and nowhere else. */
+    suspend fun capture(displayId: Int, forOwner: Boolean, maxEdge: Int): ByteArray = call(displayId) {
+        fun front(): ShizukuTask {
+            val task = it.foreground(displayId)?.let(::ShizukuTask) ?: error("virtual_display_target_changed")
+            check(forOwner || !task.confirmation) { "virtual_confirmation_required" }
+            return task
+        }
+        val task = front()
+        val image = it.capture(displayId, task.taskId, task.packageName, maxEdge) ?: error("screenshot_unavailable")
+        front()
+        image
     }
 
     private suspend fun <T> call(displayId: Int, allowMain: Boolean = false, action: (IShizukuDisplay) -> T): T =

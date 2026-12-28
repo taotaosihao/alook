@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { CALL_QUICK_MAX_TEXT, type CallTurn } from "@alook/shared/call-quick"
 import { useOptionalCommunityDbRegistry } from "@/lib/community-db/projections"
 import { streamQuickAnswer } from "@/lib/community/calls/call-quick"
+import { postCallRecord } from "@/lib/community/calls/call-record"
 import { createCallSpeech } from "@/lib/community/calls/call-speech"
 import { openCallAudio } from "@/lib/community/calls/call-audio"
 import { openCallConnection } from "@/lib/community/calls/call-connection"
@@ -90,6 +91,7 @@ export function useBotCall({ botUserId, history, replies, waitingForCamera, capt
       look: () => { look.current() },
       view: () => seen.current(),
       send: (text, quick, cut) => send.current(text, quick, cut),
+      record: (turns, nonce) => postCallRecord({ botUserId, language, turns, nonce }, { authenticationAccount: account }),
       onUnavailable: (soFar) => {
         if (ended) return
         call = new CallSession({
@@ -107,14 +109,18 @@ export function useBotCall({ botUserId, history, replies, waitingForCamera, capt
       if (picture === null && looked.current) looked.current = Promise.resolve(null)
       live.showView(picture)
     })
-    const resume = () => { if (document.visibilityState === "visible") call.resume() }
-    document.addEventListener("visibilitychange", resume)
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") call.resume()
+      // The page may close without another chance.
+      else void live.saveRecord()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session owns the microphone for exactly one mount
     setSession(live)
     return () => {
       ended = true
       unsubscribeView()
-      document.removeEventListener("visibilitychange", resume)
+      document.removeEventListener("visibilitychange", onVisibility)
       call.end()
     }
   }, [account, askQuickly, before, botUserId, locale, look, seen, send, subscribeView, t, waitingForCamera])

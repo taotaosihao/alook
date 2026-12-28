@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const REMOTE_CLONES_CAPABILITY = "remote-clones-v1";
 export const PHONE_CONTROL_CAPABILITY = "phone-control-v1";
+export const TERMINAL_PREVIEW_CAPABILITY = "terminal-preview-v1";
 export const LOCAL_CLONES_MAX_TEXT_BYTES = 256 * 1024;
 export const REMOTE_TUNNEL_MAX_BYTES = 768 * 1024;
 export const REMOTE_TUNNEL_INTERNAL_MAX_BYTES = REMOTE_TUNNEL_MAX_BYTES + 4 * 1024;
@@ -148,8 +149,10 @@ export type MachineTunnelReqFrame = z.infer<typeof MachineTunnelReqFrameSchema>;
 
 export const PhonePreviewRequestSchema = z.strictObject({
   ownerUserId: z.string().min(1).max(128),
-  action: z.enum(["status", "frame"]),
+  /** Taking over pauses bots and moves the app to the phone's main screen. */
+  action: z.enum(["status", "frame", "takeover", "give_back"]),
 });
+export type PhonePreviewAction = z.infer<typeof PhonePreviewRequestSchema>["action"];
 
 export const PhonePreviewCommandSchema = PhonePreviewRequestSchema.extend({
   type: z.literal("machine:phone_preview"),
@@ -158,10 +161,51 @@ export const PhonePreviewCommandSchema = PhonePreviewRequestSchema.extend({
 });
 export type PhonePreviewCommand = z.infer<typeof PhonePreviewCommandSchema>;
 
+export const PhoneScreenStepSchema = z.object({
+  text: z.string().max(200),
+  state: z.enum(["running", "asking", "done", "failed"]),
+});
+export type PhoneScreenStep = z.infer<typeof PhoneScreenStepSchema>;
+
+/** Why the phone shows no picture, although it is shared. */
+export const PhonePreviewNoticeSchema = z.enum(["manual", "moving", "owner_required", "idle", "starting", "locked", "lost", "waiting"]);
+export type PhonePreviewNotice = z.infer<typeof PhonePreviewNoticeSchema>;
+
 export const PhonePreviewResponseSchema = z.strictObject({
   available: z.boolean(),
   jpeg: z.base64().max(699052).startsWith("/9j/").optional(),
+  notice: PhonePreviewNoticeSchema.optional(),
+  /** What the owner can do with the screen now. */
+  handoff: z.enum(["takeover", "give_back"]).optional(),
+  steps: z.array(PhoneScreenStepSchema).max(20).optional(),
 });
+export type PhonePreviewResponse = z.infer<typeof PhonePreviewResponseSchema>;
+
+export const TerminalPreviewRequestSchema = z.strictObject({
+  ownerUserId: z.string().min(1).max(128),
+  /** The chat whose terminal to show. */
+  channelId: z.string().min(1).max(128),
+});
+
+export const TerminalPreviewCommandSchema = z.object({
+  type: z.literal("machine:terminal_preview"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  botUserId: z.string().min(1).max(128),
+  /** The chat as the bot knows it, for example `/server/channel`. */
+  channel: z.string().min(1).max(512),
+});
+export type TerminalPreviewCommand = z.infer<typeof TerminalPreviewCommandSchema>;
+
+export const TERMINAL_PREVIEW_MAX_CHARS = 200_000;
+
+export const TerminalPreviewResponseSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("live"), screen: z.string().max(TERMINAL_PREVIEW_MAX_CHARS) }),
+  /** idle: no session for this chat now. unreachable: SSH failed. not_configured: no SSH entry for this bot. */
+  z.object({ state: z.enum(["idle", "unreachable", "not_configured"]) }),
+]);
+export type TerminalPreviewResponse = z.infer<typeof TerminalPreviewResponseSchema>;
 
 export const PhoneToolRequestSchema = z.object({
   callId: z.string().min(1).max(128).optional(),
@@ -194,6 +238,7 @@ export const MachineTunnelResFrameSchema = z.object({
   startup: DaemonAutostartStatusSchema.optional(),
   phonePreview: PhonePreviewResponseSchema.optional(),
   phoneTool: PhoneToolResponseSchema.optional(),
+  terminalPreview: TerminalPreviewResponseSchema.optional(),
   requestId: z.string().regex(REMOTE_REQUEST_ID_RE),
   status: z.number().int().refine((s) => s === 200 || (s >= 400 && s <= 599), "invalid tunnel status"),
   envelope: E2eeEnvelopeSchema.optional(),

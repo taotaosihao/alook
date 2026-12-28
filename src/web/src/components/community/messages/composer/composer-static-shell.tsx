@@ -1,12 +1,16 @@
-import { PlusCircle, Sticker } from "@/components/icons/lucide"
+import { PlusCircle, Sticker, Terminal } from "@/components/icons/lucide"
 import { SendStrokeRoundedIcon } from "@/components/icons/send-stroke-rounded-icon"
 import { cn } from "@/lib/utils"
+
+/** Room for the send button and none, one or two buttons before it. */
+export const COMPOSER_END_SPACE = ["pr-16 sm:pr-14", "pr-25 sm:pr-24", "pr-34 sm:pr-33"] as const
 
 export function ComposerStaticShell({
   placeholder,
   variant = "chat",
   showAttach = variant !== "inline",
   showMemes = false,
+  showTerminal = false,
   showSend = variant !== "forumThreadBody",
   inert = true,
   inputTestId,
@@ -16,6 +20,7 @@ export function ComposerStaticShell({
   variant?: "chat" | "inline" | "forumThreadBody"
   showAttach?: boolean
   showMemes?: boolean
+  showTerminal?: boolean
   showSend?: boolean
   inert?: boolean
   inputTestId?: string
@@ -55,7 +60,7 @@ export function ComposerStaticShell({
             isForumThreadBody
               ? "px-2"
               : renderSend
-                ? (renderMemes ? "pl-12 pr-25 sm:pr-24" : "pl-12 pr-16 sm:pr-14")
+                ? cn("pl-12", COMPOSER_END_SPACE[Number(renderMemes) + Number(showTerminal)])
                 : "px-12",
           )}
         >
@@ -91,6 +96,16 @@ export function ComposerStaticShell({
           className="absolute right-12 bottom-2 grid size-8 place-items-center rounded-full text-muted-foreground sm:right-11"
         >
           <Sticker className="size-5" />
+        </span>
+      )}
+      {showTerminal && renderSend && (
+        <span
+          aria-hidden="true"
+          data-slot="button"
+          data-variant="ghost"
+          className={cn("absolute bottom-2 grid size-8 place-items-center rounded-full text-muted-foreground", renderMemes ? "right-21 sm:right-20" : "right-12 sm:right-11")}
+        >
+          <Terminal className="size-5" />
         </span>
       )}
       {renderSend && (

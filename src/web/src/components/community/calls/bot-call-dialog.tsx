@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { CALL_QUICK_MAX_TEXT } from "@alook/shared/call-quick"
+import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS } from "@alook/shared/call-quick"
 import { useBotWorkingBadgeState } from "@/hooks/community/use-bot-clones"
 import { useBotCall } from "@/hooks/community/use-bot-call"
 import { useCallCamera } from "@/hooks/community/use-call-camera"
@@ -53,7 +53,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, onSend, onEnd }: {
     .map((message) => ({ id: message.id, text: message.content?.trim() || needsChat })), [dm.userId, messages, needsChat, startSeq])
   const history = useMemo(() => messages
     .filter((message) => (message.seq ?? 0) <= startSeq && message.content?.trim())
-    .slice(-6)
+    .slice(-CALL_QUICK_MAX_TURNS)
     .map((message) => ({ role: message.authorId === dm.userId ? "assistant" as const : "user" as const, text: message.content!.trim().slice(0, CALL_QUICK_MAX_TEXT) })), [dm.userId, messages, startSeq])
   const { isWorking } = useBotWorkingBadgeState(dm.userId)
   const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, history, replies, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage: onSend })

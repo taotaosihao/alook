@@ -5,6 +5,7 @@ import {
   filterPiiExternalSendRequest,
   filterPiiJsonStringsRequest,
   filterPiiRequest,
+  filterPiiScreenStepRequest,
   writePiiError,
   type PiiProxy,
 } from "../pii/proxy.js";
@@ -154,7 +155,7 @@ export async function prepareRequestBodyAndAckState(params: {
     if (res.destroyed) return { handled: true };
   } else if (
     piiProxy
-    && (matched?.requestTransform === "piiJsonStrings" || matched?.requestTransform === "piiPageUpload")
+    && (matched?.requestTransform === "piiJsonStrings" || matched?.requestTransform === "piiScreenStep" || matched?.requestTransform === "piiPageUpload")
   ) {
     try {
       const rawContentType = req.headers["content-type"];
@@ -166,7 +167,9 @@ export async function prepareRequestBodyAndAckState(params: {
         filteredContentType = filtered.contentType;
         piiTriggeredFilters = filtered.triggeredFilters;
       } else {
-        const filtered = await filterPiiJsonStringsRequest(req, piiSubjectId, piiProxy);
+        const filtered = matched.requestTransform === "piiScreenStep"
+          ? await filterPiiScreenStepRequest(req, piiSubjectId, piiProxy)
+          : await filterPiiJsonStringsRequest(req, piiSubjectId, piiProxy);
         filteredBody = filtered.body;
         piiTriggeredFilters = filtered.triggeredFilters;
         if (

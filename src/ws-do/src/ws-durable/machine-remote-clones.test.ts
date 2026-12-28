@@ -107,6 +107,32 @@ describe("ws-do bidirectional E2EE machine tunnel", () => {
     expect(ctx.ctx.storage.put).not.toHaveBeenCalled()
   })
 
+  it("asks only an up-to-date computer of the owner for a terminal", async () => {
+    const state = { type: "community-machine", machineId: "cm_B", userId: "owner", authenticated: true, remoteClones: true }
+    const request = (requestId: string, ownerUserId = "owner") => new Request("http://internal/tunnel", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "machine:terminal_preview", requestId, machineId: "cm_B", ownerUserId, botUserId: "bot", channel: "/team/dev" }),
+    })
+    const url = new URL("http://internal/tunnel")
+    const identity = { userId: "owner", machineId: "cm_B", credentialHash: "h" }
+    const old = makeContext([makeSocket(state)])
+    old.ctx.storage.get.mockResolvedValue(identity)
+    expect((await handleMachineControlFetch(old, request(crypto.randomUUID()), url, hooks))?.status).toBe(409)
+
+    const socket = makeSocket({ ...state, terminalPreview: true })
+    const ctx = makeContext([socket])
+    ctx.ctx.storage.get.mockResolvedValue(identity)
+    expect((await handleMachineControlFetch(ctx, request(crypto.randomUUID(), "other"), url, hooks))?.status).toBe(403)
+    expect(socket.sent).toHaveLength(0)
+    const requestId = crypto.randomUUID()
+    const pending = handleMachineControlFetch(ctx, request(requestId), url, hooks)
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1))
+    const terminalPreview = { state: "live", screen: "$ ls" }
+    await handleMachineTunnelUplinkFrame(ctx, { type: "machine:tunnel_res", requestId, status: 200, terminalPreview }, identity, socket as any)
+    await expect((await pending)?.json()).resolves.toMatchObject({ terminalPreview })
+    expect(ctx.ctx.storage.put).not.toHaveBeenCalled()
+  })
+
   it("gates POST /tunnel on remoteClones capability (409), offline (503), concurrency cap (64), duplicate id (409), close fast-fail, and roundtrips", async () => {
     const makeReq = (requestId: string) => new Request("http://internal/tunnel", {
       method: "POST", headers: { "content-type": "application/json" },

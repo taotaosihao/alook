@@ -33,6 +33,7 @@ export {
   MAX_SSH_ATTACHMENTS_PER_TURN, resolveWorkspaceRelativePath, sanitizeAttachmentFilename,
   type SshFileBridge,
 } from "./adapters/claude-ssh-tui/ssh-files.js";
+export { readSshTuiScreen, type SshTuiScreenSource } from "./adapters/claude-ssh-tui/terminal-screen.js";
 
 export function probeSshTuiHost(binding?: {
   readonly sshTarget: string;

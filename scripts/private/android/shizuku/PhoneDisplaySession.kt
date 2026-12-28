@@ -108,6 +108,8 @@ internal class PhoneDisplaySession(
     var state: PhoneDisplayState = if (virtual) PhoneDisplayState.Starting else PhoneDisplayState.Main
         private set
 
+    val locked: Boolean get() = keyguard.isKeyguardLocked
+
     val previewAvailable: Boolean
         get() = (state as? PhoneDisplayState.Virtual)?.hasTask == true && live() && !keyguard.isKeyguardLocked
 
@@ -347,13 +349,13 @@ internal class PhoneDisplaySession(
         if (current.readRequired) show(current.copy(readRequired = false))
     }
 
-    suspend fun capture(): ByteArray {
-        val id = virtualId()
-        check(!keyguard.isKeyguardLocked) { "locked" }
-        val current = state
+    /** Does not wait for a running tool, so the picture keeps moving while a step waits for the owner. */
+    suspend fun capture(forOwner: Boolean = false, maxEdge: Int = 720): ByteArray {
+        val id = if (forOwner) checkNotNull(displayId) { "virtual_display_lost" } else virtualId()
+        check(!locked) { "locked" }
         val expected = checkNotNull(task) { "virtual_app_required" }
-        val image = ShizukuDisplay.capture(id)
-        check(state === current && task === expected && previewAvailable) { "virtual_preview_unavailable" }
+        val image = ShizukuDisplay.capture(id, forOwner, maxEdge)
+        check(displayId == id && task === expected && previewAvailable && (forOwner || state.refusal == null)) { "virtual_preview_unavailable" }
         return image
     }
 

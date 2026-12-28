@@ -499,12 +499,19 @@ async function resolveAgentDeliverableChannelsByPolicy(
 
 const channelJoinBaselineGuard = sql`${communityMessage.createdAt} > COALESCE(${communityChannelMember.addedAt}, ${communityServerMember.joinedAt}, '')`;
 const nonSystemAgentMessage = sql`COALESCE(${communityMessage.type}, 'default') != 'system'`;
+/** A call record is delivered together with the owner's next message, and never on its own. */
+const deliverableAgentMessage = sql`${nonSystemAgentMessage} AND (COALESCE(${communityMessage.type}, 'default') != 'call_record' OR EXISTS (
+  SELECT 1 FROM ${communityMessage} AS later
+  WHERE later.channel_id = ${communityMessage.channelId} AND later.seq > ${communityMessage.seq}
+    AND later.author_id = ${communityMessage.authorId} AND later.deleted_at IS NULL
+    AND COALESCE(later.type, 'default') NOT IN ('system', 'call_record')
+))`;
 export const agentUnreadMessageWindow = or(
   and(
     isNotNull(communityReadState.id),
     eq(communityMessage.channelId, communityChannel.id),
     isNull(communityMessage.deletedAt),
-    nonSystemAgentMessage,
+    deliverableAgentMessage,
     sql`${communityMessage.seq} > COALESCE(${communityReadState.lastReadSeq}, 0)`,
     channelJoinBaselineGuard,
   ),
@@ -512,7 +519,7 @@ export const agentUnreadMessageWindow = or(
     isNull(communityReadState.id),
     eq(communityMessage.channelId, communityChannel.id),
     isNull(communityMessage.deletedAt),
-    nonSystemAgentMessage,
+    deliverableAgentMessage,
     sql`+${communityMessage.seq} > 0`,
     channelJoinBaselineGuard,
   ),
@@ -630,7 +637,7 @@ export async function hasDeliverableUnreadForAgentScope(
   const baseMessageConds = [
     eq(communityMessage.channelId, channelId),
     isNull(communityMessage.deletedAt),
-    nonSystemAgentMessage,
+    deliverableAgentMessage,
     ne(communityMessage.authorId, botUserId),
     channelJoinBaselineGuard,
   ];

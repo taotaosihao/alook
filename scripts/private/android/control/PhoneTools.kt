@@ -99,7 +99,12 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                     else service.rootOn(id)?.takeIf { it.packageName?.toString() == expected }
                 }
                 screen.requireUnlocked()
-                screenTool(service, screen, tool, args, id, unattended)
+                var failed = true
+                try {
+                    screenTool(service, screen, tool, args, id, unattended).also { failed = it.has("error") }
+                } finally {
+                    PhoneSteps.finish(failed)
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -177,9 +182,11 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             }
             val full = flag(args, "full")
             val spot = if (tool == "tap_point") spot(screen, checkNotNull(before), args) ?: return staleTarget(checkNotNull(tree)) else null
+            val step = step(service, screen, tool, args, target, line, key)
             val consent = consent(screen, tool, args, before, target, line, spot, key)
             if (consent != approved) {
                 if (consent == null || approved != null) return failure("stale_target")
+                step?.let { PhoneSteps.begin(it, asking = true) }
                 if (!confirmPhoneAction(service, service.tr("允许执行这一步？", "Allow this step?"), describe(service, consent))) {
                     return failure("user_declined")
                 }
@@ -192,6 +199,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
                 display.requireCurrent(displayId, unattended)
                 return screenTool(service, screen, tool, args, displayId, unattended, consent).put("confirmed", true)
             }
+            step?.let(PhoneSteps::begin)
             var detail: JSONObject? = null
             when (tool) {
                 "app_start" -> {
@@ -397,6 +405,31 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
         return found
     }
 
+    private fun appName(service: LocalControl, app: String): String = runCatching {
+        service.packageManager.getApplicationLabel(service.packageManager.getApplicationInfo(app, 0)).toString()
+    }.getOrDefault(app)
+
+    private fun step(
+        service: LocalControl, screen: ScreenActions, tool: String, args: JSONObject,
+        target: AccessibilityNodeInfo?, line: Element?, key: String?,
+    ): String? {
+        val field = if (tool == "input") target ?: screen.focusedField() else null
+        val name = when (tool) {
+            "app_start" -> appName(service, args.optString("package"))
+            "tap_point" -> args.optString("description")
+            "input" -> (field?.hintText ?: field?.contentDescription)?.toString().orEmpty()
+            else -> line?.text ?: target?.let(::names)?.joinToString(" ").orEmpty()
+                .ifBlank { target?.viewIdResourceName?.substringAfterLast('/').orEmpty() }
+        }
+        val value = when (tool) {
+            "input" -> if (field?.let(::isProtectedField) == true) "••••" else args.optString("text")
+            "scroll" -> args.optString("direction")
+            "screen_set_wheel" -> args.optString("value")
+            else -> key.orEmpty()
+        }
+        return phoneStepText(AlookLocale.isChinese(service), tool, name, value)
+    }
+
     private fun consent(
         screen: ScreenActions, tool: String, args: JSONObject, page: PhoneScreen?, target: AccessibilityNodeInfo?,
         line: Element?, spot: Pair<Int, Int>?, key: String?,
@@ -428,9 +461,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
     }
 
     private fun describe(service: LocalControl, consent: ScreenConsent): String {
-        val app = runCatching {
-            service.packageManager.getApplicationLabel(service.packageManager.getApplicationInfo(consent.app, 0)).toString()
-        }.getOrDefault(consent.app)
+        val app = appName(service, consent.app)
         val step = consent.step.ifBlank { service.tr("没有名称的按钮", "a button without a name") }
         return buildString {
             append(service.tr("应用：$app", "App: $app")).append('\n')

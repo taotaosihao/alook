@@ -1,3 +1,4 @@
+import { isQuietMessageType } from "@alook/shared/call-quick"
 import { communityMessageProfileIds, deriveCommunityDeliveryOperationId, reachIsParticipantSet, validateCommunityWsEvent, WS_EVENTS, type CommunityContract, type CommunityDeliveryOperationId, type CommunityResourceProfile, type MessageDeliveryBatch } from "@alook/shared"
 import { queries, withD1Retry, type Database } from "@alook/shared/db"
 import { createActorEgress } from "./actor-egress"
@@ -345,7 +346,7 @@ export async function resolveAudienceAndWake(
   let eligibleWakeCandidates: ApiWakeCandidateRow[] = []
   for (const candidate of wakeCandidates) {
     browserExcludedBotUserIds.add(candidate.botUserId)
-    if (isSystemMessage) continue
+    if (isQuietMessageType(core.message.type)) continue
     if (seenWakeBotIds.has(candidate.botUserId)) continue
     if (!notificationSet.has(candidate.botUserId) || !allowed(candidate.botUserId)) continue
     seenWakeBotIds.add(candidate.botUserId)

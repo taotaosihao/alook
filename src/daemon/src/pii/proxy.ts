@@ -314,3 +314,19 @@ export async function filterPiiJsonStringsRequest(
   await checkTextsForPii(pii, botId, strings);
   return { body: Buffer.from(JSON.stringify(rawObj), "utf8"), bodyObj: rawObj, triggeredFilters: [] };
 }
+
+const SCREEN_STEP_MAX_BYTES = 6 * 1024 * 1024;
+
+/** Checks the text of a screen step. The picture's encoded bytes are not text, so they are passed on unread. */
+export async function filterPiiScreenStepRequest(
+  request: IncomingMessage,
+  botId: string,
+  pii: PiiProxy,
+): ReturnType<typeof filterPiiJsonStringsRequest> {
+  const rawObj = await readJson(request, SCREEN_STEP_MAX_BYTES);
+  const { picture: _picture, ...text } = rawObj;
+  const strings: string[] = [];
+  collectJsonStrings(text, strings);
+  await checkTextsForPii(pii, botId, strings);
+  return { body: Buffer.from(JSON.stringify(rawObj), "utf8"), bodyObj: rawObj, triggeredFilters: [] };
+}

@@ -15,6 +15,7 @@ import { SshTuiBotRelay, wrapSessionWithSshTuiRelay } from "./bot-relay.js";
 import { toClaudeSshTuiConfig, type SshTuiBotBinding } from "./config-store.js";
 import type { PiiTextFilter } from "./message-sanitizer.js";
 import { createSshTuiMultiSession } from "./session-router.js";
+import { scopedLaunchId } from "./terminal-preview.js";
 
 function createIsolatedSshTuiHost(
   onRawLine?: (line: string) => void,
@@ -65,6 +66,8 @@ export interface OpenSshTuiSessionParams {
   readonly piiFilter?: PiiTextFilter;
   readonly log?: Logger;
   readonly fetchImpl?: typeof fetch;
+  /** Called with the launch of a session that serves all chats. */
+  readonly onSharedLaunch?: (launchId: string) => void;
 }
 
 export async function openSshTuiBotSession(params: OpenSshTuiSessionParams): Promise<DaemonAgentSession> {
@@ -104,7 +107,7 @@ export async function openSshTuiBotSession(params: OpenSshTuiSessionParams): Pro
             workingDirectory: ctx.workingDirectory,
             instructions: { format: "markdown", content: "" },
             resumeSessionId: sessionId,
-            launchId: `${ctx.agentId}:${scopeKey}`,
+            launchId: scopedLaunchId(ctx.agentId, scopeKey),
           },
           config: driverConfig,
         });
@@ -125,13 +128,15 @@ export async function openSshTuiBotSession(params: OpenSshTuiSessionParams): Pro
     model: runtimeModelName(runtimeConfig),
     reasoningEffort: runtimeConfig.reasoningEffort,
   });
+  const launchId = ctx.launchId ?? ctx.agentId;
+  params.onSharedLaunch?.(launchId);
   const opened = await sdk.open({
     backend: "claude-ssh-tui",
     launch: {
       workingDirectory: ctx.workingDirectory,
       instructions: { format: "markdown", content: "" },
       resumeSessionId: ctx.config.sessionId,
-      launchId: ctx.launchId ?? ctx.agentId,
+      launchId,
     },
     config: driverConfig,
   });

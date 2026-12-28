@@ -484,10 +484,21 @@ this explicitly selected device. Keep shared agents under a separate OS account 
 
 ### Screen goals on Android and macOS
 
-`alook screen do "<goal>" [--machine <id>] [--app <name>] [--max-steps 25] [--timeout 180]` finishes one small goal on
-an allowed Android phone or Mac. The result `status` is `done`, `stuck`, `declined`, `needs_owner`, `unknown` or `limit`.
-After `unknown`, check the screen before repeating: the last approved step may already have happened. The loop runs in the
-CLI process, the server picks each step, and the device itself asks the owner before anything is sent, paid or deleted.
+`alook screen do "<goal>" [--machine <id>] [--app <name>] [--max-steps 60] [--timeout 90]` works on one part of a task on
+an allowed Android phone or Mac. The loop runs in the CLI process, the server picks each step with the call's quick model,
+and the device itself asks the owner before anything is sent, paid or deleted. An approval can take 90 seconds, so allow
+the command at least 240 seconds.
+
+Progress is saved after every step under `ALOOK_HOME/screen-tasks`, and the result carries the task id:
+
+- `done`: add the next part with `alook screen do "<goal>" --task <id>`. The new part knows the earlier results.
+- `paused` (time is up, or the owner sent a new message), `interrupted` (connection or model failed): `alook screen continue <id>`.
+- `needs_owner`: continue once the owner has done what is needed.
+- `unknown`: check the screen before continuing, the approved step may already have happened.
+- `stuck`, `limit`: try a clearer or smaller goal. `declined`, `stopped`: ask the owner first.
+
+`alook screen tasks` lists saved tasks and `alook screen stop <id>` stops a running one before its next step. One task at a
+time can use a device from this computer. Bots on different computers do not see each other's tasks.
 
 On macOS the daemon passes `machine:phone_tool` to the Alook desktop app over `~/.alook/screen-control/control.sock`.
 The app holds the system permissions and is off until the owner turns it on from the tray menu. `desktop_app_closed`

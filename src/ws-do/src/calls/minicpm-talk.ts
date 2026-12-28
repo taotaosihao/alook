@@ -1,7 +1,7 @@
 import { createLogger } from "@alook/shared"
 import { CALL_SAMPLE_RATE } from "@alook/shared/call-live"
 import type { CallQuestion } from "@alook/shared/call-model"
-import { CALL_QUICK_MAX_TEXT, type CallTurn } from "@alook/shared/call-quick"
+import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { toSpokenText } from "@alook/shared/call-text"
 import { decodeMiniCPMAudio, MiniCPMAudio } from "./minicpm-audio"
 import { openProviderSocket } from "./provider-socket"
@@ -14,7 +14,8 @@ const AUDIO_UNIT_MS = 1_000
 const LATE_AUDIO_MS = 320
 const MIN_UNIT_GAP_MS = 880
 const log = createLogger({ service: "minicpm-call" })
-const HISTORY_LENGTH = 6
+/** The speech model gets less of the talk than the mind behind it. */
+const SPEECH_HISTORY = 6
 const HANDOFF = "ask_chat"
 
 type Options = Omit<TalkOptions, "quick" | "decide"> & {
@@ -82,7 +83,7 @@ function requestOf(event: ToolCall): Request | null {
 }
 
 export async function openMiniCPMTalk(key: string, botName: string, options: Options, signal?: AbortSignal): Promise<CallTalk> {
-  const history = options.history.slice(-HISTORY_LENGTH)
+  const history = options.history.slice(-CALL_QUICK_MAX_TURNS)
   const codeNotice = options.language === "zh-CN" ? "代码在聊天里。" : "The code is in the chat."
   const audio = new MiniCPMAudio()
   const pending: { content: string; answer?: string }[] = []
@@ -118,7 +119,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   function remember(role: CallTurn["role"], text: string) {
     if (!text.trim()) return
     history.push({ role, text: text.trim().slice(0, CALL_QUICK_MAX_TEXT) })
-    if (history.length > HISTORY_LENGTH) history.shift()
+    if (history.length > CALL_QUICK_MAX_TURNS) history.shift()
   }
 
   function detach() {
@@ -316,7 +317,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         }
       })
       deadline = setTimeout(lost, START_LIMIT_MS)
-      post(init(botName, history, Boolean(options.solve)))
+      post(init(botName, history.slice(-SPEECH_HISTORY), Boolean(options.solve)))
     } catch {
       lost()
     } finally {

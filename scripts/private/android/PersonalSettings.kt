@@ -40,7 +40,7 @@ class PersonalSettings : Activity() {
         SETTINGS("手机设置", "Phone settings", "仅作用于当前这台 Android 设备", "Applies to this Android device only"),
         ACCOUNT("账号设置", "Account Settings", "私服身份、默认助手、语言与提醒", "Identity, default bot, language & alerts"),
         CONTROL("手机控制", "Phone control", "允许已授权的 Bot 通过设备通道控制本机", "Allow authorized bots to control this device"),
-        PREVIEW("手机画面", "Phone screen", "向本人桌面共享虚拟屏画面", "Share virtual display to your desktop"),
+        PREVIEW("手机画面", "Phone screen", "查看 Bot 在虚拟屏上的操作，随时接管", "Watch what bots do on the virtual display and take over"),
         PERMISSIONS("手机权限", "Phone Permissions", "无障碍、通知、目录与 Shizuku", "Accessibility, notifications, folders & Shizuku"),
         QUICK("快聊", "Quick chat", "侧边条、手势与默认助手", "Edge handle, gestures & default bot"),
         UPDATES("检查更新", "Check for Updates", "私服版本校验与更新", "Verify and install private server updates"),
@@ -567,6 +567,17 @@ class PersonalSettings : Activity() {
     }
 
     private fun preview() {
+        column.addView(PhoneLiveView(this, palette).view)
+        val miniGroup = AlookUi.groupCard(this, palette)
+        AlookUi.addGroupRow(miniGroup, palette, AlookUi.toggleRow(
+            this,
+            palette,
+            title = tr("实时小窗", "Live window"),
+            subtitle = tr("Bot 操作虚拟屏时，在屏幕边上显示画面，可拖动", "Shows the picture at the screen edge while a bot works. You can drag it"),
+            checked = PhoneControlHost.miniView(this),
+        ) { checked, _ -> PhoneControlHost.setMiniView(this, checked) })
+        column.addView(miniGroup)
+
         val hero = AlookUi.card(this, palette)
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -608,7 +619,7 @@ class PersonalSettings : Activity() {
                     Toast.makeText(this, tr("请先连接本机、启用虚拟屏并开启远程手机控制", "Connect device, enable virtual display, and turn on remote phone control first"), Toast.LENGTH_LONG).show()
                 else -> AlertDialog.Builder(this)
                     .setTitle(tr("共享当前虚拟屏？", "Share current virtual display?"))
-                    .setMessage(tr("本人账号的桌面可查看虚拟屏画面。锁屏、接管到主屏或结束控制即停止共享。", "Your desktop can view the virtual display. Stops automatically on lock, takeover, or ending control."))
+                    .setMessage(tr("本人账号的桌面可查看虚拟屏画面。锁屏或接管到主屏时暂停，结束控制或断线后停止共享。", "Your desktop can view the virtual display. It pauses on lock or takeover, and stops when control ends or the connection drops."))
                     .setNegativeButton(tr("取消", "Cancel"), null)
                     .setPositiveButton(tr("共享", "Share")) { _, _ ->
                         if (PhoneControlService.current === service && AndroidMachine.online() &&
@@ -659,8 +670,8 @@ class PersonalSettings : Activity() {
                 this,
                 palette,
                 tr(
-                    "画面通过现有机器 WebSocket 按需拉取，不写入消息或云端存储。锁屏、接管主屏、停止控制或断线后自动撤回共享，需人工确认的界面不会回传。",
-                    "Frames are pulled on demand over your machine WebSocket and never stored in chat or cloud. Sharing stops automatically on lock, takeover, stop, or disconnect.",
+                    "共享后，桌面能看到虚拟屏画面和最近的操作，不写入消息或云端存储。锁屏或接管主屏时暂停，停止控制或断线后撤回共享。需本人确认的界面不会回传。桌面随时可以接管，不需要先共享。",
+                    "Your desktop then sees the virtual display and the last steps. Nothing is stored in chat or cloud. Sharing pauses on lock or takeover and stops when control ends or the connection drops. Pages that need you are never sent. Your desktop can take over at any time, even without sharing.",
                 ),
             ),
         )

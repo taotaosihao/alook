@@ -101,13 +101,14 @@ alook file download <文件ID> --out ./received.zip
 
 ## 操作手机和 Mac 的屏幕
 
-已授权的 Bot 用 `alook screen do "在微信里打开和张三的聊天"` 完成一个小目标。快模型逐步看屏幕、操作并检查结果，Bot 只在结束时收到一次答复。目标设备在 Bot 设置的「可访问设备」中勾选。
+已授权的 Bot 用 `alook screen do "在微信里打开和张三的聊天"` 操作屏幕。快模型逐步看屏幕、操作并检查结果，Bot 只在结束时收到一次答复。目标设备在 Bot 设置的「可访问设备」中勾选。
 
-- `SCREEN_MODEL_BASE_URL`、`SCREEN_MODEL_API_KEY`、`SCREEN_MODEL_NAME`：兼容 OpenAI Chat Completions 的快模型，只读取屏幕文字。不设时沿用 `CALL_QUICK_*`，都没有则返回 `SCREEN_MODEL_MISSING`。
-- `SCREEN_LOCATE_BASE_URL`、`SCREEN_LOCATE_API_KEY`、`SCREEN_LOCATE_NAME`：可选，按描述在截图上找没有名字的图标，须能看图并输出坐标。不设时沿用上面的模型。
-- `SCREEN_MODEL_OPTIONS`、`SCREEN_LOCATE_OPTIONS`：可选，附加到请求的 JSON，例如用来关闭推理。
+- 与通话共用同一个快模型，即 `api` 上的 `CALL_QUICK_BASE_URL`、`CALL_QUICK_API_KEY`、`CALL_QUICK_MODEL`、`CALL_QUICK_OPTIONS`，须能看图。没有设置时返回 `SCREEN_MODEL_MISSING`。旧的 `SCREEN_MODEL_*` 和 `SCREEN_LOCATE_*` 不再读取。
+- 每一步都带上主人与 Bot 最近最多 20 条私聊（含通话记录）、任务前几部分的结果和当前屏幕文字。文字不够用，或上一步没成功时，再加一张截图。
+- 长任务分成几部分做。每次最多运行约 90 秒，进度存在 Bot 所在电脑，用 `alook screen continue <编号>` 接着做，`alook screen do "<目标>" --task <编号>` 做下一部分，`alook screen tasks` 查看，`alook screen stop <编号>` 停止。
+- 主人在私聊或通话中说了新的话，任务会在下一步之前暂停，等 Bot 读过再继续。断网和模型出错会自动重试；断开时正在做的一步不会直接重做，而是先看屏幕。
 
-这些变量只设在 `api`，私服启动程序已转发。屏幕文字和找图标用的截图会发给所配置的模型服务。更新时服务端、`alook` 命令行、APK 和 Mac 桌面应用须一起更新。
+私服启动程序已转发这些变量。上述私聊、屏幕文字和截图会发给所配置的模型服务。更新时服务端、`alook` 命令行、APK 和 Mac 桌面应用须一起更新。
 
 发送、支付、删除、拨打、授权等操作由设备自己识别，每次都要本人在设备上确认，90 秒无人处理即作废，模型和 Bot 无法跳过。识别依据是按钮文字、控件名和未发出的草稿，名称含糊的按钮仍可能漏判，重要账号请留意。
 
@@ -174,6 +175,6 @@ Claude 的 OpenAI 兼容接口会忽略 `reasoning_effort`，目前不适合用�
 
 只有 Bot 的所有者能用。每人每分钟最多开始 12 次通话；一通最长 60 分钟，10 分钟没人说话会自动静音，点麦克风继续。
 
-声音经服务器转给语音识别服务；说的话、通话前最近 6 条私聊、本次通话最近的对话、Bot 在通话中的回复和最多 3 张画面小图会发给快模型；要读的文字会发给朗读服务。使用 GPT-Live 或 Sophon 时，声音和对话直接发给它。服务器不保存声音和画面小图；对话文字和说话时的清晰画面会发到私聊。
+声音经服务器转给语音识别服务；说的话、通话前最近 16 条私聊、本次通话最近的对话、Bot 在通话中的回复和最多 3 张画面小图会发给快模型；要读的文字会发给朗读服务。使用 GPT-Live 或 Sophon 时，声音和对话直接发给它。服务器不保存声音和画面小图；对话文字和说话时的清晰画面会发到私聊。快模型直接答完的问答以「📞 通话记录」存入私聊，不唤醒 Bot，Bot 下次收到消息时一起读到。语音模型自己接的寒暄不保存。
 
 反向代理需要让 `/api/ws/call` 支持 WebSocket 升级，设置与 `/api/ws/user` 相同。

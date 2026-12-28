@@ -5,6 +5,7 @@ import { botsCoreRoutes } from "./bots/core"
 import { botsRequestRoutes } from "./bots/requests"
 import { botsSessionRoutes } from "./bots/session"
 import { botsTelemetryAndNotificationRoutes } from "./bots/telemetry-and-notifications"
+import { botsTerminalRoutes } from "./bots/terminal"
 import { botsWebhookRoutes } from "./bots/webhooks"
 
 export const botsRoutes = new Hono<AppEnv>()
@@ -13,4 +14,5 @@ export const botsRoutes = new Hono<AppEnv>()
   .route("/", botsCoreRoutes)
   .route("/", botsAvatarRoutes)
   .route("/", botsTelemetryAndNotificationRoutes)
+  .route("/", botsTerminalRoutes)
   .route("/", botsWebhookRoutes)

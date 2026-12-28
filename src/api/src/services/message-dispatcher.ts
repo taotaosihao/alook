@@ -1,3 +1,4 @@
+import { isQuietMessageType } from "@alook/shared/call-quick"
 import { buildUnreadWakeCommandFromResolved, type WakeAuditInput } from "@alook/shared/wake-dispatch"
 import { BUSINESS_SCHEMA_VERSION, createLogger, mapWithConcurrency, MAX_LOCAL_WAKE_FRAMES, reachIsParticipantSet, type AgentWakeCommand, type AlookQueueTask, type HostCommand } from "@alook/shared"
 import { queries, withD1Retry, type Database } from "@alook/shared/db"
@@ -445,7 +446,7 @@ export async function buildLocalMachineWakeCommands(
       route: "message-dispatcher:local-wake-attention",
     }),
   ])
-  if (!message || message.type === "system") return []
+  if (!message || isQuietMessageType(message.type)) return []
 
   const channel = await withD1Retry(() => queries.communityChannel.getChannel(db, message.channelId), {
     route: "message-dispatcher:local-wake-channel",

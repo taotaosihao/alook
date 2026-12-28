@@ -5,6 +5,7 @@ import { queries } from "@alook/shared/db"
 import { afterEach, expect, it, vi } from "vitest"
 import { callsRoutes } from "../src/routes/calls"
 import { getPrimaryDb } from "../src/services/db"
+import { recentOwnerChat } from "../src/services/owner-chat"
 import type { ApiEnv } from "../src/types"
 import { createRuntimeHuman, getRuntimeWorker } from "./helpers"
 
@@ -76,4 +77,38 @@ it("opens a live session only for the bot's owner", async () => {
   expect(prepared).toHaveLength(1)
   status = 501
   expect((await open(owner)).status).toBe(501)
+})
+
+it("keeps a call record in the chat without waking the bot, and delivers it with the owner's next message", async () => {
+  const owner = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Record Owner" })
+  const other = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Record Other" })
+  const db = getPrimaryDb(runtimeEnv.DB)
+  const { tokenId } = await queries.communityMachine.createPairingToken(db, owner.user.id)
+  const machine = await queries.communityMachineSession.transitionMachineSessionEpoch(db, { type: "rotate", tokenId, metadata: { hostname: "record-host", platform: "linux" } })
+  const { botId } = await queries.communityBot.createBot(db, { ownerId: owner.user.id, machineId: machine.machineId, name: "Record Bot", runtime: "claude" })
+  const channelId = (await queries.communityDm.createOrGetDM(db, { userId1: owner.user.id, userId2: botId })).id
+  const unread = async () => (await queries.communityAgentInbox.listUnreadMessagesForAgent(db, botId, { max: 20 })).filter((message) => message.channelId === channelId)
+  const before = await unread()
+  const nonce = crypto.randomUUID()
+  const record = (session: typeof owner) => callsRoutes.fetch(new Request(`${origin}/record`, {
+    method: "POST",
+    headers: session.headers({ Origin: origin, "Content-Type": "application/json" }),
+    body: JSON.stringify({ botUserId: botId, language: "zh-CN", turns: [{ role: "user", text: "周三还是周四" }, { role: "assistant", text: "周四。" }], nonce }),
+  }), runtimeEnv)
+
+  expect((await record(other)).status).toBe(404)
+  expect((await record(owner)).status).toBe(201)
+  expect((await record(owner)).status).toBe(201)
+  const [stored, earlier] = await queries.communityMessage.listMessages(db, { channelId, limit: 2 })
+  expect(earlier?.type).not.toBe("call_record")
+  expect(stored).toMatchObject({ type: "call_record", authorId: owner.user.id, content: expect.stringContaining("Record Bot：周四。") })
+  expect(await unread()).toEqual(before)
+  expect(await queries.communityAgentInbox.hasDeliverableUnreadForAgentScope(db, botId, channelId, stored!.seq - 1)).toBe(false)
+
+  await queries.communityMessage.createMessage(db, { channelId, authorId: owner.user.id, content: "那就发给张三" })
+  expect((await unread()).slice(before.length).map(({ content }) => content)).toEqual([stored!.content, "那就发给张三"])
+  const chat = await recentOwnerChat(db, owner.user.id, botId)
+  expect(chat.lines.at(-2)).toContain("周四。")
+  expect(chat.lines.at(-1)).toBe("Owner: 那就发给张三")
+  expect(chat.ownerSeq).toBe(stored!.seq + 1)
 })

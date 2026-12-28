@@ -184,4 +184,48 @@ describe("Android machine phone preview", () => {
     expect(view.queryByRole("img")).toBeNull()
     expect(fetchFrame).toHaveBeenCalledTimes(1)
   })
+
+  it("shows the last steps, keeps asking while there is a reason for no picture, and hands the screen over and back", async () => {
+    const owner = await createCommunityQueryOwner("phone-owner")
+    const steps = [{ text: "Open “Maps”", state: "done" }, { text: "Press “Send”", state: "asking" }]
+    const replies: Record<string, unknown[]> = {
+      frame: [{ ...frame, handoff: "takeover", steps }, { available: false, notice: "manual", handoff: "give_back", steps }],
+      takeover: [{ available: false, notice: "manual", handoff: "give_back" }],
+      give_back: [{ available: false, notice: "locked", handoff: "give_back" }],
+    }
+    const asked: string[] = []
+    fetchFrame.mockImplementation(async (_url, request) => {
+      const { action } = JSON.parse(String(request?.body)) as { action: string }
+      asked.push(action)
+      const left = replies[action]!
+      return response(left.length > 1 ? left.shift() : left[0])
+    })
+    vi.useFakeTimers()
+    const view = render(phoneCard(owner))
+    expect(view.queryByRole("button", { name: "Take over" })).toBeNull()
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
+    expect(view.getByRole("img")).toBeVisible()
+    expect(view.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Open “Maps”", "Waiting for you on the phone: Press “Send”"])
+
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Take over" })))
+    expect(view.getByRole("button", { name: "Give back to the bot" })).toBeEnabled()
+    await advance(1_000)
+    expect(view.queryByRole("img")).toBeNull()
+    expect(view.getByText("You took over. The app is on the phone’s main screen and the bot is paused.")).toBeVisible()
+    await advance(1_000)
+    expect(asked).toEqual(["frame", "takeover", "frame", "frame"])
+
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Give back to the bot" })))
+    expect(view.getByText("The phone is locked, so the bot can’t use the virtual display now.")).toBeVisible()
+  })
+
+  it("can take over even when the picture is not shared", async () => {
+    const owner = await createCommunityQueryOwner("phone-owner")
+    fetchFrame.mockResolvedValueOnce(response({ available: false, handoff: "takeover" })).mockResolvedValueOnce(response({ error: "offline" }, 502))
+    const view = render(phoneCard(owner))
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "View phone screen" })))
+    expect(view.getByRole("status")).toHaveTextContent("Turn on Phone control and screen sharing")
+    await act(async () => fireEvent.click(view.getByRole("button", { name: "Take over" })))
+    expect(view.getByRole("status")).toHaveTextContent("That didn’t work.")
+  })
 })

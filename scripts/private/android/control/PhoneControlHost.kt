@@ -21,7 +21,10 @@ internal object PhoneControlHost {
             .show()
     }
 
-    fun virtualDisplay(context: Context) = context.getSharedPreferences("phone_display", 0).getBoolean("virtual", false)
+    fun displayPrefs(context: Context) = context.getSharedPreferences("phone_display", 0)
+    fun virtualDisplay(context: Context) = displayPrefs(context).getBoolean("virtual", false)
+    fun miniView(context: Context) = displayPrefs(context).getBoolean("mini", true)
+    fun setMiniView(context: Context, enabled: Boolean) = displayPrefs(context).edit().putBoolean("mini", enabled).apply()
 
     /** Phone control stays on: the running session moves to the other screen after the user agrees. */
     fun setVirtualDisplay(activity: Activity, enabled: Boolean, done: () -> Unit) {

@@ -42,7 +42,7 @@ internal class PhoneControlService : Service() {
                 if (display == null) stopSelf() else sharePreview(false)
                 return START_NOT_STICKY
             }
-            TAKEOVER -> { preview.setSharing(false); display?.takeOver() }
+            TAKEOVER -> display?.takeOver()
             GIVE_BACK -> display?.giveBack()
         }
         if (display == null) startDisplay()
@@ -53,7 +53,8 @@ internal class PhoneControlService : Service() {
         lateinit var session: PhoneDisplaySession
         session = PhoneDisplaySession(this, PhoneControlHost.virtualDisplay(this), {
             if (display === session) {
-                if (it !is PhoneDisplayState.Virtual || it.confirmation) preview.setSharing(false)
+                // A takeover or a page for the owner only hides the picture. Sharing goes on after it.
+                if (it !is PhoneDisplayState.Virtual && it !is PhoneDisplayState.Manual) preview.setSharing(false)
                 state.value = it
                 notification()
             }
@@ -78,6 +79,9 @@ internal class PhoneControlService : Service() {
         val builder = Notification.Builder(this, "phone_control").setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle(tr("Alook · 手机控制已开启", "Alook · Phone control is on"))
             .setContentText(displayMessage(state.value)?.let(::getString) ?: tr("可以随时停止控制", "You can stop control at any time"))
+            .setContentIntent(PendingIntent.getActivity(this, 5, PersonalSettings.intent(this,
+                if (state.value == PhoneDisplayState.Main) PersonalSettings.Page.CONTROL else PersonalSettings.Page.PREVIEW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setOngoing(true).addAction(action(tr("停止控制", "Stop control"), STOP, 1))
         if (preview.sharing) builder.setContentText(tr("正在向本人桌面共享手机画面", "Sharing the phone screen with your desktop"))
             .addAction(action(tr("停止共享", "Stop sharing"), STOP_PREVIEW, 3))
@@ -87,6 +91,7 @@ internal class PhoneControlService : Service() {
     }
     override fun onDestroy() {
         preview.close()
+        PhoneSteps.clear()
         display?.close(); display = null; tools = null; state.value = PhoneDisplayState.Off
         if (current === this) current = null
         super.onDestroy()

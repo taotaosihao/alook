@@ -87,6 +87,15 @@ vi.mock("@alook/shared/db", () =>
       resolveChannelContentRecipientUserIds: m.resolveChannelContentRecipientUserIds,
     },
     communityWorkThread: { getWorkThreadByChannelId: m.getWorkThreadByChannelId },
+    communityDm: { getDMBetween: async () => ({ id: "dm_1" }) },
+    communityMessage: {
+      listMessages: async () => [
+        { seq: 9, authorId: "u_owner", type: "call_record", content: "周四合适" },
+        { seq: 8, authorId: "bot_1", type: "default", content: "好的" },
+        { seq: 7, authorId: "u_owner", type: "default", content: "约张三" },
+        { seq: 6, authorId: "bot_1", type: "system", content: "hidden" },
+      ],
+    },
   }),
 )
 
@@ -134,6 +143,9 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
     const env = makeEnv({ wsFetch })
     const post = (extra = {}) => req.human("POST", "/api/community/machines/m_1/phone-preview", { env, body: { action: "frame", ownerUserId: "u_owner", ...extra } })
     expect((await post({ action: "tap" })).status).toBe(400)
+    m.getMachineByIdForUser.mockResolvedValueOnce({ platform: "android", status: "online" })
+    expect((await post({ action: "takeover" })).status).toBe(200)
+    wsFetch.mockClear()
     expect((await post({ ownerUserId: "other" })).status).toBe(403)
     m.getMachineByIdForUser.mockResolvedValueOnce(null)
     expect((await post()).status).toBe(404)
@@ -586,7 +598,7 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
     const answer = vi.fn(async () => Response.json({ choices: [{ message: { content: '{"action":"done","summary":"ok"}' } }] }))
     vi.stubGlobal("fetch", answer)
     try {
-      const model = { SCREEN_MODEL_BASE_URL: "https://model.test/v1", SCREEN_MODEL_API_KEY: "key", SCREEN_MODEL_NAME: "fast" }
+      const model = { CALL_QUICK_BASE_URL: "https://model.test/v1", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast" }
       const body = { goal: "open", app: "", elements: [], history: [] }
       const ask = (platform: string, allowed: boolean, env: Record<string, unknown>, sent: unknown = body) => {
         m.hasBotMachineAccess.mockResolvedValueOnce(allowed)
@@ -606,7 +618,9 @@ describe("community/machines routes (10 routes, 11 handlers)", () => {
       m.checkRateLimit.mockResolvedValueOnce({ allowed: true })
       const response = await ask("darwin", true, model)
       expect(response.status).toBe(200)
-      await expect(response.json()).resolves.toEqual({ action: { action: "done", summary: "ok" } })
+      await expect(response.json()).resolves.toEqual({ action: { action: "done", summary: "ok" }, ownerSeq: 7 })
+      const sent = JSON.parse(String((answer.mock.calls[0] as unknown as [string, RequestInit])[1].body))
+      expect(sent.messages[1].content).toContain("<chat>\nOwner: 约张三\nYou: 好的\nOwner: 周四合适\n</chat>")
     } finally {
       vi.unstubAllGlobals()
     }

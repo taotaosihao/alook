@@ -15,6 +15,8 @@ import { join, relative, sep } from "path"
  * wrapper `postChannelSystemMessage`).
  */
 const ALLOWLIST = [
+  // Owner-only record of what was answered within a call, kept in the owner↔bot DM without waking the bot.
+  "src/routes/calls.ts",
   // First-run onboarding placeholder.
   "src/routes/servers/preferences-and-setup.ts",
   // Canonical owner send door for work_thread channels (generic message doors reject work_thread).

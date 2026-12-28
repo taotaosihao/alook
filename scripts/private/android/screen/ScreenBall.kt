@@ -99,6 +99,26 @@ internal class DockRange(width: Int, height: Int, handleWidth: Int, handleHeight
     fun dockLeft(fromLeft: Boolean, inward: Int) = if (inward > horizontal / 2) !fromLeft else fromLeft
 }
 
+private val overlayInsets get() = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+
+/** A window over other apps that never takes the keyboard. */
+internal fun overlay(width: Int, height: Int) = WindowManager.LayoutParams(
+    width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+    PixelFormat.TRANSLUCENT,
+).apply {
+    setFitInsetsTypes(overlayInsets)
+    setFitInsetsIgnoringVisibility(true)
+}
+
+internal fun WindowManager.dockRange(width: Int, height: Int): DockRange {
+    val metrics = currentWindowMetrics
+    val insets = metrics.windowInsets.getInsetsIgnoringVisibility(overlayInsets)
+    return DockRange(
+        metrics.bounds.width() - insets.left - insets.right, metrics.bounds.height() - insets.top - insets.bottom, width, height,
+    )
+}
+
 internal class ScreenBall(private val service: LocalControl) {
     private val host = ScreenChats.forContext(service)
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -107,7 +127,6 @@ internal class ScreenBall(private val service: LocalControl) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private fun dp(value: Int) = service.dp(value)
     private fun dpF(value: Float) = service.dpF(value)
-    private val fitInsets = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
     /** The touch window is wider than the visible strip so the strip can stay slim. */
     private val params = overlay(dp(44), dp(68))
     private val stripWidth = dp(18)
@@ -188,24 +207,7 @@ internal class ScreenBall(private val service: LocalControl) {
         }
     }
 
-    private fun overlay(width: Int, height: Int) = WindowManager.LayoutParams(
-        width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        setFitInsetsTypes(fitInsets)
-        setFitInsetsIgnoringVisibility(true)
-    }
-
-    private fun dockRange(): DockRange {
-        val metrics = wm.currentWindowMetrics
-        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(fitInsets)
-        return DockRange(
-            metrics.bounds.width() - insets.left - insets.right,
-            metrics.bounds.height() - insets.top - insets.bottom,
-            params.width, params.height,
-        )
-    }
+    private fun dockRange() = wm.dockRange(params.width, params.height)
 
     private fun canShow() = scope.isActive && screenAvailable.value && !keyguard.isKeyguardLocked &&
         !appVisible.value && !host.screenChatVisible.value

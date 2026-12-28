@@ -12,8 +12,10 @@ import {
   StartupCommandSchema,
   PhonePreviewCommandSchema,
   PhoneToolCommandSchema,
+  TerminalPreviewCommandSchema,
   type PhonePreviewCommand,
   type PhoneToolCommand,
+  type TerminalPreviewCommand,
   type StartupCommand,
   MachineTunnelReqFrameSchema,
   MachineTunnelResFrameSchema,
@@ -160,12 +162,13 @@ export async function handleMachineControlFetch(
     const parsed = MachineTunnelReqFrameSchema.or(StartupCommandSchema)
       .or(PhonePreviewCommandSchema)
       .or(PhoneToolCommandSchema)
+      .or(TerminalPreviewCommandSchema)
       .safeParse(input.ok ? input.value : null)
     if (!parsed.success) return Response.json({ error: "invalid tunnel request", code: "INVALID_TUNNEL" }, { status: 400 })
-    if (parsed.data.type === "machine:phone_preview" || parsed.data.type === "machine:phone_tool") {
+    if (parsed.data.type === "machine:phone_preview" || parsed.data.type === "machine:phone_tool" || parsed.data.type === "machine:terminal_preview") {
       const identity = await context.ctx.storage.get<CommunityMachineIdentity>(IDENTITY_KEY)
       if (identity?.machineId !== parsed.data.machineId || identity.userId !== parsed.data.ownerUserId) {
-        return Response.json({ error: "Phone unavailable" }, { status: 403 })
+        return Response.json({ error: "Machine unavailable" }, { status: 403 })
       }
     }
     const res = await dispatchMachineTunnel(context, parsed.data)
@@ -480,6 +483,7 @@ async function forceCloseCommunityMachine(
 type MachineForwardCapability =
   | "phonePreview"
   | "phoneControl"
+  | "terminalPreview"
   | "modelDiscovery"
   | "runtimeUpdate"
   | "machineStop"
@@ -559,7 +563,7 @@ export function clearPendingTunnels(context: WsDurableContext): void {
 
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {
@@ -594,6 +598,8 @@ async function dispatchMachineTunnel(
         ? "phonePreview"
         : frame.type === "machine:phone_tool"
           ? "phoneControl"
+          : frame.type === "machine:terminal_preview"
+          ? "terminalPreview"
           : frame.type === "machine:autostart"
             ? undefined
             : "remoteClones"

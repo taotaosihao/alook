@@ -256,6 +256,7 @@ export interface BuiltinSessionFactorySshTuiOptions {
   readonly resolveBinding: (agentId: string) => SshTuiBotBinding | undefined;
   readonly serverUrl?: string;
   readonly piiFilterFor?: (agentId: string) => PiiTextFilter | undefined;
+  readonly onSharedLaunch?: (agentId: string, launchId: string) => void;
   readonly log?: Logger;
 }
 
@@ -282,6 +283,7 @@ export function createBuiltinDaemonSessionFactory(
         onRawStderr: onRuntimeStderr?.bind(null, ctx.agentId),
         prepareDeliveryBatch,
         piiFilter: sshTui?.piiFilterFor?.(ctx.agentId),
+        onSharedLaunch: (launchId) => sshTui?.onSharedLaunch?.(ctx.agentId, launchId),
         log: sshTui?.log,
       });
     }

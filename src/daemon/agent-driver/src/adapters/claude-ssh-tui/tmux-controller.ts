@@ -12,6 +12,8 @@ import type { SshTransport } from "./ssh-transport.js";
 
 const DEFAULT_PASTE_ENTER_DELAY_MS = 150;
 const CAPTURE_LINES = 35;
+const SCREEN_HISTORY_LINES = 100;
+const NO_SESSION_EXIT = 3;
 
 export interface EnsureSessionOptions {
   readonly sessionName: string;
@@ -90,6 +92,20 @@ export class RemoteTmuxController {
     );
     if (res.code !== 0) {
       throw new Error(`Failed to capture tmux pane ${session}: ${res.stderr.trim() || `exit ${res.code}`}`);
+    }
+    return res.stdout;
+  }
+
+  /** The screen as someone attached to the session sees it, with colors and some history. Null without a session. */
+  async captureScreen(sessionName: string): Promise<string | null> {
+    const session = assertSafeTmuxSession(sessionName);
+    const res = await this.ssh.exec(
+      `tmux has-session -t ${shellQuotePosix(`=${session}`)} 2>/dev/null || exit ${NO_SESSION_EXIT}; tmux capture-pane -p -e -S -${SCREEN_HISTORY_LINES} -t ${shellQuotePosix(session)}`,
+      { timeoutMs: 10_000 },
+    );
+    if (res.code === NO_SESSION_EXIT) return null;
+    if (res.code !== 0) {
+      throw new Error(`Failed to capture tmux screen ${session}: ${res.stderr.trim() || `exit ${res.code}`}`);
     }
     return res.stdout;
   }

@@ -15,13 +15,11 @@ import {
 } from "@alook/shared"
 import {
   chooseScreenStep,
-  getLocateModel,
-  getScreenModel,
-  locateOnScreen,
-  ScreenLocateRequestSchema,
   ScreenStepRequestSchema,
   type ScreenPlatform,
+  type ScreenStepReply,
 } from "@alook/shared/screen-model"
+import { getQuickModel } from "@alook/shared/call-model"
 import { queries } from "@alook/shared/db"
 import { Hono, type Context } from "hono"
 import { requireCommunityActor, requireHumanAuth } from "../../middleware/auth"
@@ -34,9 +32,10 @@ import {
   pushMachineUpdate,
   type ApiMachineLifecyclePushResult,
 } from "../../services/bot-push"
-import { isCookieHumanSameOrigin } from "../../services/session-auth"
+import { isForeignPageRequest } from "../../services/session-auth"
 import { wsDoFetch } from "../../services/ws-do-client"
 import { getDb, getPrimaryDb } from "../../services/db"
+import { recentOwnerChat } from "../../services/owner-chat"
 import { generateApiId } from "../../services/member-dto"
 import { checkRateLimit } from "../../services/rate-limit"
 import type { AppEnv } from "../../types"
@@ -110,11 +109,7 @@ function lifecycleCommandResponse(
 export const machineControlRoutes = new Hono<AppEnv>()
   .post("/:id/phone-preview", requireHumanAuth(), async (c) => {
     c.header("Cache-Control", "private, no-store")
-    const site = c.req.header("sec-fetch-site")
-    if ((site && site !== "same-origin" && site !== "none") ||
-        (c.req.header("origin") !== undefined && !isCookieHumanSameOrigin(c.req.raw, c.env.ALOOK_PUBLIC_URL))) {
-      return c.json({ error: "Invalid request origin." }, 403)
-    }
+    if (isForeignPageRequest(c.req.raw, c.env.ALOOK_PUBLIC_URL)) return c.json({ error: "Invalid request origin." }, 403)
     const input = PhonePreviewRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: "Invalid preview request." }, 400)
     const ownerUserId = c.get("humanAuth")!.userId
@@ -186,30 +181,18 @@ export const machineControlRoutes = new Hono<AppEnv>()
   .post("/:id/screen-step", requireCommunityActor(), async (c) => {
     const resolved = await resolveScreenDevice(c)
     if ("response" in resolved) return resolved.response
-    const model = getScreenModel(c.env)
+    const model = getQuickModel(c.env)
     if (!model) return c.json({ error: "Screen tasks are not set up on this server.", code: "SCREEN_MODEL_MISSING" }, 501)
     const input = ScreenStepRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: "Invalid screen step request." }, 400)
     if (!(await checkRateLimit(c.env, "community:screenStep", resolved.actor.ownerUserId)).allowed) return c.json({ error: "too many requests" }, 429)
     try {
-      return c.json({ action: await chooseScreenStep(model, resolved.platform, input.data, c.req.raw.signal) }, 200, { "Cache-Control": "no-store" })
+      const { ownerUserId, userId } = resolved.actor
+      const { lines, ownerSeq } = await recentOwnerChat(getPrimaryDb(c.env.DB), ownerUserId, userId)
+      const action = await chooseScreenStep(model, resolved.platform, input.data, lines, c.req.raw.signal)
+      return c.json({ action, ownerSeq } satisfies ScreenStepReply, 200, { "Cache-Control": "no-store" })
     } catch (cause) {
       log.warn("screen_step_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
-      return c.json({ error: "The screen model did not answer." }, 502)
-    }
-  })
-  .post("/:id/screen-locate", requireCommunityActor(), async (c) => {
-    const resolved = await resolveScreenDevice(c)
-    if ("response" in resolved) return resolved.response
-    const model = getLocateModel(c.env)
-    if (!model) return c.json({ error: "Screen tasks are not set up on this server.", code: "SCREEN_MODEL_MISSING" }, 501)
-    const input = ScreenLocateRequestSchema.safeParse(await c.req.json().catch(() => null))
-    if (!input.success) return c.json({ error: "Invalid screen locate request." }, 400)
-    if (!(await checkRateLimit(c.env, "community:screenStep", resolved.actor.ownerUserId)).allowed) return c.json({ error: "too many requests" }, 429)
-    try {
-      return c.json({ point: await locateOnScreen(model, input.data, c.req.raw.signal) }, 200, { "Cache-Control": "no-store" })
-    } catch (cause) {
-      log.warn("screen_locate_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
       return c.json({ error: "The screen model did not answer." }, 502)
     }
   })

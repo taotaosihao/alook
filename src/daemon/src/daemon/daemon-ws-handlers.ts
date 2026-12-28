@@ -17,6 +17,7 @@ import {
   type Message,
 } from "../server/contract.js";
 import { WS_CONTROL_COMMAND_CONSUMED, type WsControlChannel } from "../server/ws-control-channel.js";
+import type { SshTuiTerminals } from "../ssh-tui/terminal-preview.js";
 import type { WorkThreadManager } from "../work-threads/index.js";
 import type { ChannelFollowWatchdog } from "./channel-follow-watchdog.js";
 import type { DaemonBotSyncController } from "./daemon-bot-sync.js";
@@ -128,6 +129,7 @@ export interface RegisterDaemonWsHandlersDeps {
   getFollowWatchdog: () => ChannelFollowWatchdog | null;
   getManager?: () => AgentProcessManager | null;
   getLocalClones?: () => DaemonLocalClonesRuntime | null;
+  sshTuiTerminals: Pick<SshTuiTerminals, "preview">;
   onBotRemoved?: (agentId: string) => void;
   invalidateAgentUnreadBoundary: (agentId: string, preservePending?: boolean, dropLaunchId?: string) => void;
   refreshMachineQuotas: () => void;
@@ -212,6 +214,16 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
         return WS_CONTROL_COMMAND_CONSUMED;
       }
       void callMacControl(command).then((result) => channel.reportMachineTunnelRes({ ...reply, status: 200, phoneTool: { result } }));
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:terminal_preview") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      if (!opts.ownerUserId || command.ownerUserId !== opts.ownerUserId || command.machineId !== selfMachineId) {
+        channel.reportMachineTunnelRes({ ...reply, status: 403, error: "This terminal belongs to another account or machine." });
+        return WS_CONTROL_COMMAND_CONSUMED;
+      }
+      void deps.sshTuiTerminals.preview(command.botUserId, command.channel)
+        .then((terminalPreview) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalPreview }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type !== "machine:tunnel_req") return;

@@ -27,6 +27,8 @@ import { useBreakpoint } from "@/hooks/use-mobile"
 import { DmHeader, DmHeaderSkeleton } from "@/components/community/channels/dm/dm-header"
 import { DmRouteErrorFrame } from "@/components/community/channels/dm/dm-route-error-frame"
 import type { CallMode } from "@/components/community/calls/bot-call-dialog"
+import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
+import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
 import { BotCallDialog } from "@/components/community/calls/bot-call-dialog-lazy"
 import { DmHero } from "@/components/community/channels/dm/dm-hero"
 import { GroupDmHeader, GroupDmHero, GroupDmSidePanel } from "@/components/community/channels/dm/group-dm-chrome"
@@ -279,6 +281,11 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
     ? peerId
     : null
   const privateEvents = useBotPrivateEvents(ownedBotId, conversationActive)
+  const terminalMembers = useMemo(
+    () => isGroupDm ? group.composerMembers : ownedBotId ? [{ userId: ownedBotId, name: displayName }] : [],
+    [displayName, group.composerMembers, isGroupDm, ownedBotId],
+  )
+  const terminal = useChatTerminal(dmId, terminalMembers)
 
 
   const [scrollTargetId, setScrollTargetId] = useAtom(useCreateAtom<string | null>(null))
@@ -872,7 +879,8 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
             </Button>
           ) : null}
         </div>
-      ) : readDenied ? null : !sendAllowed ? <ComposerSkeleton /> : (
+      ) : readDenied ? null : !sendAllowed ? <ComposerSkeleton /> : <>
+        {terminal.open && terminal.toggle && <TerminalPreview key={dmId} channelId={dmId} bots={terminal.bots} onClose={terminal.toggle} />}
         <Composer
           ref={composerRef}
           sendContract="accepted"
@@ -897,8 +905,10 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
           autoFocus={bp === "desktop" && !embedded}
           deferEditorMount={bp === "mobile" || embedded}
           draftKey={`dm/${dmId}`}
+          onToggleTerminal={terminal.toggle}
+          terminalOpen={terminal.open}
         />
-      )}
+      </>}
       sidePanel={isGroupDm ? (
         <GroupDmSidePanel
           dmId={dmId}

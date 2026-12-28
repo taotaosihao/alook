@@ -27,6 +27,7 @@ vi.mock("@/components/icons/lucide", () => ({
   PlusCircle: (props: Record<string, unknown>) =>
     createElement("span", { ...props, "data-plus-icon": "" }),
   Sticker: (props: Record<string, unknown>) => createElement("span", { ...props, "data-sticker-icon": "" }),
+  Terminal: (props: Record<string, unknown>) => createElement("span", { ...props, "data-terminal-icon": "" }),
   X: (props: Record<string, unknown>) => createElement("span", { ...props, "data-x-icon": "" }),
 }))
 vi.mock("@/components/ui/skeleton", () => ({
@@ -691,6 +692,25 @@ describe("ComposerView", () => {
       baseProps({ showSend: true, sendDisabled: true, memesTriggerVisible: true, onSelectMeme }),
     ))
     expect(view.getByTestId(tid.composerMemesTrigger)).not.toHaveAttribute("data-send-active")
+  })
+
+  it("puts the terminal button before the other buttons and keeps room for all of them", () => {
+    const onToggleTerminal = vi.fn()
+    const props = { showSend: true, sendDisabled: true, memesTriggerVisible: true, onSelectMeme: vi.fn() }
+    const view = render(createElement(ComposerView, baseProps(props)))
+    expect(view.queryByTestId(tid.composerTerminalToggle)).toBeNull()
+    expect(view.getByTestId(tid.composerInput)).toHaveClass("pr-25", "sm:pr-24")
+
+    view.rerender(createElement(ComposerView, baseProps({ ...props, onToggleTerminal })))
+    const button = view.getByRole("button", { name: "Show terminal" })
+    expect(button).toHaveClass("right-21", "sm:right-20")
+    expect(button).toHaveAttribute("aria-pressed", "false")
+    expect(view.getByTestId(tid.composerInput)).toHaveClass("pr-34", "sm:pr-33")
+    fireEvent.click(button)
+    expect(onToggleTerminal).toHaveBeenCalledOnce()
+
+    view.rerender(createElement(ComposerView, baseProps({ ...props, onToggleTerminal, terminalOpen: true })))
+    expect(view.getByRole("button", { name: "Hide terminal" })).toHaveAttribute("aria-pressed", "true")
   })
 
   it("wires GPU-only Base UI open/close motion attributes and reduced-motion CSS rules on the Memes popover", async () => {

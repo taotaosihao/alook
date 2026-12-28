@@ -1161,7 +1161,6 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         phoneTargets: (c) => run("phoneTargets", () => c.phoneTargets!()),
         phoneToolCall: (c) => run("phoneToolCall", () => c.phoneToolCall!({ machineId: "m_phone", tool: "screen" })),
         screenStep: (c) => run("screenStep", () => c.screenStep!({ machineId: "m_phone", request: { goal: "open", app: "", elements: [], history: [] } })),
-        screenLocate: (c) => run("screenLocate", () => c.screenLocate!({ machineId: "m_phone", request: { description: "gear", jpeg: "/9j/", width: 1, height: 1 } })),
         commit: (c) => run("commit", () => c.commit({ log: "reviewed", reset: false })),
       };
 
@@ -1176,7 +1175,7 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
       // so new content-writing endpoints cannot silently bypass PII redaction.
       const expectedWritePiiPolicy: Record<
         string,
-        "piiSend" | "piiExternalSend" | "piiDocWrite" | "piiAttachmentUpload" | "piiJsonStrings" | "piiPageUpload" | null
+        "piiSend" | "piiExternalSend" | "piiDocWrite" | "piiAttachmentUpload" | "piiJsonStrings" | "piiScreenStep" | "piiPageUpload" | null
       > = {
         "POST channels.messages.send": "piiSend",
         "POST messages.externalSend": "piiExternalSend",
@@ -1219,8 +1218,7 @@ describe("createProxyServerApi → route-policy exhaustive contract", () => {
         "POST friends.request": null,
         "DELETE friends.remove": null,
         "POST machines.phoneTool": "piiJsonStrings",
-        "POST machines.screenStep": "piiJsonStrings",
-        "POST machines.screenLocate": null,
+        "POST machines.screenStep": "piiScreenStep",
       };
 
       const seenWriteKeys = new Set<string>();

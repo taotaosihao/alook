@@ -232,8 +232,8 @@ describe("buildUnreadWakeCommand", () => {
     expect(result.command.unreadNotice.channel).toBe("/srv_1/general/#3");
   });
 
-  it("skip: never wakes bots for type=system messages", async () => {
-    seedHappyPath({ message: { type: "system" } });
+  it.each(["system", "call_record"])("skip: never wakes bots for type=%s messages", async (type) => {
+    seedHappyPath({ message: { type } });
 
     const result = await buildUnreadWakeCommand(fakeDb, { messageId: "msg_1", botUserId: "bot_1" });
 

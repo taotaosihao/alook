@@ -34,7 +34,7 @@ const activeComposer = forwardRef<ComposerHandle, ActiveComposerInternalProps>(
   ({ activeHandleRef, pendingActionsRef, editorReadyRef, ...props }, ref) => {
     const viewProps = useComposerController(props as ComposerProps, ref)
     useDeferredHandleReplay(Boolean(viewProps.editor), activeHandleRef, pendingActionsRef, editorReadyRef, notifyAutoReloadBlockerChanged)
-    return <ComposerView {...viewProps} />
+    return <ComposerView {...viewProps} onToggleTerminal={props.onToggleTerminal} terminalOpen={props.terminalOpen} />
   },
 )
 activeComposer.displayName = "ActiveComposer"
@@ -52,6 +52,7 @@ const deferredComposerShell = forwardRef<
     hideAttach = false,
     inputTestId,
     outerClassName,
+    onToggleTerminal,
     onActivate,
   },
   ref,
@@ -77,6 +78,7 @@ const deferredComposerShell = forwardRef<
         placeholder={resolvedPlaceholder}
         showAttach={!hideAttach}
         showMemes={enableMemes}
+        showTerminal={Boolean(onToggleTerminal)}
         showSend={!isForumThreadBody}
         inert={false}
         inputTestId={inputTestId ?? tid.composerInput}

@@ -74,6 +74,7 @@
 @source "../components/community/messages/composer/composer-accessory-rail.tsx";
 @source "../components/community/messages/composer/composer-preview.tsx";
 @source "../components/community/messages/composer/composer-send-button.tsx";
+@source "../components/community/messages/composer/composer-static-shell.tsx";
 @source "../components/community/messages/composer/composer-view.tsx";
 @source "../components/community/messages/composer/conversation-footer-shell.tsx";
 @source "../components/community/messages/markdown/channel-ref-pill.tsx";
