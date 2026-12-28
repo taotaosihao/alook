@@ -248,6 +248,12 @@ describe("claude-ssh-tui popup detector", () => {
     expect(isDangerousRootCommand("DROP DATABASE prod", ["drop\\s+database"])).toBeTruthy();
 
     expect(classifyClaudeTuiScreen("Select login method\n1. Claude account with subscription").kind).toBe("auth_required");
+    expect(classifyClaudeTuiScreen([
+      "● Artifact(quickstart)",
+      "  ⎿ Error: Artifacts need a claude.ai login. Then run /login and select \"Claude account with subscription\".",
+      "❯ ",
+      "  ⏵⏵ accept edits on (shift+tab to cycle)",
+    ].join("\n")).kind).toBe("none");
     expect(classifyClaudeTuiScreen("Do you trust the files in this folder?\n❯ 1. Yes, proceed").kind).toBe("workspace_trust");
     expect(classifyClaudeTuiScreen("Use arrow keys to navigate and select an answer\nSubmit answers").kind).toBe("ask_user_question");
     expect(classifyClaudeTuiScreen("Ready.\n> ").kind).toBe("none");

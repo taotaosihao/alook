@@ -27,13 +27,14 @@ const DEFAULT_DANGEROUS_PATTERNS: readonly RegExp[] = [
 
 const AUTH_PATTERNS: readonly RegExp[] = [
   /Select login method/i,
-  /Claude account with subscription/i,
-  /Anthropic Console account/i,
+  /^\s*(?:❯\s*)?1\.\s*Claude account with subscription/im,
+  /^\s*(?:❯\s*)?2\.\s*Anthropic Console account/im,
   /Paste code here if prompted/i,
   /Opening browser to sign in/i,
-  /Please run \/login/i,
-  /Invalid API key/i,
+  /^Invalid API key\b/im,
 ];
+
+const ACTIVE_REPL_CHROME_RE = /(?:accept edits on|shift\+tab to cycle|esc to interrupt|bypass permissions on)/i;
 
 const TRUST_PATTERNS: readonly RegExp[] = [
   /Do you trust the files in this folder\?/i,
@@ -99,8 +100,10 @@ export function classifyClaudeTuiScreen(
 ): ClaudeTuiScreenClassification {
   const normalized = normalizeForFingerprint(screen);
   const fingerprint = fingerprintOf(normalized);
+  const bottomTail = normalized.split("\n").slice(-5).join("\n");
+  const hasActiveReplChrome = ACTIVE_REPL_CHROME_RE.test(bottomTail);
 
-  if (AUTH_PATTERNS.some((re) => re.test(normalized))) {
+  if (!hasActiveReplChrome && AUTH_PATTERNS.some((re) => re.test(normalized))) {
     return {
       kind: "auth_required",
       fingerprint,
@@ -109,7 +112,7 @@ export function classifyClaudeTuiScreen(
     };
   }
 
-  if (TRUST_PATTERNS[0]!.test(normalized) || TRUST_PATTERNS[1]!.test(normalized)) {
+  if (!hasActiveReplChrome && (TRUST_PATTERNS[0]!.test(normalized) || TRUST_PATTERNS[1]!.test(normalized))) {
     return {
       kind: "workspace_trust",
       fingerprint,
