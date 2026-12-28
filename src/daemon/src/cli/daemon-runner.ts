@@ -32,7 +32,7 @@ import {
 } from "./daemon-self-update.js";
 import { cleanupStaleDaemonLogs, purgeDeletedMachineStorage } from "./daemon-storage-cleanup.js";
 
-const CAPABILITIES = ["send", "read", "mentions", "tasks", "reactions", "server", "channels", "knowledge", "attach", "friend", "profile"];
+const CAPABILITIES = ["send", "read", "mentions", "tasks", "reactions", "server", "channels", "knowledge", "attach", "friend", "profile", "write"];
 export const DAEMON_LOG_MAX_BYTES = 8 * 1024 * 1024;
 const DAEMON_ERROR_MESSAGE_MAX_CHARS = 512;
 const DIAGNOSTIC_MAX_LINE_BYTES = 128 * 1024;

@@ -6,6 +6,8 @@ import { gunzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { WebSocketServer } from "ws";
+import { CredentialBroker, startCredentialProxy, type RunningProxy } from "../credentials/credential-proxy";
+import type { CreateDaemonOptions } from "../daemon/daemon-types";
 import { WsControlChannel, type WebSocketFactory } from "../server/ws-control-channel";
 import type { PreparedDaemon } from "./daemon-runner";
 import {
@@ -151,6 +153,69 @@ describe("daemon runner logger", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "daemon-runner-"));
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("forwards device control only for a regular daemon session", async () => {
+    resetDiagnosticHarness();
+    const listenersBefore = processListenerSnapshot();
+    const initError = new Error("capture runner capabilities");
+    runnerDaemonHarness.create.mockRejectedValueOnce(initError);
+    const seen: string[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.url!);
+      req.resume();
+      res.writeHead(204).end();
+    });
+    let proxy: RunningProxy | undefined;
+    try {
+      await expect(runPreparedDaemon(preparedDaemon(dir), {
+        foreground: false,
+        releaseOwnership: vi.fn(),
+      })).rejects.toBe(initError);
+      const { capabilities } = runnerDaemonHarness.create.mock.calls[0]![0] as CreateDaemonOptions;
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as { port: number }).port;
+      const broker = new CredentialBroker({ upstreamBaseUrl: `http://127.0.0.1:${port}`, voucherDir: path.join(dir, "vouchers") });
+      proxy = await startCredentialProxy(broker);
+      const main = broker.mint("bot", "main", capabilities, "runner");
+      const limited = broker.mint("limited", "read", capabilities.filter((cap) => cap !== "write"), "runner");
+      const restricted = [
+        [limited, "capability_denied"],
+        [broker.mintClone("bot", "clone", "runner", capabilities), "clone_read_only"],
+        [broker.mintClone("bot", "remote", "", capabilities, { remoteLocalOnly: true }), "clone_read_only"],
+        [broker.mintWorkThread("thread", "machine"), "work_thread_scope_denied"],
+      ] as const;
+      const base = proxy.url + "/api/community/machines/";
+      for (const { voucher } of [main, limited]) {
+        const res = await fetch(base + "phone-targets", { headers: { Authorization: `Bearer ${voucher}` } });
+        expect(res.status).toBe(204);
+      }
+      expect(seen.splice(0)).toEqual(Array(2).fill("/api/community/machines/phone-targets"));
+      for (const route of ["phone-tool", "screen-step"]) {
+        const post = (voucher: string) => fetch(base + "m_phone/" + route, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${voucher}`, "Content-Type": "application/json" },
+          body: "{}",
+        });
+        expect((await post(main.voucher)).status, route).toBe(204);
+        for (const [{ voucher }, code] of restricted) {
+          const denied = await post(voucher);
+          expect(denied.status, route).toBe(403);
+          expect(await denied.json()).toMatchObject({ code });
+        }
+        expect(seen.splice(0)).toEqual([`/api/community/machines/m_phone/${route}`]);
+      }
+      const retired = await fetch(base + "m_phone/screen-locate", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${main.voucher}` },
+      });
+      expect(retired.status).toBe(403);
+      expect(seen).toHaveLength(0);
+    } finally {
+      await proxy?.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      removeNewProcessListeners(listenersBefore);
+    }
+  });
 
   it("retries a stalled real upgrade and resyncs without restarting the runner", async () => {
     resetDiagnosticHarness();

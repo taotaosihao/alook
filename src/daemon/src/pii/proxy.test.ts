@@ -37,7 +37,7 @@ async function fixture(
   const store = new PiiStore(join(directory, "state"));
   cleanup.push(() => store.close());
   const broker = new CredentialBroker({ upstreamBaseUrl: `http://127.0.0.1:${address.port}`, voucherDir: join(directory, "vouchers") });
-  const a = broker.mint("a", "launch-a", ["send", "read", "attach", "profile"], "synthetic-a");
+  const a = broker.mint("a", "launch-a", ["send", "read", "attach", "profile", "write"], "synthetic-a");
   const b = broker.mint("b", "launch-b", ["send", "read"], "synthetic-b");
   const proxy = await startCredentialProxy(broker, { ...(withPii ? { pii: store } : {}), ...proxyOpts });
   cleanup.push(() => proxy.close());
@@ -404,6 +404,46 @@ it("strips caller-forged piiSpans on clean sends and blocks PII hits locally", a
     ],
   });
   expect(seen).toHaveLength(1);
+});
+
+it("checks both keys and values in custom phone tool arguments before forwarding", async () => {
+  const { request, seen } = await fixture();
+  const route = "/api/community/machines/m_phone/phone-tool";
+  const intent = (extras: Record<string, unknown>) => ({ tool: "app_send_intent", arguments: { action: "VIEW", extras } });
+  for (const extras of [{ "alice@example.com": true }, { key: "alice@example.com" }, { items: [{ "alice@example.com": 1 }] }]) {
+    const blocked = await request(route, intent(extras));
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toMatchObject({ code: "PII_BLOCKED" });
+  }
+  expect(seen).toHaveLength(0);
+  const clean = intent({ "example.key": "settings" });
+  expect((await request(route, clean)).status).toBe(200);
+  expect(seen[0]!.body).toEqual(clean);
+});
+
+it("filters screen step text and validates pictures before forwarding large JPEG payloads", async () => {
+  const { request, seen } = await fixture();
+  const route = "/api/community/machines/m_phone/screen-step";
+  const picture = { jpeg: "/9j/" + "AAAA".repeat(999_999), width: 1080, height: 1920 };
+  const step = { goal: "find the settings icon", app: "settings", elements: [], history: [] };
+  for (const fields of [
+    { elements: [{ id: "1", description: "find alice@example.com" }], picture },
+    { progress: ["sent to alice@example.com"] },
+  ]) {
+    const blocked = await request(route, { ...step, ...fields });
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toMatchObject({ code: "PII_BLOCKED" });
+  }
+  for (const jpeg of [picture.jpeg + "AAAA", "invalid"]) {
+    const invalid = await request(route, { ...step, picture: { ...picture, jpeg } });
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({ code: "PII_INVALID_REQUEST" });
+  }
+  expect(seen).toHaveLength(0);
+  const clean = { ...step, picture };
+  expect((await request(route, clean)).status).toBe(200);
+  expect(seen).toHaveLength(1);
+  expect(seen[0]?.body).toEqual(clean);
 });
 
 it("P0-5 & P2-3: blocks PII across all outbound proxy routes and scans/preserves themeCss on doc updates", async () => {

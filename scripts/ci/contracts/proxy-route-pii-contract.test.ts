@@ -192,6 +192,11 @@ function samplePayloadForTransform(transform: RequestTransform): { contentType: 
         contentType: "application/json",
         body: JSON.stringify({ externalRef: "ext_tg_1", text: "contact alice@example.com" }),
       }
+    case "piiScreenStep":
+      return {
+        contentType: "application/json",
+        body: JSON.stringify({ goal: "find alice@example.com", app: "", elements: [], history: [] }),
+      }
     case "piiDocWrite":
       return {
         contentType: "application/json",

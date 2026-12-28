@@ -8,6 +8,7 @@ import {
   PiiLocalRequestSchema,
   type DecisionCardInput,
 } from "@alook/shared";
+import { ScreenStepRequestSchema } from "@alook/shared/screen-model";
 import { stripTrailingSlashes } from "../credentials/credential-broker.js";
 import type { PiiStore } from "./store.js";
 import { PiiError } from "./evaluator.js";
@@ -287,18 +288,21 @@ export async function filterPiiDocUpdateRequest(
   return { body: Buffer.from(JSON.stringify(payload)), triggeredFilters: [] };
 }
 
-function collectJsonStrings(value: unknown, out: string[], depth = 0): void {
+function collectJsonStrings(value: unknown, out: string[], depth = 0, includeKeys = false): void {
   if (depth > 32) throw new PiiError("PII_INVALID_REQUEST");
   if (typeof value === "string") {
     if (value.length > 0) out.push(value);
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectJsonStrings(item, out, depth + 1);
+    for (const item of value) collectJsonStrings(item, out, depth + 1, includeKeys);
     return;
   }
   if (value && typeof value === "object") {
-    for (const entry of Object.values(value as Record<string, unknown>)) collectJsonStrings(entry, out, depth + 1);
+    for (const [key, entry] of Object.entries(value)) {
+      if (includeKeys && key) out.push(key);
+      collectJsonStrings(entry, out, depth + 1, includeKeys);
+    }
   }
 }
 
@@ -306,11 +310,13 @@ export async function filterPiiJsonStringsRequest(
   request: IncomingMessage,
   botId: string,
   pii: PiiProxy,
-  maxBytes = ALOOK_DOC_MAX_BYTES + 64 * 1024,
+  checkArgumentKeys: boolean,
 ): Promise<{ body: Buffer; bodyObj: Record<string, unknown>; triggeredFilters: { id: string; name: string }[] }> {
-  const rawObj = await readJson(request, maxBytes);
+  const rawObj = await readJson(request, ALOOK_DOC_MAX_BYTES + 64 * 1024);
   const strings: string[] = [];
-  collectJsonStrings(rawObj, strings);
+  for (const [field, entry] of Object.entries(rawObj)) {
+    collectJsonStrings(entry, strings, 1, checkArgumentKeys && field === "arguments");
+  }
   await checkTextsForPii(pii, botId, strings);
   return { body: Buffer.from(JSON.stringify(rawObj), "utf8"), bodyObj: rawObj, triggeredFilters: [] };
 }
@@ -323,10 +329,11 @@ export async function filterPiiScreenStepRequest(
   botId: string,
   pii: PiiProxy,
 ): ReturnType<typeof filterPiiJsonStringsRequest> {
-  const rawObj = await readJson(request, SCREEN_STEP_MAX_BYTES);
-  const { picture: _picture, ...text } = rawObj;
+  const parsed = ScreenStepRequestSchema.safeParse(await readJson(request, SCREEN_STEP_MAX_BYTES));
+  if (!parsed.success) throw new PiiError("PII_INVALID_REQUEST");
+  const { picture: _picture, ...text } = parsed.data;
   const strings: string[] = [];
   collectJsonStrings(text, strings);
   await checkTextsForPii(pii, botId, strings);
-  return { body: Buffer.from(JSON.stringify(rawObj), "utf8"), bodyObj: rawObj, triggeredFilters: [] };
+  return { body: Buffer.from(JSON.stringify(parsed.data), "utf8"), bodyObj: parsed.data, triggeredFilters: [] };
 }
