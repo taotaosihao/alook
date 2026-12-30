@@ -12,11 +12,15 @@ import {
   StartupCommandSchema,
   PhonePreviewCommandSchema,
   PhoneToolCommandSchema,
+  TerminalFilesCommandSchema,
+  TerminalInputCommandSchema,
   TerminalPreviewCommandSchema,
   MeetingCommandSchema,
   LookupCommandSchema,
   type PhonePreviewCommand,
   type PhoneToolCommand,
+  type TerminalFilesCommand,
+  type TerminalInputCommand,
   type TerminalPreviewCommand,
   type MeetingCommand,
   type LookupCommand,
@@ -168,6 +172,8 @@ export async function handleMachineControlFetch(
       .or(PhonePreviewCommandSchema)
       .or(PhoneToolCommandSchema)
       .or(TerminalPreviewCommandSchema)
+      .or(TerminalInputCommandSchema)
+      .or(TerminalFilesCommandSchema)
       .or(MeetingCommandSchema)
       .or(LookupCommandSchema)
       .safeParse(input.ok ? input.value : null)
@@ -574,6 +580,8 @@ const TUNNEL_CAPABILITIES = {
   "machine:phone_preview": "phonePreview",
   "machine:phone_tool": "phoneControl",
   "machine:terminal_preview": "terminalPreview",
+  "machine:terminal_input": "terminalPreview",
+  "machine:terminal_files": "terminalPreview",
   "machine:meeting": "meetings",
   "machine:lookup": "lookups",
   "machine:tunnel_req": "remoteClones",
@@ -592,7 +600,7 @@ function frameType(body: string): unknown {
 
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | MeetingCommand | LookupCommand,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | TerminalInputCommand | TerminalFilesCommand | MeetingCommand | LookupCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {

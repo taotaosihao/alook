@@ -12,11 +12,14 @@ export type FileSaveResult =
   | { status: "cancelled" }
   | { status: "error"; code?: "busy"; message: string }
 
+export type FileSaveProgress = { received: number; total: number | null }
+
 export type AttachmentFetchOptions = {
   signal?: AbortSignal
   assertActive?: () => void
   authenticationAccount?: string
   onUnauthorized?: () => Promise<boolean>
+  onProgress?: (progress: FileSaveProgress) => void
 }
 
 type FileSource = {
@@ -125,7 +128,7 @@ function abortIfNeeded(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException("Cancelled", "AbortError")
 }
 
-async function browserSave(source: FileSource, signal?: AbortSignal): Promise<FileSaveResult> {
+async function browserSave(source: FileSource, signal?: AbortSignal, onProgress?: (progress: FileSaveProgress) => void): Promise<FileSaveResult> {
   if ((source.exactSize !== null && source.exactSize > FILE_SAVE_MAX_BYTES)
     || (source.minSize !== null && source.minSize > FILE_SAVE_MAX_BYTES)) {
     throw new Error("File too large")
@@ -133,6 +136,7 @@ async function browserSave(source: FileSource, signal?: AbortSignal): Promise<Fi
   const reader = source.stream.getReader()
   const parts: Uint8Array<ArrayBuffer>[] = []
   let bytes = 0
+  const total = source.exactSize ?? source.minSize
   const onAbort = () => { void reader.cancel().catch(() => undefined) }
   signal?.addEventListener("abort", onAbort, { once: true })
   try {
@@ -144,6 +148,7 @@ async function browserSave(source: FileSource, signal?: AbortSignal): Promise<Fi
       bytes += part.value.byteLength
       if (!Number.isSafeInteger(bytes) || bytes > FILE_SAVE_MAX_BYTES) throw new Error("File too large")
       parts.push(new Uint8Array(part.value))
+      onProgress?.({ received: bytes, total })
     }
   } finally {
     signal?.removeEventListener("abort", onAbort)
@@ -173,7 +178,7 @@ async function browserSave(source: FileSource, signal?: AbortSignal): Promise<Fi
   }
 }
 
-async function nativeSave(source: FileSource, signal?: AbortSignal): Promise<FileSaveResult> {
+async function nativeSave(source: FileSource, signal?: AbortSignal, onProgress?: (progress: FileSaveProgress) => void): Promise<FileSaveResult> {
   if ((source.exactSize !== null && source.exactSize > FILE_SAVE_MAX_BYTES)
     || (source.minSize !== null && source.minSize > FILE_SAVE_MAX_BYTES)) {
     throw new Error("File too large")
@@ -184,6 +189,7 @@ async function nativeSave(source: FileSource, signal?: AbortSignal): Promise<Fil
   let completed = false
   let bytes = 0
   let sequence = 0
+  const total = source.exactSize ?? source.minSize
   const cancelNative = () => tauriInvoke("file_save_cancel", { attemptId }).catch(() => undefined)
   const onAbort = () => { void reader.cancel().catch(() => undefined); if (begun) void cancelNative() }
   signal?.addEventListener("abort", onAbort, { once: true })
@@ -214,6 +220,7 @@ async function nativeSave(source: FileSource, signal?: AbortSignal): Promise<Fil
         }
         bytes = next
         sequence += 1
+        onProgress?.({ received: bytes, total })
       }
     }
     if (source.exactSize !== null && bytes !== source.exactSize) throw new Error("Length mismatch")
@@ -240,10 +247,10 @@ async function nativeSave(source: FileSource, signal?: AbortSignal): Promise<Fil
   }
 }
 
-async function saveSource(source: FileSource, signal?: AbortSignal): Promise<FileSaveResult> {
+async function saveSource(source: FileSource, signal?: AbortSignal, onProgress?: (progress: FileSaveProgress) => void): Promise<FileSaveResult> {
   try {
     abortIfNeeded(signal)
-    return await (isTauri() ? nativeSave(source, signal) : browserSave(source, signal))
+    return await (isTauri() ? nativeSave(source, signal, onProgress) : browserSave(source, signal, onProgress))
   } catch (error) {
     return signal?.aborted ? { status: "cancelled" } : normalizedError(error)
   }
@@ -283,7 +290,7 @@ export async function downloadUrl(url: string, name: string, options: Attachment
       exactSize: null,
       minSize,
       stream: response.body,
-    }, options.signal)
+    }, options.signal, options.onProgress)
     options.assertActive?.()
     return result
   } catch (error) {

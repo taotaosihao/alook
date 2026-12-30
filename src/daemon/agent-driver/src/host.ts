@@ -30,11 +30,17 @@ export {
   type ClaudeSshTuiAutoAcceptMode, type ClaudeSshTuiConfig, type ClaudeSshTuiPermissionMode,
 } from "./adapters/claude-ssh-tui/index.js";
 export {
-  createSshFileBridge, extractOutboundFileMarkers, MAX_SSH_ATTACHMENT_BYTES,
+  createSshFileBridge, extractOutboundFileMarkers, MAX_SSH_ATTACHMENT_BYTES, MAX_SSH_CHUNK_BYTES,
   MAX_SSH_ATTACHMENTS_PER_TURN, resolveWorkspaceRelativePath, sanitizeAttachmentFilename,
-  type SshFileBridge,
+  type SshFileBridge, type WorkspaceFileChunk, type WorkspaceFileStat,
 } from "./adapters/claude-ssh-tui/ssh-files.js";
-export { readSshTuiScreen, type SshTuiScreenSource } from "./adapters/claude-ssh-tui/terminal-screen.js";
+export {
+  readSshTuiScreen,
+  sendSshTuiInput,
+  type SendTerminalInputOptions,
+  type SshTuiScreenSource,
+  type TmuxInputKey,
+} from "./adapters/claude-ssh-tui/terminal-screen.js";
 
 export function probeSshTuiHost(binding?: {
   readonly sshTarget: string;

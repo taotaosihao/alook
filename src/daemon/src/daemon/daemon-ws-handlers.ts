@@ -131,7 +131,7 @@ export interface RegisterDaemonWsHandlersDeps {
   getFollowWatchdog: () => ChannelFollowWatchdog | null;
   getManager?: () => AgentProcessManager | null;
   getLocalClones?: () => DaemonLocalClonesRuntime | null;
-  sshTuiTerminals: Pick<SshTuiTerminals, "preview">;
+  sshTuiTerminals: Pick<SshTuiTerminals, "preview"> & Partial<Pick<SshTuiTerminals, "listFiles" | "readFile" | "statFile" | "readFileChunk" | "sendInput">>;
   meetings: Pick<MeetingSessions, "wake">;
   lookups: Pick<CallLookups, "answer">;
   onBotRemoved?: (agentId: string) => void;
@@ -228,6 +228,56 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
       }
       void deps.sshTuiTerminals.preview(command.botUserId, command.channel)
         .then((terminalPreview) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalPreview }));
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:terminal_input") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      if (!opts.ownerUserId || command.ownerUserId !== opts.ownerUserId || command.machineId !== selfMachineId) {
+        channel.reportMachineTunnelRes({ ...reply, status: 403, error: "This terminal belongs to another account or machine." });
+        return WS_CONTROL_COMMAND_CONSUMED;
+      }
+      const task = deps.sshTuiTerminals.sendInput?.(command.botUserId, command.channel, {
+        ...(command.text !== undefined ? { text: command.text } : {}),
+        ...(command.key !== undefined ? { key: command.key } : {}),
+        ...(command.submit !== undefined ? { submit: command.submit } : {}),
+      }) ?? Promise.resolve({ state: "unreachable" as const });
+      void task.then((terminalInput) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalInput }));
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:terminal_files") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      if (!opts.ownerUserId || command.ownerUserId !== opts.ownerUserId || command.machineId !== selfMachineId) {
+        channel.reportMachineTunnelRes({ ...reply, status: 403, error: "These files belong to another account or machine." });
+        return WS_CONTROL_COMMAND_CONSUMED;
+      }
+      const uploadDeviceFile = async ({ filename, data, sha256 }: { readonly filename: string; readonly data: Buffer; readonly sha256: string }) => {
+        const safeName = filename.replace(/[\\/]/g, "_").slice(0, 200) || "file.bin";
+        const uploadUrl = `${opts.serverUrl.replace(/\/+$/, "")}/api/device-files/send?target=web&name=${encodeURIComponent(safeName)}&sha256=${encodeURIComponent(sha256)}`;
+        const res = await fetch(uploadUrl, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${opts.machineKey}`,
+            "content-type": "application/octet-stream",
+            "content-length": String(data.byteLength),
+          },
+          body: new Uint8Array(data),
+          signal: deps.stopSignal,
+        });
+        if (!res.ok) {
+          throw new Error(`device file upload failed (${res.status})`);
+        }
+        const json = (await res.json()) as { file?: { id?: string } };
+        if (!json.file?.id) throw new Error("device file upload returned no id");
+        return json.file.id;
+      };
+      const task = command.action === "list"
+        ? (deps.sshTuiTerminals.listFiles?.(command.botUserId, command.channel, command.path) ?? Promise.resolve({ state: "unreachable" as const }))
+        : command.action === "stat"
+          ? (deps.sshTuiTerminals.statFile?.(command.botUserId, command.channel, command.path ?? "") ?? Promise.resolve({ state: "unreachable" as const }))
+          : command.action === "read_chunk"
+            ? (deps.sshTuiTerminals.readFileChunk?.(command.botUserId, command.channel, command.path ?? "", command.offset ?? 0, command.length) ?? Promise.resolve({ state: "unreachable" as const }))
+            : (deps.sshTuiTerminals.readFile?.(command.botUserId, command.channel, command.path ?? "", uploadDeviceFile) ?? Promise.resolve({ state: "unreachable" as const }));
+      void task.then((terminalFiles) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalFiles }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type === "machine:meeting" || command.type === "machine:lookup") {

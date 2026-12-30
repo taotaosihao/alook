@@ -11,9 +11,34 @@ import {
 import type { SshTransport } from "./ssh-transport.js";
 
 const DEFAULT_PASTE_ENTER_DELAY_MS = 150;
+const POST_INPUT_CAPTURE_DELAY_MS = 80;
 const CAPTURE_LINES = 35;
 const SCREEN_HISTORY_LINES = 100;
 const NO_SESSION_EXIT = 3;
+
+export const ALLOWED_TERMINAL_INPUT_KEYS = [
+  "Enter",
+  "Escape",
+  "C-c",
+  "C-d",
+  "C-l",
+  "Tab",
+  "BTab",
+  "Up",
+  "Down",
+  "Left",
+  "Right",
+  "BSpace",
+  "Space",
+] as const;
+export type TmuxInputKey = (typeof ALLOWED_TERMINAL_INPUT_KEYS)[number];
+const ALLOWED_KEY_SET = new Set<string>(ALLOWED_TERMINAL_INPUT_KEYS);
+
+export interface SendTerminalInputOptions {
+  readonly text?: string;
+  readonly key?: TmuxInputKey;
+  readonly submit?: boolean;
+}
 
 export interface EnsureSessionOptions {
   readonly sessionName: string;
@@ -31,8 +56,9 @@ export class RemoteTmuxController {
   ) {}
 
   async hasSession(sessionName: string): Promise<boolean> {
-    const session = assertSafeTmuxSession(sessionName);
-    const res = await this.ssh.exec(`tmux has-session -t ${shellQuotePosix(session)} 2>/dev/null`);
+    const clean = sessionName.startsWith("=") ? sessionName.slice(1) : sessionName;
+    assertSafeTmuxSession(clean);
+    const res = await this.ssh.exec(`tmux has-session -t ${shellQuotePosix(sessionName)} 2>/dev/null`);
     return res.code === 0;
   }
 
@@ -75,12 +101,46 @@ export class RemoteTmuxController {
     await this.sendKey(session, "Enter");
   }
 
-  async sendKey(sessionName: string, key: "Enter" | "C-c" | "1" | "2" | "Escape"): Promise<void> {
+  async sendKey(sessionName: string, key: TmuxInputKey | "1" | "2"): Promise<void> {
     const session = assertSafeTmuxSession(sessionName);
+    if (key !== "1" && key !== "2" && !ALLOWED_KEY_SET.has(key)) {
+      throw new Error(`Unsupported tmux key: ${String(key)}`);
+    }
     const res = await this.ssh.exec(`tmux send-keys -t ${shellQuotePosix(session)} ${key}`, { timeoutMs: 10_000 });
     if (res.code !== 0) {
       throw new Error(`Failed to send key ${key} to tmux ${session}: ${res.stderr.trim() || `exit ${res.code}`}`);
     }
+  }
+
+  /** Sends text (safely pasted via tmux buffer) and/or an allowlisted key, then captures the updated screen. Returns null when no session exists. */
+  async sendInput(sessionName: string, input: SendTerminalInputOptions): Promise<string | null> {
+    const session = assertSafeTmuxSession(sessionName);
+    const exists = await this.hasSession(`=${session}`);
+    if (!exists) return null;
+    const qSession = shellQuotePosix(session);
+    if (input.text !== undefined && input.text.length > 0) {
+      const bufName = shellQuotePosix(`in-${session}`);
+      const loadRes = await this.ssh.exec(
+        `tmux load-buffer -b ${bufName} - && tmux paste-buffer -p -d -b ${bufName} -t ${qSession}`,
+        { stdin: input.text, timeoutMs: 15_000 },
+      );
+      if (loadRes.code !== 0) {
+        throw new Error(`Failed to paste input into tmux ${session}: ${loadRes.stderr.trim() || `exit ${loadRes.code}`}`);
+      }
+      if (input.submit) {
+        if (this.pasteEnterDelayMs > 0) {
+          await delay(this.pasteEnterDelayMs);
+        }
+        await this.sendKey(session, "Enter");
+      }
+    }
+    if (input.key !== undefined) {
+      await this.sendKey(session, input.key);
+    }
+    if (POST_INPUT_CAPTURE_DELAY_MS > 0 && this.pasteEnterDelayMs > 0) {
+      await delay(POST_INPUT_CAPTURE_DELAY_MS);
+    }
+    return this.captureScreen(session);
   }
 
   async capturePane(sessionName: string, lines = CAPTURE_LINES): Promise<string> {

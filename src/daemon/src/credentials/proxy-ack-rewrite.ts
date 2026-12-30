@@ -169,7 +169,7 @@ export async function prepareRequestBodyAndAckState(params: {
       } else {
         const filtered = matched.requestTransform === "piiScreenStep"
           ? await filterPiiScreenStepRequest(req, piiSubjectId, piiProxy)
-          : await filterPiiJsonStringsRequest(req, piiSubjectId, piiProxy);
+          : await filterPiiJsonStringsRequest(req, piiSubjectId, piiProxy, matched.spec.id === "machines.phoneTool");
         filteredBody = filtered.body;
         piiTriggeredFilters = filtered.triggeredFilters;
         if (

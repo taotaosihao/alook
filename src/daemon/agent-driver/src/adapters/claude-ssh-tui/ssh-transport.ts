@@ -98,8 +98,8 @@ export function createSshTransport(
   const runProcess = (args: string[], opts?: SshSpawnOptions): Promise<SshExecResult> => {
     return new Promise((resolve, reject) => {
       const proc = spawn("ssh", args, { cwd: localCwd, env: localEnv, shell: false });
-      const stdoutChunks: string[] = [];
-      const stderrChunks: string[] = [];
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
       let settled = false;
       const timer = opts?.timeoutMs
         ? setTimeout(() => {
@@ -116,11 +116,16 @@ export function createSshTransport(
         if (settled) return;
         settled = true;
         if (timer) clearTimeout(timer);
-        resolve({ code, signal, stdout: stdoutChunks.join(""), stderr: stderrChunks.join("") });
+        resolve({
+          code,
+          signal,
+          stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+          stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        });
       };
 
-      proc.stdout?.on("data", (chunk) => stdoutChunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8")));
-      proc.stderr?.on("data", (chunk) => stderrChunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8")));
+      proc.stdout?.on("data", (chunk) => stdoutChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+      proc.stderr?.on("data", (chunk) => stderrChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
       const handle: SshCommandProcess = proc;
       handle.on("error", (err) => {
         if (settled) return;
@@ -129,7 +134,6 @@ export function createSshTransport(
         reject(err instanceof Error ? err : new Error(String(err)));
       });
       handle.on("close", (code, signal) => finish(code, signal));
-      handle.on("exit", (code, signal) => finish(code, signal));
 
       if (proc.stdin) {
         const stdin = proc.stdin as { write(chunk: string): unknown; end?: () => unknown };

@@ -3,7 +3,8 @@
 import type { ReactNode } from "react"
 import type { Element, Root } from "hast"
 import type { Plugin } from "unified"
-import { Check, FileText } from "@/components/icons/lucide"
+import { Check, Download, FileText, Loader2 } from "@/components/icons/lucide"
+import { useRemoteFileOpener } from "@/components/community/terminal/remote-file-context"
 import { useCopyFeedback } from "@/hooks/community/use-message-block-actions"
 import { useT } from "@/lib/i18n"
 
@@ -68,7 +69,9 @@ export function LocalFileLinkPill({
 }: Record<string, unknown> & { children?: ReactNode }) {
   const t = useT()
   const { copied, copyText } = useCopyFeedback()
+  const remoteOpener = useRemoteFileOpener()
   const filePath = typeof props["data-file-path"] === "string" ? props["data-file-path"] : ""
+  const isDownloading = Boolean(remoteOpener && filePath && remoteOpener.downloadingPath === filePath)
   const displayLabel =
     typeof children === "string"
       ? !children.trim() || FILE_SCHEME_RE.test(children)
@@ -81,21 +84,32 @@ export function LocalFileLinkPill({
       type="button"
       data-local-file-link=""
       data-copied={copied ? "true" : undefined}
-      title={copied ? t("chat.ref.copiedPath", { path: filePath }) : filePath || undefined}
+      title={remoteOpener && filePath ? t("chat.terminal.fileOpenAria", { path: filePath }) : copied ? t("chat.ref.copiedPath", { path: filePath }) : filePath || undefined}
       aria-label={
-        copied
-          ? t("chat.ref.copiedPathAria", { path: filePath })
-          : filePath
-            ? t("chat.ref.copyPathAria", { path: filePath })
-            : t("chat.ref.localFile")
+        remoteOpener && filePath
+          ? t("chat.terminal.fileOpenAria", { path: filePath })
+          : copied
+            ? t("chat.ref.copiedPathAria", { path: filePath })
+            : filePath
+              ? t("chat.ref.copyPathAria", { path: filePath })
+              : t("chat.ref.localFile")
       }
       onClick={(event) => {
         event.stopPropagation()
-        if (filePath) void copyText(filePath)
+        if (!filePath) return
+        if (remoteOpener) {
+          void remoteOpener.openRemoteFile(filePath)
+        } else {
+          void copyText(filePath)
+        }
       }}
       className="local-file-link-pill inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-border/75 bg-muted/65 px-1.5 py-0.5 align-baseline font-mono text-xs leading-snug text-foreground/90 transition-colors hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {copied ? (
+      {isDownloading ? (
+        <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+      ) : remoteOpener && filePath ? (
+        <Download className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : copied ? (
         <Check className="size-3 shrink-0 text-(--status-online)" aria-hidden="true" />
       ) : (
         <FileText className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />

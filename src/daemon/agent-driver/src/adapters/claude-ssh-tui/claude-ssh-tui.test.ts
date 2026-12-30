@@ -248,6 +248,12 @@ describe("claude-ssh-tui popup detector", () => {
     expect(isDangerousRootCommand("DROP DATABASE prod", ["drop\\s+database"])).toBeTruthy();
 
     expect(classifyClaudeTuiScreen("Select login method\n1. Claude account with subscription").kind).toBe("auth_required");
+    expect(classifyClaudeTuiScreen([
+      "● Artifact(quickstart)",
+      "  ⎿ Error: Artifacts need a claude.ai login. Then run /login and select \"Claude account with subscription\".",
+      "❯ ",
+      "  ⏵⏵ accept edits on (shift+tab to cycle)",
+    ].join("\n")).kind).toBe("none");
     expect(classifyClaudeTuiScreen("Do you trust the files in this folder?\n❯ 1. Yes, proceed").kind).toBe("workspace_trust");
     expect(classifyClaudeTuiScreen("Use arrow keys to navigate and select an answer\nSubmit answers").kind).toBe("ask_user_question");
     expect(classifyClaudeTuiScreen("Ready.\n> ").kind).toBe("none");
@@ -551,5 +557,123 @@ describe("ClaudeSshTuiLane orchestration", () => {
     expect(lane.currentSessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     expect(launchCmds.some((c) => c.includes("ssh-tui-standby"))).toBe(false);
     await lane.stop({ reason: "owner_request" });
+  });
+
+  it("RemoteTmuxController.sendInput pastes text safely, sends allowlisted keys, and returns null when idle", async () => {
+    const calls: Array<{ cmd: string; stdin?: string }> = [];
+    let sessionAlive = true;
+    const transport: SshTransport = {
+      async exec(remoteCommand, opts): Promise<SshExecResult> {
+        calls.push({ cmd: remoteCommand, stdin: opts?.stdin });
+        if (remoteCommand.startsWith("tmux has-session")) {
+          if (remoteCommand.includes("capture-pane")) {
+            return sessionAlive
+              ? { code: 0, signal: null, stdout: "❯ updated screen\n", stderr: "" }
+              : { code: 3, signal: null, stdout: "", stderr: "" };
+          }
+          return { code: sessionAlive ? 0 : 1, signal: null, stdout: "", stderr: "" };
+        }
+        return { code: 0, signal: null, stdout: "", stderr: "" };
+      },
+      spawnStream: () => createFakeTailProcess(),
+      async closeControlMaster() {},
+    };
+    const { RemoteTmuxController } = await import("./tmux-controller.js");
+    const tmux = new RemoteTmuxController(transport, 0);
+
+    const screen = await tmux.sendInput("s-abc12345", { text: "/status && echo 中文", submit: true });
+    expect(screen).toBe("❯ updated screen\n");
+    expect(calls.some((c) => c.cmd.includes("load-buffer") && c.stdin === "/status && echo 中文")).toBe(true);
+    expect(calls.some((c) => c.cmd.includes("send-keys") && c.cmd.endsWith("Enter"))).toBe(true);
+
+    calls.length = 0;
+    const keyScreen = await tmux.sendInput("s-abc12345", { key: "C-c" });
+    expect(keyScreen).toBe("❯ updated screen\n");
+    expect(calls.some((c) => c.cmd.includes("send-keys") && c.cmd.endsWith("C-c"))).toBe(true);
+
+    sessionAlive = false;
+    await expect(tmux.sendInput("s-abc12345", { key: "Escape" })).resolves.toBeNull();
+  });
+
+  it("createSshTransport waits for close so stdout chunks arriving after exit are not truncated, and pullFromWorkspace verifies byte size", async () => {
+    const { EventEmitter } = await import("node:events");
+    const { createSshTransport } = await import("./ssh-transport.js");
+    const { createSshFileBridge } = await import("./ssh-files.js");
+
+    const fullPayload = Buffer.alloc(128 * 1024, 0x61);
+    const fullB64 = fullPayload.toString("base64");
+    const half = Math.floor(fullB64.length / 2);
+
+    const transport = createSshTransport(
+      { sshTarget: "user@host", controlDir: "/tmp/alook-ssh-test" },
+      {
+        spawn: () => {
+          const proc = new EventEmitter() as SshCommandProcess;
+          const stdout = new EventEmitter();
+          const stderr = new EventEmitter();
+          Object.assign(proc, {
+            pid: 99999,
+            stdout,
+            stderr,
+            stdin: { write: () => true, end: () => undefined },
+            kill: () => true,
+          });
+          queueMicrotask(() => {
+            stdout.emit("data", Buffer.from(`SIZE:${fullPayload.byteLength}\n${fullB64.slice(0, half)}`));
+            proc.emit("exit", 0, null);
+            setTimeout(() => {
+              stdout.emit("data", Buffer.from(fullB64.slice(half)));
+              proc.emit("close", 0, null);
+            }, 10);
+          });
+          return proc;
+        },
+      },
+    );
+
+    const bridge = createSshFileBridge({ sshTarget: "user@host", remoteCwd: "/work", transport });
+    const pulled = await bridge.pullFromWorkspace("big.txt");
+    expect(pulled.data.byteLength).toBe(fullPayload.byteLength);
+    expect(pulled.data.equals(fullPayload)).toBe(true);
+
+    const truncatedBridge = createSshFileBridge({
+      sshTarget: "user@host",
+      remoteCwd: "/work",
+      transport: {
+        async exec() {
+          return { code: 0, signal: null, stdout: `SIZE:100\n${Buffer.from("short").toString("base64")}\n`, stderr: "" };
+        },
+        spawnStream: () => createFakeTailProcess(),
+        async closeControlMaster() {},
+      },
+    });
+    await expect(truncatedBridge.pullFromWorkspace("short.txt")).rejects.toThrow(/truncated/);
+
+    const chunkedBridge = createSshFileBridge({
+      sshTarget: "user@host",
+      remoteCwd: "/work",
+      transport: {
+        async exec(remoteCommand) {
+          if (remoteCommand.includes("'ino'")) {
+            return { code: 0, signal: null, stdout: JSON.stringify({ size: 100_000_000, mtimeMs: 1700000000000, ino: 42 }) + "\n", stderr: "" };
+          }
+          const slice = Buffer.from("chunk-payload");
+          return {
+            code: 0,
+            signal: null,
+            stdout: `${JSON.stringify({ totalSize: 100_000_000, mtimeMs: 1700000000000, length: slice.byteLength })}\n${slice.toString("base64")}`,
+            stderr: "",
+          };
+        },
+        spawnStream: () => createFakeTailProcess(),
+        async closeControlMaster() {},
+      },
+    });
+    const stat = await chunkedBridge.statWorkspaceFile!("huge.bin");
+    expect(stat).toMatchObject({ filename: "huge.bin", size: 100_000_000, etag: "42-100000000-1700000000000" });
+    const chunk = await chunkedBridge.readWorkspaceChunk!("huge.bin", 65536, 13);
+    expect(chunk.offset).toBe(65536);
+    expect(chunk.data.toString("utf8")).toBe("chunk-payload");
+    await expect(chunkedBridge.statWorkspaceFile!("../etc/passwd")).rejects.toThrow(/outside remoteCwd/);
   });
 });

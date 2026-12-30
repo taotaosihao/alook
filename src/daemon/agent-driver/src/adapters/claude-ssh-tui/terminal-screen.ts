@@ -1,6 +1,8 @@
 import { neutralTmuxSessionName } from "./config.js";
 import { createSshTransport, type SshTransport } from "./ssh-transport.js";
-import { RemoteTmuxController } from "./tmux-controller.js";
+import { RemoteTmuxController, type SendTerminalInputOptions } from "./tmux-controller.js";
+
+export type { SendTerminalInputOptions, TmuxInputKey } from "./tmux-controller.js";
 
 export interface SshTuiScreenSource {
   readonly sshTarget: string;
@@ -16,4 +18,14 @@ export function readSshTuiScreen(
   transport: SshTransport = createSshTransport(source),
 ): Promise<string | null> {
   return new RemoteTmuxController(transport).captureScreen(source.remoteTmuxSession?.trim() || neutralTmuxSessionName(launchId));
+}
+
+/** Sends interactive text or an allowlisted key to the tmux session of `launchId`, returning the updated screen or null if idle. */
+export function sendSshTuiInput(
+  source: SshTuiScreenSource,
+  launchId: string,
+  input: SendTerminalInputOptions,
+  transport: SshTransport = createSshTransport(source),
+): Promise<string | null> {
+  return new RemoteTmuxController(transport).sendInput(source.remoteTmuxSession?.trim() || neutralTmuxSessionName(launchId), input);
 }

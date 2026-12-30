@@ -22,6 +22,7 @@ export function isCommunityMediaReadRequest(request: Request): boolean {
     || /^\/api\/community\/meetings\/[^/]+\/pictures\/[^/]+$/.test(path)
     || /\/channels\/[^/]+\/attachments\/[^/]+(?:\/thumbnail)?$/.test(path)
     || /^\/api\/community\/machines\/self\/local-clones\/attachments\/[^/]+$/.test(path)
+    || /^\/api\/community\/bots\/[^/]+\/terminal-files\/download$/.test(path)
   )
 }
 
