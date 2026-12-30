@@ -162,13 +162,15 @@ Claude 的 OpenAI 兼容接口会忽略 `reasoning_effort`，目前不适合用�
 
 ### 决策模型（可选，代打电话时判断意图）
 
-代打电话时，有人开口后要先判断意思：接着说、让对方说完、安静等，还是回应。不设置时，由快模型在想下一句的同一次请求里判断。设置后，决策模型和快模型同时问：决策模型说不用回应就立即照办，并取消快模型那次请求；说要回应就用快模型写的话。决策模型出错或超过 1.5 秒，按快模型的判断。
+代打电话时，有人开口后要先判断意思：接着说、让对方说完、安静等，还是回应。不设置时，由快模型在想下一句的同一次请求里判断。设置后，决策模型和快模型同时问：决策模型有七成以上把握说不用回应，就立即照办，并取消快模型那次请求；其余情况，包括出错或超过 1.5 秒，都按快模型的结果。
 
-- `CALL_DECISION_MODEL`：模型名，设了才启用。只输出一个词，选延迟最低的小模型，并关闭推理。
-- `CALL_DECISION_BASE_URL`、`CALL_DECISION_API_KEY`：用另一家服务时两项都要设。都不设就沿用 `CALL_QUICK_*` 的地址和密钥。
-- `CALL_DECISION_OPTIONS`：可选，附加到请求的 JSON，不沿用快模型的。
+接口是 [System One](https://docs.typesafe.ai/api/system-one) 的 `choice`：给出几个选项，模型选一个并返回每项的概率，不生成文字。聊天模型不能用在这里。三项都要设：
 
-它收到这个电话要办的事、最近 8 句对话和正在说的话，收不到「可以告诉对方的信息」。只设在 `ws-do`。服务端日志 `phone_words_weighed` 记下每次由哪个模型判断、结果和耗时，方便比较。
+- `CALL_DECISION_URL`：完整地址。例如 TypeSafe 的 `https://api.typesafe.ai/v1/systemone`、[OpenRouter](https://openrouter.ai/docs/guides/features/decisions) 的 `https://openrouter.ai/api/v1/decisions`，或自己用 vLLM、SGLang、Ollama 开的 `/v1/systemone`。
+- `CALL_DECISION_API_KEY`：该服务的密钥。自己的服务不用密钥时，随便填一个词。
+- `CALL_DECISION_MODEL`：模型名，例如 TypeSafe 的 `jev-1.16.0`。写固定版本号，免得判断随升级变化。
+
+它收到这个电话要办的事、最近 8 句对话和正在说的话，收不到「可以告诉对方的信息」。只设在 `ws-do`。服务端日志 `phone_words_judged` 记下它每次的选择、概率和耗时，`phone_words_weighed` 记下最后按谁的、结果和总耗时，都不含说话内容。
 
 ### 语音识别（开启长连接）和朗读
 

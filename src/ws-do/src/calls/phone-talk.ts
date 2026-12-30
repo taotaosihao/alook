@@ -40,6 +40,8 @@ const MAX_MURMUR_LETTERS = 12
 const MURMUR_MS = 2_000
 /** Whoever has not finished their sentence gets this much quiet to go on. */
 const MORE_MS = 4_000
+/** Less likely than this, the decision model is only guessing, and what the quick model says counts. */
+const SURE = 0.7
 
 const phrases = {
   "zh-CN": {
@@ -227,10 +229,14 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     const enough = new AbortController()
     const asked = call.mayAsk() ? decidePhoneTurn(model, task, { language, history, moment, looking: lookup?.question }, AbortSignal.any([stop.signal, enough.signal])) : null
     // Both are asked at once, so that an answer comes as soon as with one.
-    const meaning = judged && call.judge && typeof moment === "object" ? await call.judge({ goal: task.goal, history, moment }, stop.signal) : null
-    if (meaning && meaning !== "answer") {
-      enough.abort()
-      return { state: meaning, say: "", judged: true }
+    if (judged && call.judge && typeof moment === "object") {
+      const begun = Date.now()
+      const meant = await call.judge({ goal: task.goal, history, moment }, stop.signal)
+      log.info("phone_words_judged", { meant: meant?.meaning ?? "unknown", probability: meant?.probability, ms: Date.now() - begun })
+      if (meant && meant.meaning !== "answer" && meant.probability >= SURE) {
+        enough.abort()
+        return { state: meant.meaning, say: "", judged: true }
+      }
     }
     const turn = await asked
     return turn && { ...turn, say: toSpokenText(turn.say, "") }

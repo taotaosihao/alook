@@ -137,30 +137,49 @@ it("reads what to say next on a phone call and who goes on", async () => {
   await expect(decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: "start" })).resolves.toBeNull()
 })
 
-it("has a decision model only when one is set, and never sends the quick model's key elsewhere", () => {
+it("has a decision model only when one is set up", () => {
+  const decision = { CALL_DECISION_URL: "https://decide.test/v1/systemone", CALL_DECISION_API_KEY: "own", CALL_DECISION_MODEL: "jev" }
   expect(getDecisionModel(env)).toBeNull()
-  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny" })).toEqual({ url: "https://model.test/v1/chat/completions", key: "key", model: "tiny", options: {} })
-  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny", CALL_DECISION_BASE_URL: "https://other.test/v1" })).toBeNull()
-  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny", CALL_DECISION_BASE_URL: "https://other.test/v1", CALL_DECISION_API_KEY: "own", CALL_DECISION_OPTIONS: '{"a":1}' })).toEqual({ url: "https://other.test/v1/chat/completions", key: "own", model: "tiny", options: { a: 1 } })
+  expect(getDecisionModel({ ...env, ...decision, CALL_DECISION_API_KEY: "" })).toBeNull()
+  expect(getDecisionModel({ ...env, ...decision })).toEqual({ url: "https://decide.test/v1/systemone", key: "own", model: "jev" })
 })
 
-it("judges words on the phone in one word", async () => {
-  const model = getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny" })!
+it("lets the decision model choose what words on the phone mean", async () => {
+  const model = { url: "https://decide.test/v1/systemone", key: "own", model: "jev" }
   const history = Array.from({ length: 20 }, (_, i) => ({ role: "user" as const, text: `Sentence ${i}.` }))
-  const judge = (text: string, during?: { line: string; said: string; ended?: true }) => {
-    const fetch = vi.fn().mockResolvedValue(new Response(events(text)))
+  const judge = async (answer: unknown, during?: { line: string; said: string; ended?: true }, status = 200) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ model: "jev", answers: { meaning: answer }, usage: { input_tokens: 300, output_tokens: 0 } }, { status }))
     vi.stubGlobal("fetch", fetch)
-    return judgePhoneWords(model, { goal: "Ask when they close", history, moment: { by: "user", words: "Right", during } }).then((meaning) => ({ meaning, sent: String(fetch.mock.calls[0]![1].body) }))
+    const meant = await judgePhoneWords(model, { goal: "Ask when they close", history, moment: { by: "user", words: "Right", during } })
+    const [url, init] = fetch.mock.calls[0]!
+    return { meant, url, init, body: JSON.parse(String(init.body)) }
   }
+  const choice = (name: string, probability = 0.9) => ({ type: "choice", choice: name, confidence: 0.8, probabilities: { [name]: probability } })
   const line = { line: "When do you close?", said: "When" }
-  const { meaning, sent } = await judge("**GO**", line)
-  expect(meaning).toBe("go")
-  expect(sent).toContain("Sentence 12.")
-  expect(sent).not.toContain("Sentence 11.")
-  expect((await judge("go", { ...line, ended: true })).meaning).toBe("wait")
-  expect((await judge("Answer.")).meaning).toBe("answer")
-  expect((await judge("MORE")).meaning).toBe("more")
-  expect((await judge("I think they agree")).meaning).toBeNull()
+
+  const { meant, url, init, body } = await judge(choice("no_interruption"), line)
+  expect(meant).toEqual({ meaning: "go", probability: 0.9 })
+  expect(url).toBe(model.url)
+  expect(init.headers.Authorization).toBe("Bearer own")
+  expect(body).toMatchObject({
+    model: "jev",
+    state: { task: "Ask when they close", assistant_line: { text: "When do you close?", spoken_so_far: "When" }, latest: { speaker: "Other person", words: "Right" } },
+    questions: { meaning: { type: "choice" } },
+  })
+  expect(body.state.call).toHaveLength(8)
+  expect(body.state.call[0]).toEqual({ speaker: "Other person", words: "Sentence 12." })
+  expect(Object.keys(body.questions.meaning.criteria)).toEqual(["needs_reply", "needs_time", "still_speaking", "no_interruption"])
+
+  // Once the line has ended there is nothing to go on with.
+  const ended = await judge(choice("no_interruption"), { ...line, ended: true })
+  expect(ended.meant).toBeNull()
+  expect(Object.keys(ended.body.questions.meaning.criteria)).toEqual(["needs_reply", "needs_time", "still_speaking"])
+  expect((await judge(choice("needs_reply"))).meant).toEqual({ meaning: "answer", probability: 0.9 })
+  expect((await judge(choice("needs_time", 0.4))).meant).toEqual({ meaning: "wait", probability: 0.4 })
+  expect((await judge(choice("still_speaking"))).meant).toEqual({ meaning: "more", probability: 0.9 })
+  expect((await judge(choice("something_else"))).meant).toBeNull()
+  expect((await judge({ type: "refusal" })).meant).toBeNull()
+  expect((await judge(choice("needs_reply"), undefined, 429)).meant).toBeNull()
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("away")))
   await expect(judgePhoneWords(model, { goal: "x", history: [], moment: { by: "user", words: "Right" } })).resolves.toBeNull()
 })
