@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decideReply, getQuickModel, solveQuestion, streamQuickAnswer } from "./call-model"
+import { decidePhoneTurn, decideReply, getQuickModel, reportPhoneCall, solveQuestion, streamQuickAnswer } from "./call-model"
 
 const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
@@ -109,4 +109,65 @@ it("answers a question from the live model, or leaves it to the bot", async () =
   }
   fetchModel.mockResolvedValueOnce(new Response("bad key", { status: 401 }))
   await expect(solveQuestion(model, "Coder", question)).resolves.toBeNull()
+})
+
+const phoneCall = { goal: "Ask for the opening hours", facts: "" }
+
+it("reads what to say next on a phone call and who goes on", async () => {
+  const turn = async (answer: string) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(events(answer))))
+    return decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: { by: "user", words: "Nine to five" } })
+  }
+  await expect(turn("TALK Nine to five, right?")).resolves.toEqual({ state: "talk", say: "Nine to five, right?" })
+  await expect(turn("DONE\nThank you, goodbye.")).resolves.toEqual({ state: "done", say: "Thank you, goodbye." })
+  await expect(turn("OWNER：请稍等。")).resolves.toEqual({ state: "owner", say: "请稍等。" })
+  await expect(turn("And on Sunday?")).resolves.toEqual({ state: "talk", say: "And on Sunday?" })
+  await expect(turn("**OWNER**\n请稍等。")).resolves.toEqual({ state: "owner", say: "请稍等。" })
+  await expect(turn("[DONE] 再见")).resolves.toEqual({ state: "done", say: "再见" })
+  await expect(turn("您好，请问几点关门？")).resolves.toEqual({ state: "talk", say: "您好，请问几点关门？" })
+  await expect(turn("Talking to the owner is better.")).resolves.toEqual({ state: "talk", say: "Talking to the owner is better." })
+  await expect(turn("DONE")).resolves.toEqual({ state: "done", say: "" })
+  await expect(turn("TALK")).resolves.toBeNull()
+  await expect(turn("WAIT\n(they are talking)")).resolves.toEqual({ state: "wait", say: "" })
+  await expect(turn("Wait, is that on Sunday too?")).resolves.toEqual({ state: "talk", say: "Wait, is that on Sunday too?" })
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
+  await expect(decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: "start" })).resolves.toBeNull()
+})
+
+it("keeps a long phone report whole, and says so when it cannot be read", async () => {
+  const report = { confirmed: Array.from({ length: 10 }, (_, i) => ({ question: `Question ${i} ${"x".repeat(80)}`, answer: "Nine", quote: "We open from nine." })), open: [], owner: [] }
+  const turns = [{ role: "user" as const, text: "We open from nine." }]
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(events(JSON.stringify(report)))))
+  await expect(reportPhoneCall(getQuickModel(env)!, phoneCall, { language: "en-US", turns })).resolves.toEqual(report)
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(events("I cannot do that."))))
+  await expect(reportPhoneCall(getQuickModel(env)!, phoneCall, { language: "en-US", turns })).resolves.toBeNull()
+})
+
+it.each([
+  ["可以", "不可以", false],
+  ["四点", "不是四点，五点", false],
+  ["四点半", "不，四点半", true],
+  ["可以", "不可以？哦，可以", true],
+  ["I can", "I can't do that", false],
+  ["no", "I know", false],
+  ["possible", "that is not possible", false],
+  ["Four is fine", "No, four is fine", true],
+  ["下午4点", "下午四点可以", true],
+  ["四十五块", "一共45块", true],
+  ["１６点", "16点关门", true],
+  ["", "好", false],
+])("takes %s as said in %s: %s", async (quote, text, said) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(events(JSON.stringify({ confirmed: [{ question: "Q", answer: "A", quote }], open: [], owner: [] })))))
+  await expect(reportPhoneCall(getQuickModel(env)!, phoneCall, { language: "zh-CN", turns: [{ role: "user", text }] }))
+    .resolves.toEqual(said ? { confirmed: [{ question: "Q", answer: "A", quote: text }], open: [], owner: [] } : { confirmed: [], open: ["Q"], owner: [] })
+})
+
+it("keeps the rest of a report when single entries are odd, and joins an answer that came in two pieces", async () => {
+  const written = { confirmed: [{ question: "Until when", answer: "Five", quote: "until five on Friday" }, { question: "Sunday", answer: "Closed", quote: "" }, null], open: ["", ...Array.from({ length: 12 }, (_, i) => `Open ${i}`)], owner: null }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(events(JSON.stringify(written)))))
+  const report = await reportPhoneCall(getQuickModel(env)!, phoneCall, { language: "en-US", turns: [{ role: "user", text: "Until five" }, { role: "user", text: "on Friday." }] })
+  expect(report?.confirmed).toEqual([{ question: "Until when", answer: "Five", quote: "until five on Friday" }])
+  expect(report?.open).toHaveLength(11)
+  expect(report?.open.at(-1)).toBe("Sunday")
+  expect(report?.owner).toEqual([])
 })

@@ -1,12 +1,13 @@
 import { z } from "zod"
+import { PhoneCallTaskSchema, type PhoneCallReport } from "./call-phone"
 import { CALL_QUICK_MAX_TEXT, CallPictureSchema, CallTurnsSchema } from "./call-quick"
 
 /** Sound in both directions: mono 16-bit little-endian PCM at this rate. */
 export const CALL_SAMPLE_RATE = 24_000
 export const CALL_MAX_REPLY = 20_000
 
-/** What the API tells the call service before the browser connects. */
-export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(200) })
+/** What the API tells the call service before the browser connects. With `phone` the AI speaks to somebody else on the phone, and the sound is as described there. */
+export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(200), phone: PhoneCallTaskSchema.optional() })
 export type CallPreparation = z.infer<typeof CallPreparationSchema>
 
 export const CallClientMessageSchema = z.discriminatedUnion("type", [
@@ -21,15 +22,19 @@ export const CallClientMessageSchema = z.discriminatedUnion("type", [
   /** How much of a piece of speech was played, and that it was played to its end. */
   z.object({ type: z.literal("played"), id: z.number().int().min(0), ms: z.number().min(0) }),
   z.object({ type: z.literal("spoken"), id: z.number().int().min(0) }),
+  /** The owner took over a phone call. The AI stops, and only the report still comes. */
+  z.object({ type: z.literal("finish") }),
+  /** The owner speaks on the phone for a while. The AI stays on the call and goes on later. */
+  z.object({ type: z.literal("pause"), on: z.boolean() }),
 ])
 export type CallClientMessage = z.infer<typeof CallClientMessageSchema>
 
 export type CallServerMessage =
-  /** With `duplex` the caller may talk over the bot. */
-  | { type: "ready"; duplex: boolean }
+  /** With `duplex` the caller may talk over the bot. `phone` promises that the AI speaks as an assistant on a phone call. Without it an app must not put the AI on one. */
+  | { type: "ready"; duplex: boolean; phone?: true }
   | { type: "hearing"; text: string }
-  /** The caller finished saying something. */
-  | { type: "asked"; text: string }
+  /** The caller finished saying something. On a phone call it is the other person, or the owner. */
+  | { type: "asked"; text: string; owner?: true }
   | { type: "quick"; text: string }
   /** Post this to the chat. `cut` is how much of the previous instant answer was heard before the caller cut in. */
   | { type: "answered"; text: string; quick: string; cut?: string }
@@ -40,8 +45,10 @@ export type CallServerMessage =
   | { type: "said"; id: number }
   /** Stop playing, or stop after piece `after`. */
   | { type: "clear"; after?: number }
-  /** The session is over. The call goes on in a new one, or without one. */
-  | { type: "over"; reason: "idle" | "expired" | "lost" }
+  /** The session is over. The call goes on in a new one, or without one. On the phone the owner goes on: `owner` is needed, everything is `done`, or it was `finished` from there. */
+  | { type: "over"; reason: "idle" | "expired" | "lost" | "owner" | "done" | "finished" }
+  /** Follows the end of a phone call. */
+  | { type: "report"; report: PhoneCallReport }
 
 const HEADER_BYTES = 4
 

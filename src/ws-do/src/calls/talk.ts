@@ -3,7 +3,7 @@ import type { CallDecision, CallDecisionRequest } from "@alook/shared/call-model
 import type { CallTurn } from "@alook/shared/call-quick"
 import type { CallLanguage } from "@alook/shared/call-text"
 
-export type TalkMessage = Exclude<CallClientMessage, { type: "start" }>
+export type TalkMessage = Exclude<CallClientMessage, { type: "start" | "finish" | "pause" }>
 
 /** The part of a call that hears, answers at once and speaks. */
 export type CallTalk = {

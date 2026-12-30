@@ -87,6 +87,8 @@ export const enMessages = {
   "tools.pages": "Pinned pages",
   "tools.navAria": "Files and pages",
   "tools.thisPhone": "This phone",
+  "tools.phoneCall": "Call for me",
+  "tools.phoneCallDesc": "You place the call, and the AI talks to the other person for you.",
   "tools.phoneControl": "Phone control",
   "tools.phoneControlDesc": "Open a separate screen your bots can operate while you use the phone.",
   "tools.phoneLinux": "Linux on this phone",

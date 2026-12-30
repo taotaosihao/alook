@@ -1,0 +1,129 @@
+package ai.alook.android
+
+import kotlin.math.PI
+import kotlin.math.sin
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OutboundCallTest {
+    private fun voice(level: Int, hz: Int = 300) = ByteArray(CALL_FRAME_BYTES).also {
+        for (i in 0 until it.size / 2) {
+            val value = (level * sin(2 * PI * hz * i / CALL_SOUND_RATE)).toInt()
+            it[i * 2] = value.toByte()
+            it[i * 2 + 1] = (value shr 8).toByte()
+        }
+    }
+    private val quiet = ByteArray(CALL_FRAME_BYTES)
+    private fun frame(value: Int, size: Int) = ByteArray(size) { value.toByte() }
+
+    @Test fun dialsOnlyPlainNumbers() {
+        assertEquals("+493012345678", dialableNumber(" +49 (0)30 1234-5678 "))
+        assertEquals("03012345678", dialableNumber("(030) 123 456 78"))
+        for (wrong in listOf("", "110", "112", "911", "*#06#", "10086,1", "030123;4", "**21*0301234#", "tel:030123456", "+4930123456789012")) assertNull(wrong, dialableNumber(wrong))
+    }
+
+    @Test fun opensOnlySessionsOfThisSite() {
+        assertEquals("wss://agents.gewulogic.com/api/ws/call?id=0f8fad5b-d9cb-469f-a165-70867728950e", outboundAddress("0f8fad5b-d9cb-469f-a165-70867728950e"))
+        assertNull(outboundAddress("0f8fad5b-d9cb-469f-a165-70867728950e&x=1"))
+        assertNull(outboundAddress(""))
+    }
+
+    @Test fun doesNotSendTheNumberToTheServer() {
+        val body = OutboundTask(number = "+493012345678", goal = "问营业时间", facts = "").session("b1")
+        assertFalse(body.toString().contains("12345678"))
+        assertEquals("b1", body.getString("botUserId"))
+        assertEquals("问营业时间", body.getJSONObject("phone").getString("goal"))
+    }
+
+    @Test fun waitsAtACoughAndStopsWhenTheOtherPersonGoesOn() {
+        val listener = BargeIn()
+        fun feed(sound: ByteArray, count: Int, speaking: Boolean = true) = (1..count).map { listener.heard(sound, speaking) }.filter { it != BargeIn.Act.NONE }
+        assertEquals(emptyList<BargeIn.Act>(), feed(voice(8_000), 20, speaking = false))
+        assertEquals(emptyList<BargeIn.Act>(), feed(quiet, 20))
+        assertEquals(listOf(BargeIn.Act.HOLD), feed(voice(8_000), 4))
+        assertEquals(listOf(BargeIn.Act.GO_ON), feed(quiet, 8))
+        assertEquals(listOf(BargeIn.Act.HOLD, BargeIn.Act.STOP), feed(voice(8_000), 9))
+        assertEquals(emptyList<BargeIn.Act>(), feed(quiet, 20))
+    }
+
+    @Test fun staysCalmOnANoisyLine() {
+        val listener = BargeIn()
+        repeat(500) { listener.heard(voice(1_200), speaking = false) }
+        assertTrue((1..50).all { listener.heard(voice(1_200), speaking = true) == BargeIn.Act.NONE })
+        assertTrue((1..9).any { listener.heard(voice(12_000), speaking = true) == BargeIn.Act.STOP })
+    }
+
+    @Test fun cutsSpeechIntoFramesAndForgetsItAtOnce() {
+        val spoken = SpokenQueue(frameBytes = 4, maxBytes = 16)
+        spoken.add(frame(1, 6))
+        spoken.add(frame(2, 4))
+        spoken.add(frame(3, 8))
+        assertArrayEquals(byteArrayOf(1, 1, 1, 1), spoken.next())
+        assertArrayEquals(byteArrayOf(1, 1, 2, 2), spoken.next())
+        assertFalse(spoken.isEmpty)
+        assertArrayEquals(byteArrayOf(2, 2, 0, 0), spoken.next())
+        assertNull(spoken.next())
+        spoken.add(frame(4, 8))
+        spoken.clear()
+        assertTrue(spoken.isEmpty)
+        assertNull(spoken.next())
+        spoken.add(frame(5, 4))
+        assertArrayEquals(byteArrayOf(5, 5, 5, 5), spoken.next())
+    }
+
+    @Test fun mixesTheOwnerInWithoutOverflow() {
+        fun samples(vararg values: Int) = ByteArray(values.size * 2) { (values[it / 2] shr (it % 2 * 8)).toByte() }
+        assertArrayEquals(samples(300, 32_767, -32_768, 7), mixed(samples(100, 30_000, -30_000, 7), samples(200, 30_000, -30_000, 0)))
+    }
+
+    @Test fun keepsTheOwnerApartFromTheOtherPerson() {
+        val both = sideBySide(byteArrayOf(1, 2, 3, 4), byteArrayOf(5, 6, 7, 8))
+        assertArrayEquals(byteArrayOf(1, 2, 5, 6, 3, 4, 7, 8), both)
+        val (other, owner) = bothSides(both)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), other)
+        assertArrayEquals(byteArrayOf(5, 6, 7, 8), owner)
+    }
+
+    @Test fun takesTheMicrophoneInWholeFramesAndNeverLagsBehind() {
+        val said = RecentSound(frameBytes = 4, maxFrames = 2)
+        said.add(frame(1, 8), 2)
+        assertNull(said.next())
+        said.add(frame(2, 8), 4)
+        assertArrayEquals(byteArrayOf(1, 1, 2, 2), said.next())
+        said.add(frame(3, 8), 0)
+        assertNull(said.next())
+        said.add(frame(4, 12), 12)
+        assertArrayEquals(frame(4, 4), said.next())
+        assertArrayEquals(frame(4, 4), said.next())
+        assertNull(said.next())
+    }
+
+    @Test fun tellsItsOwnBeepFromAVoice() {
+        assertTrue(holdsCallTone(callTone(0)))
+        assertTrue(holdsCallTone(callTone(7)))
+        assertTrue(holdsCallTone(voice(200, hz = 1_000)))
+        assertFalse(holdsCallTone(voice(8_000, hz = 300)))
+        assertFalse(holdsCallTone(quiet))
+    }
+
+    @Test fun showsAGrowingLineOnce() {
+        val lines = listOf(OutboundSpeaker.AI to "请问", OutboundSpeaker.AI to "请问四点行吗？", OutboundSpeaker.THEM to "行", OutboundSpeaker.OWNER to "行，五点也行", OutboundSpeaker.AI to " ", OutboundSpeaker.AI to "好的")
+            .map { (by, text) -> OutboundLine(by, text) }
+            .fold(emptyList<OutboundLine>()) { all, line -> all.plusLine(line) }
+        assertEquals(listOf("请问四点行吗？", "行", "行，五点也行", "好的"), lines.map { it.text })
+    }
+
+    @Test fun writesDownWhatIsCertainAndWhatIsNot() {
+        val report = OutboundReport.from(JSONObject("""{"confirmed":[{"question":"四点能修吗","answer":"能","quote":"四点可以"}],"open":["最晚几点到"],"owner":[]}"""))
+        val text = outboundReportText(chinese = true, OutboundTask(number = "+493012345678", goal = "问修车"), report)
+        assertTrue(text.contains("- 四点能修吗：能（原话：四点可以）"))
+        assertTrue(text.contains("**没有问到**\n- 最晚几点到"))
+        assertTrue(text.endsWith("**等你决定**\n- 无"))
+        assertFalse(text.contains("12345678"))
+    }
+}

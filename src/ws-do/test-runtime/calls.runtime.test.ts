@@ -18,15 +18,15 @@ function call(id: string) {
   return worker.fetch(new Request(`https://ws.test/api/ws/call?id=${id}`, { headers: { Upgrade: "websocket" } }))
 }
 
-function prepare(id: string) {
+function prepare(id: string, phone?: object) {
   return runtimeEnv.CALL_DO.get(runtimeEnv.CALL_DO.idFromName(id)).fetch("http://internal/prepare", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ botName: "Coder" }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ botName: "Coder", phone }),
   })
 }
 
-async function openCall(history: Extract<CallClientMessage, { type: "start" }>["history"] = []) {
+async function openCall(history: Extract<CallClientMessage, { type: "start" }>["history"] = [], phone?: object) {
   const id = crypto.randomUUID()
-  expect((await prepare(id)).status).toBe(200)
+  expect((await prepare(id, phone)).status).toBe(200)
   const response = await call(id)
   expect(response.status).toBe(101)
   const socket = response.webSocket!
@@ -266,4 +266,61 @@ it("answers a MiniCPM question with the quick model and wakes the bot only when 
   expect(got.filter((message) => message.type === "answered")).toHaveLength(1)
   expect(services).toHaveLength(1)
   socket.close(1000)
+})
+
+const phone = { goal: "问明天四点能不能修车", facts: "" }
+
+/** The speech model speaks a line it was given, to its end. */
+async function tells(id: string, live: Awaited<ReturnType<typeof service>>, line: string) {
+  const given = await vi.waitFor(() => {
+    const event = live.got.find((one) => String((one as { content?: string }).content).includes(line)) as { event_id: string } | undefined
+    expect(event).toBeDefined()
+    return event!
+  })
+  await within(id, () => {
+    live.socket.send(JSON.stringify({ type: "response.unit.started", standalone_events: [{ event_id: given.event_id }] }))
+    live.socket.send(JSON.stringify({ type: "response.spoken.end", reason: "turn_eos", full_text: line }))
+  })
+}
+
+it("speaks on a phone call, and gives the owner a report once they take over", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  modelAnswers = ["TALK 明天四点能修吗？", "TALK 好的。"]
+  const { id, socket, send, got, sounds } = await openCall([], phone)
+  await sees(got, { type: "ready", duplex: true, phone: true })
+  const live = await service("api.modelbest.cn")
+  await tells(id, live, "我是机主的 AI 助手")
+  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("明天四点能修吗？") })
+  await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
+  await sees(got, { type: "asked", text: "四点可以" })
+  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("好的。") })
+  modelAnswers = [JSON.stringify({ confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] })]
+  send({ type: "finish" })
+  await sees(live.got, { type: "session.close" })
+  await sees(got, { type: "report", report: { confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] } })
+  expect(got.at(-2)).toEqual({ type: "over", reason: "finished" })
+  expect(sounds).toEqual([])
+  await vi.waitFor(() => { expect(socket.readyState).toBeGreaterThan(1) })
+})
+
+it("says goodbye by itself once everything is answered, and still sends the report", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  modelAnswers = ["TALK 明天四点能修吗？", "DONE 好的，谢谢，再见。"]
+  const { id, got } = await openCall([], phone)
+  const live = await service("api.modelbest.cn")
+  await tells(id, live, "我是机主的 AI 助手")
+  await tells(id, live, "明天四点能修吗？")
+  await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
+  modelAnswers.push(JSON.stringify({ confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] }))
+  await tells(id, live, "谢谢，再见")
+  await sees(got, { type: "report", report: { confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] } })
+  expect(got.at(-2)).toEqual({ type: "over", reason: "done" })
+})
+
+it("holds phone calls only with a model that thinks, and only for a valid task", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  expect((await prepare(crypto.randomUUID(), { ...phone, goal: " " })).status).toBe(400)
+  delete runtimeEnv.CALL_QUICK_API_KEY
+  expect((await prepare(crypto.randomUUID(), phone)).status).toBe(501)
+  expect((await prepare(crypto.randomUUID())).status).toBe(200)
 })

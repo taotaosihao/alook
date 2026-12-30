@@ -19,6 +19,7 @@ internal object PhoneSettings {
             PhoneTool.TERMINAL -> activity.startActivity(Intent(activity, LinuxManager::class.java))
             PhoneTool.DESKTOP -> activity.startActivity(Intent(activity, LinuxManager::class.java).putExtra(LinuxManager.DESKTOP, true))
             PhoneTool.RULES -> activity.startActivity(Intent(activity, PhoneRulesActivity::class.java))
+            PhoneTool.CALL -> activity.startActivity(OutboundCallPage.intent(activity))
             PhoneTool.PAGES -> activity.startActivity(Intent(activity, ArtifactPins::class.java))
             PhoneTool.PERMISSIONS -> PersonalSettings.open(activity, PersonalSettings.Page.PERMISSIONS)
             PhoneTool.QUICK -> PersonalSettings.open(activity, PersonalSettings.Page.QUICK)

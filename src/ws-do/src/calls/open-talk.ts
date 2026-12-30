@@ -1,8 +1,10 @@
 import { createLogger } from "@alook/shared"
+import type { PhoneCallTask } from "@alook/shared/call-phone"
 import { decideReply, getQuickModel, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
 import { openMiniCPMTalk } from "./minicpm-talk"
+import { openPhoneTalk, type PhoneTalk } from "./phone-talk"
 import { createMouth, type MouthConfig } from "./mouth"
 import type { CallTalk, TalkOptions } from "./talk"
 import { TalkFlow } from "./talk-flow"
@@ -30,6 +32,27 @@ export function canHoldCalls(env: CallEnv): boolean {
   return Boolean(env.CALL_LIVE_MODELBEST_API_KEY || env.CALL_EARS_API_KEY || env.CALL_LIVE_API_KEY)
 }
 
+/** Needs a model that hears and speaks at once, and one that thinks. */
+export function canHoldPhoneCalls(env: CallEnv): boolean {
+  return Boolean(env.CALL_LIVE_MODELBEST_API_KEY && getQuickModel(env))
+}
+
+/** Whoever pays for the quick model is safe from a talk that runs wild. */
+function modelLimit(): () => boolean {
+  let recent: number[] = []
+  return () => {
+    const now = Date.now()
+    recent = recent.filter((at) => now - at < 60_000)
+    return recent.push(now) <= MAX_MODEL_CALLS_PER_MINUTE
+  }
+}
+
+export async function openPhone(env: CallEnv, task: PhoneCallTask, call: Omit<Parameters<typeof openPhoneTalk>[3], "mayAsk">, signal?: AbortSignal): Promise<PhoneTalk> {
+  const model = getQuickModel(env)
+  if (!env.CALL_LIVE_MODELBEST_API_KEY || !model) throw new Error("Phone calls are not set up")
+  return openPhoneTalk(env.CALL_LIVE_MODELBEST_API_KEY, model, task, { ...call, mayAsk: modelLimit() }, signal)
+}
+
 function getMouth(env: CallEnv): MouthConfig | null {
   if (!env.CALL_VOICE_API_KEY || !env.CALL_VOICE_ID) return null
   return {
@@ -45,12 +68,7 @@ type CallOptions = Omit<TalkOptions, "quick" | "decide">
 /** The live model when there is one, otherwise hearing, thinking and speaking in separate steps. */
 export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean }> {
   const model = getQuickModel(env)
-  let recent: number[] = []
-  const mayAsk = () => {
-    const now = Date.now()
-    recent = recent.filter((at) => now - at < 60_000)
-    return recent.push(now) <= MAX_MODEL_CALLS_PER_MINUTE
-  }
+  const mayAsk = modelLimit()
 
   if (env.CALL_LIVE_MODELBEST_API_KEY) {
     const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, {
