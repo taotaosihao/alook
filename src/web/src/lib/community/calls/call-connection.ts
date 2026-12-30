@@ -2,8 +2,7 @@ import { COMMUNITY_CONTRACT_HEADER, COMMUNITY_CONTRACT_VERSION } from "@alook/sh
 import type { ApiRequestOptions } from "@/lib/api/client"
 import { ApiError } from "@/lib/errors"
 import { SESSION_ACCOUNT_HEADER } from "@/lib/session-account"
-import { isLocalServiceEnvironment, resolveLocalDefaultWsPort } from "@/lib/utils"
-import { websocketUrl } from "@/lib/websocket-url"
+import { liveSocketUrl } from "@/lib/live-socket"
 
 /** Asks for a live session with this bot and connects to it. */
 export async function openCallConnection(botUserId: string, account: Pick<ApiRequestOptions, "authenticationAccount">, signal: AbortSignal): Promise<WebSocket> {
@@ -25,8 +24,5 @@ export async function openCallConnection(botUserId: string, account: Pick<ApiReq
     throw new ApiError("Live call failed", response.status)
   }
   const { id } = await response.json() as { id: string }
-  const address = isLocalServiceEnvironment()
-    ? websocketUrl("call", { local: true, port: resolveLocalDefaultWsPort() })
-    : websocketUrl("call", { local: false, origin: location.origin })
-  return new WebSocket(`${address}?id=${encodeURIComponent(id)}`)
+  return new WebSocket(liveSocketUrl("call", { id }))
 }

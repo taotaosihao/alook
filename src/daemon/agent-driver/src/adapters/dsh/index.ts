@@ -22,6 +22,8 @@ export class DshDriver implements BackendAdapter<"dsh", DshConfig> {
     terminalOwnership: "prompt_invocation",
   } as const;
 
+  readonly planAccess = true;
+
   constructor(private readonly spawnProcess?: DshSpawn, private readonly probeCli = probeCliRuntime) {}
 
   beginTurn(): string { return `dsh:${randomUUID()}`; }
@@ -48,8 +50,9 @@ export class DshDriver implements BackendAdapter<"dsh", DshConfig> {
     return this.launch({
       cwd: ctx.workingDirectory,
       sessionId: ctx.config.sessionId,
+      ...(ctx.access ? { access: ctx.access } : {}),
       config: { model: fields.model, command: fields.command, reasoningEffort: fields.reasoningEffort },
-    }, { ...spawnEnv, DSH_PERMISSION_MODE: spawnEnv.DSH_PERMISSION_MODE || "danger-full-access" });
+    }, { ...spawnEnv, DSH_PERMISSION_MODE: ctx.access === "plan" ? "read-only" : spawnEnv.DSH_PERMISSION_MODE || "danger-full-access" });
   }
 
   private async launch(init: Omit<SdkWorkerInit, "moduleUrl">, env: NodeJS.ProcessEnv): Promise<SdkWorkerLane> {

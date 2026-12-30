@@ -139,6 +139,12 @@
     "overlay:src/web/src/components/community/notes/notes-view.tsx": [
       "workbench_notes"
     ],
+    "overlay:src/web/src/components/community/meetings/meeting-panel.tsx": [
+      "workbench_notes"
+    ],
+    "overlay:src/web/src/components/community/meetings/start-meeting.tsx": [
+      "dm_switch"
+    ],
     "overlay:src/web/src/components/community/machines/machine-autostart.tsx": [
       "machine_autostart"
     ],

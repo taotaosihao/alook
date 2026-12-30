@@ -28,6 +28,8 @@ fn main() {
             "close_splashscreen",
             "desktop_clipboard_write_image",
             "desktop_system_idle_snapshot",
+            "computer_sound_start",
+            "computer_sound_stop",
             "desktop_tab_close_listen",
             "desktop_tab_close_unlisten",
             "desktop_window_set_maximize_rect",

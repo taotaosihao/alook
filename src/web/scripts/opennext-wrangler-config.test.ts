@@ -330,6 +330,7 @@ describe("OpenNext and Wrangler refresh", () => {
         { name: '"RATE_LIMIT_DO"', class_name: '"RateLimitDurableObject"' },
         { name: '"OWNER_SCHEDULE_DO"', class_name: '"OwnerScheduleDurableObject"' },
         { name: '"CALL_DO"', class_name: '"CallDurableObject"' },
+        { name: '"MEETING_DO"', class_name: '"MeetingDurableObject"' },
       ])
     })
 

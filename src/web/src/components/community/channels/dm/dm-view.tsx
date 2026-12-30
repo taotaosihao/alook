@@ -31,6 +31,7 @@ import { RemoteFileOpenerProvider } from "@/components/community/terminal/remote
 import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
 import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
 import { BotCallDialog } from "@/components/community/calls/bot-call-dialog-lazy"
+import { MeetingButton } from "@/components/community/meetings/meeting-button"
 import { DmHero } from "@/components/community/channels/dm/dm-hero"
 import { GroupDmHeader, GroupDmHero, GroupDmSidePanel } from "@/components/community/channels/dm/group-dm-chrome"
 import { useGroupDmView } from "@/components/community/channels/dm/use-group-dm-view"
@@ -795,6 +796,7 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
       ) : dm ? <DmHeader
         dm={dm}
         onCall={canCall ? startCall : undefined}
+        meeting={canCall && dm.userId ? <MeetingButton botId={dm.userId} name={dm.name} /> : undefined}
         titleState={titleState}
         onBack={goBack}
         onRetryIdentity={!peerProfile?.name ? () => { void dmsQuery.refetch({ cancelRefetch: false }) } : undefined}

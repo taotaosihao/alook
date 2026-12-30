@@ -49,6 +49,10 @@ class_name = "OwnerScheduleDurableObject"
 name = "CALL_DO"
 class_name = "CallDurableObject"
 
+[[durable_objects.bindings]]
+name = "MEETING_DO"
+class_name = "MeetingDurableObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["WebSocketDurableObject"]
@@ -64,6 +68,10 @@ new_sqlite_classes = ["OwnerScheduleDurableObject"]
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["CallDurableObject"]
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["MeetingDurableObject"]
 
 [triggers]
 crons = []
@@ -93,3 +101,7 @@ class_name = "OwnerScheduleDurableObject"
 [[env.staging.durable_objects.bindings]]
 name = "CALL_DO"
 class_name = "CallDurableObject"
+
+[[env.staging.durable_objects.bindings]]
+name = "MEETING_DO"
+class_name = "MeetingDurableObject"

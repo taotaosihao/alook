@@ -1,9 +1,11 @@
 import { DaemonAutostartStatusSchema } from "../community/daemon-autostart";
+import { MEETING_BOT_STATES } from "../community/meeting";
 import { z } from "zod";
 
 export const REMOTE_CLONES_CAPABILITY = "remote-clones-v1";
 export const PHONE_CONTROL_CAPABILITY = "phone-control-v1";
 export const TERMINAL_PREVIEW_CAPABILITY = "terminal-preview-v1";
+export const MEETING_CAPABILITY = "meetings-v1";
 export const LOCAL_CLONES_MAX_TEXT_BYTES = 256 * 1024;
 export const REMOTE_TUNNEL_MAX_BYTES = 768 * 1024;
 export const REMOTE_TUNNEL_INTERNAL_MAX_BYTES = REMOTE_TUNNEL_MAX_BYTES + 4 * 1024;
@@ -332,6 +334,18 @@ export const TerminalFilesResponseSchema = z.discriminatedUnion("state", [
 ]);
 export type TerminalFilesResponse = z.infer<typeof TerminalFilesResponseSchema>;
 
+/** Something happened in a meeting that this bot takes part in. The daemon asks the server what it is. */
+export const MeetingCommandSchema = z.object({
+  type: z.literal("machine:meeting"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  botUserId: z.string().min(1).max(128),
+  meetingId: z.string().min(1).max(128),
+  projectPath: z.string().max(1_000),
+});
+export type MeetingCommand = z.infer<typeof MeetingCommandSchema>;
+
 export const PhoneToolRequestSchema = z.object({
   callId: z.string().min(1).max(128).optional(),
   tool: z.string().min(1).max(64),
@@ -366,6 +380,7 @@ export const MachineTunnelResFrameSchema = z.object({
   terminalPreview: TerminalPreviewResponseSchema.optional(),
   terminalInput: TerminalInputResponseSchema.optional(),
   terminalFiles: TerminalFilesResponseSchema.optional(),
+  meeting: z.object({ state: z.enum(MEETING_BOT_STATES) }).optional(),
   requestId: z.string().regex(REMOTE_REQUEST_ID_RE),
   status: z.number().int().refine((s) => s === 200 || (s >= 400 && s <= 599), "invalid tunnel status"),
   envelope: E2eeEnvelopeSchema.optional(),
@@ -386,5 +401,8 @@ export type LocalClonesTeardownRemoteCommand = z.infer<typeof LocalClonesTeardow
 export const RemoteClonesHostCommandSchema = z.discriminatedUnion("type", [
   MachineTunnelReqFrameSchema,
   LocalClonesTeardownRemoteCommandSchema,
+  PhoneToolCommandSchema,
+  TerminalPreviewCommandSchema,
+  MeetingCommandSchema,
 ]);
 export type RemoteClonesHostCommand = z.infer<typeof RemoteClonesHostCommandSchema>;

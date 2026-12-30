@@ -17,6 +17,7 @@ import {
   type Message,
 } from "../server/contract.js";
 import { WS_CONTROL_COMMAND_CONSUMED, type WsControlChannel } from "../server/ws-control-channel.js";
+import type { MeetingSessions } from "../meetings/meeting-sessions.js";
 import type { SshTuiTerminals } from "../ssh-tui/terminal-preview.js";
 import type { WorkThreadManager } from "../work-threads/index.js";
 import type { ChannelFollowWatchdog } from "./channel-follow-watchdog.js";
@@ -130,6 +131,7 @@ export interface RegisterDaemonWsHandlersDeps {
   getManager?: () => AgentProcessManager | null;
   getLocalClones?: () => DaemonLocalClonesRuntime | null;
   sshTuiTerminals: Pick<SshTuiTerminals, "preview"> & Partial<Pick<SshTuiTerminals, "listFiles" | "readFile" | "statFile" | "readFileChunk" | "sendInput">>;
+  meetings: Pick<MeetingSessions, "wake">;
   onBotRemoved?: (agentId: string) => void;
   invalidateAgentUnreadBoundary: (agentId: string, preservePending?: boolean, dropLaunchId?: string) => void;
   refreshMachineQuotas: () => void;
@@ -274,6 +276,14 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
             ? (deps.sshTuiTerminals.readFileChunk?.(command.botUserId, command.channel, command.path ?? "", command.offset ?? 0, command.length) ?? Promise.resolve({ state: "unreachable" as const }))
             : (deps.sshTuiTerminals.readFile?.(command.botUserId, command.channel, command.path ?? "", uploadDeviceFile) ?? Promise.resolve({ state: "unreachable" as const }));
       void task.then((terminalFiles) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalFiles }));
+      return WS_CONTROL_COMMAND_CONSUMED;
+    }
+    if (command.type === "machine:meeting") {
+      const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
+      const own = opts.ownerUserId && command.ownerUserId === opts.ownerUserId && command.machineId === selfMachineId;
+      channel.reportMachineTunnelRes(own
+        ? { ...reply, status: 200, meeting: { state: deps.meetings.wake(command) } }
+        : { ...reply, status: 403, error: "This meeting belongs to another account or machine." });
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type !== "machine:tunnel_req") return;

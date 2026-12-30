@@ -1066,4 +1066,22 @@ describe("personal append-only instruction inheritance", () => {
     expect(rpcWrites(proc, "thread/start")).toHaveLength(1);
     expect(rpcWrites(proc, "thread/start")[0]!.params.developerInstructions).toBe("ALOOK_APPEND_MARKER");
   });
+
+  it("turns the user's other tools off before a plan session starts", async () => {
+    const { driver, proc } = await spawnReadyCodex(undefined, { access: "plan" });
+    expect(rpcWrites(proc, "thread/start")).toEqual([]);
+    const read = rpcWrites(proc, "config/read")[0]!;
+    driver.normalizeLine(JSON.stringify({ id: read.id, result: { config: { mcp_servers: { github: { enabled: true }, "a.b": {} } } } }));
+    expect(rpcWrites(proc, "thread/start")[0]!.params).toMatchObject({
+      approvalPolicy: "never", sandbox: "read-only", sandbox_mode: "read-only",
+      config: { web_search: "live", features: { apps: false }, mcp_servers: { github: { enabled: false }, "a.b": { enabled: false } } },
+    });
+  });
+
+  it("does not start a plan session when the settings cannot be read", async () => {
+    const { driver, proc } = await spawnReadyCodex(undefined, { access: "plan" });
+    const read = rpcWrites(proc, "config/read")[0]!;
+    expect(driver.normalizeLine(JSON.stringify({ id: read.id, error: { message: "no" } }))).toMatchObject([{ kind: "error", scope: "session", code: "codex.plan_unavailable" }]);
+    expect(rpcWrites(proc, "thread/start")).toEqual([]);
+  });
 });

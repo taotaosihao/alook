@@ -1,12 +1,13 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "project": ["src/**/*.ts", "test-runtime/**/*.ts"],
+  "entry": ["tools/compare-transcribers.ts"],
+  "project": ["src/**/*.ts", "test-runtime/**/*.ts", "tools/**/*.ts"],
   "ignore": ["src/__mocks__/**"],
   "includeEntryExports": true,
   "ignoreDependencies": [
     "cloudflare"
   ],
   "vitest": {
-    "entry": ["src/**/*.test.ts", "test-runtime/**/*.test.ts"]
+    "entry": ["src/**/*.test.ts", "tools/**/*.test.ts", "test-runtime/**/*.test.ts"]
   }
 }

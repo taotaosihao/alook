@@ -19,10 +19,12 @@ const base: NoteDetail = {
 }
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { [COMMUNITY_CONTRACT_HEADER]: String(COMMUNITY_CONTRACT_VERSION) } })
 
-function setup(initial: NoteDetail[]) {
+function setup(initial: NoteDetail[], transcribers: object[] = []) {
   let notes = initial
   const api = vi.fn((path: string, init: RequestInit = {}) => {
     const url = new URL(path, "https://alook.test")
+    if (url.pathname === "/api/community/meetings/setup") return json({ transcribers })
+    if (url.pathname === "/api/community/meetings") return json({ meetings: [{ id: "m1", title: "周会", state: "ended", botId: "bot", createdAt: base.createdAt }], nextCursor: null })
     const id = url.pathname.slice(root.length + 1)
     const method = init.method ?? "GET"
     const body = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
@@ -95,4 +97,14 @@ it("searches and filters by tag, and deletes only after confirming", async () =>
   expect(writes()).toEqual([])
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }))
   await waitFor(() => expect(writes()).toEqual([["DELETE", `${root}/note_1`, undefined]]))
+})
+
+it("lists meetings beside the notes once a transcription service is set up", async () => {
+  setup([base], [{ id: "a", model: "", host: "a.example", live: true, speakers: true }])
+  fireEvent.click(await screen.findByRole("button", { name: "Meetings" }))
+  await screen.findByRole("button", { name: /周会/ })
+  expect(screen.queryByRole("button", { name: /面馆/ })).toBeNull()
+  expect(screen.queryByRole("searchbox")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "All" }))
+  await screen.findByRole("button", { name: /面馆/ })
 })

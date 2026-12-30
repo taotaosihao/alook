@@ -333,6 +333,17 @@ export function createAgentDriverSdkWithRegistry<Specs>(
           },
         };
       }
+      if (input.launch.access === "plan" && !adapter.planAccess) {
+        return {
+          ok: false,
+          error: {
+            category: "configuration",
+            code: "plan_access_unsupported",
+            message: `Backend ${input.backend} cannot be kept from changing things`,
+            retryable: false,
+          },
+        };
+      }
       const prepared = await host.prepareExecution({
         backend: input.backend,
         launchId: input.launch.launchId,
@@ -345,11 +356,13 @@ export function createAgentDriverSdkWithRegistry<Specs>(
         {
           workingDirectory: input.launch.workingDirectory,
           instructions: input.launch.instructions.content,
-          instructionDelivery: input.launch.instructions.delivery,
+          // An instruction file would replace the one of the project.
+          instructionDelivery: input.launch.access === "plan" ? "append_only" : input.launch.instructions.delivery,
           resumeSessionId: input.launch.resumeSessionId,
           launchId: input.launch.launchId,
           streamDeltas: input.launch.streamDeltas,
           interactivePermissions: input.launch.interactivePermissions,
+          access: input.launch.access,
         },
         adapter,
         registration.capabilities,

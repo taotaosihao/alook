@@ -5,6 +5,7 @@
   },
   "exclude": [
     "src/**/*.test.ts",
+    "tools/**/*.test.ts",
     "src/**/test-harness.ts",
     "src/__mocks__"
   ]

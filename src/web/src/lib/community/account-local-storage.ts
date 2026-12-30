@@ -48,6 +48,16 @@ export const LOCAL_STORAGE_EXEMPTIONS = [
     reason: "Device accessibility font-scale preference (no account data).",
   },
   {
+    key: "alook:meeting-computer-sound",
+    kind: "device-global",
+    reason: "Whether meetings on this device also record what the computer plays (no account data).",
+  },
+  {
+    key: "alook:meeting-picture",
+    kind: "device-global",
+    reason: "Whether meetings on this device also record what the computer shows (no account data).",
+  },
+  {
     key: "alook:mobile-push-pending-unregister:v1",
     kind: "device-global",
     reason: "Pending device push-token unregistration queue that must survive logout until drained.",
@@ -62,6 +72,7 @@ export const LOCAL_STORAGE_EXEMPTIONS = [
 type PreAuthClearedKey = Extract<(typeof LOCAL_STORAGE_EXEMPTIONS)[number], { kind: "pre-auth-cleared" }>["key"]
 
 export const ACCOUNT_SCOPED_PREFIXES = [
+  "alook:meeting-project:",
   "community:lastChannel:",
   "community:lastRoute:",
   "community:recentRoutes:",

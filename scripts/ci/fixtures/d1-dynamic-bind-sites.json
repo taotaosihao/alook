@@ -708,6 +708,9 @@
     "key": "src/shared/src/db/queries/community/mark.ts:unfollowMarksForUserInChannels:inArray:2"
   },
   {
+    "key": "src/shared/src/db/queries/community/meeting.ts:waitingBots:notInArray:1"
+  },
+  {
     "key": "src/shared/src/db/queries/community/member-bot-visibility.ts:canBotsReadWakeScope:inArray:1"
   },
   {

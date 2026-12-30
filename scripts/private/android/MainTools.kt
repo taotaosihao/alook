@@ -27,6 +27,7 @@ internal class MainTools(
 ) {
     private var rail: LinearLayout? = null
     private var speech: CallSpeech? = null
+    private var meetings: MeetingRecorder? = null
     private var legacyVisible = false
     private var opening = false
     private var closed = false
@@ -62,6 +63,7 @@ internal class MainTools(
             }
             listening = true
             speech = CallSpeech.attach(activity, webView)
+            meetings = MeetingRecorder.attach(activity, webView)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 script = WebViewCompat.addDocumentStartJavaScript(webView, LEGACY_NAVIGATION_SCRIPT, origins)
             }
@@ -109,6 +111,8 @@ internal class MainTools(
         closed = true
         speech?.close()
         speech = null
+        meetings?.close()
+        meetings = null
         script?.remove()
         if (listening) WebViewCompat.removeWebMessageListener(webView, "alookPhoneTools")
         if (navigating) WebViewCompat.removeNavigationListener(webView, navigationListener)

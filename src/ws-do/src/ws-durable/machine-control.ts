@@ -15,11 +15,13 @@ import {
   TerminalFilesCommandSchema,
   TerminalInputCommandSchema,
   TerminalPreviewCommandSchema,
+  MeetingCommandSchema,
   type PhonePreviewCommand,
   type PhoneToolCommand,
   type TerminalFilesCommand,
   type TerminalInputCommand,
   type TerminalPreviewCommand,
+  type MeetingCommand,
   type StartupCommand,
   MachineTunnelReqFrameSchema,
   MachineTunnelResFrameSchema,
@@ -169,15 +171,10 @@ export async function handleMachineControlFetch(
       .or(TerminalPreviewCommandSchema)
       .or(TerminalInputCommandSchema)
       .or(TerminalFilesCommandSchema)
+      .or(MeetingCommandSchema)
       .safeParse(input.ok ? input.value : null)
     if (!parsed.success) return Response.json({ error: "invalid tunnel request", code: "INVALID_TUNNEL" }, { status: 400 })
-    if (
-      parsed.data.type === "machine:phone_preview"
-      || parsed.data.type === "machine:phone_tool"
-      || parsed.data.type === "machine:terminal_preview"
-      || parsed.data.type === "machine:terminal_input"
-      || parsed.data.type === "machine:terminal_files"
-    ) {
+    if (parsed.data.type !== "machine:tunnel_req" && parsed.data.type !== "machine:autostart") {
       const identity = await context.ctx.storage.get<CommunityMachineIdentity>(IDENTITY_KEY)
       if (identity?.machineId !== parsed.data.machineId || identity.userId !== parsed.data.ownerUserId) {
         return Response.json({ error: "Machine unavailable" }, { status: 403 })
@@ -496,6 +493,7 @@ type MachineForwardCapability =
   | "phonePreview"
   | "phoneControl"
   | "terminalPreview"
+  | "meetings"
   | "modelDiscovery"
   | "runtimeUpdate"
   | "machineStop"
@@ -573,9 +571,20 @@ export function clearPendingTunnels(context: WsDurableContext): void {
   pending.clear()
 }
 
+const TUNNEL_CAPABILITIES = {
+  "machine:phone_preview": "phonePreview",
+  "machine:phone_tool": "phoneControl",
+  "machine:terminal_preview": "terminalPreview",
+  "machine:terminal_input": "terminalPreview",
+  "machine:terminal_files": "terminalPreview",
+  "machine:meeting": "meetings",
+  "machine:tunnel_req": "remoteClones",
+  "machine:autostart": undefined,
+} satisfies Record<string, MachineForwardCapability | undefined>
+
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | TerminalInputCommand | TerminalFilesCommand,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | TerminalInputCommand | TerminalFilesCommand | MeetingCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {
@@ -605,16 +614,7 @@ async function dispatchMachineTunnel(
       }, timeoutMs),
     }
     pending.set(frame.requestId, entry)
-    const capability: MachineForwardCapability | undefined =
-      frame.type === "machine:phone_preview"
-        ? "phonePreview"
-        : frame.type === "machine:phone_tool"
-          ? "phoneControl"
-          : frame.type === "machine:terminal_preview" || frame.type === "machine:terminal_input" || frame.type === "machine:terminal_files"
-          ? "terminalPreview"
-          : frame.type === "machine:autostart"
-            ? undefined
-            : "remoteClones"
+    const capability = TUNNEL_CAPABILITIES[frame.type]
     const { sent, unsupported } = forwardToCommunityMachine(
       context,
       JSON.stringify(frame),

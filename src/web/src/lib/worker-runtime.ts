@@ -28,7 +28,7 @@ const INVITE_TOKEN_PATH_PATTERN = /^\/c\/invite\/[A-Za-z0-9_-]{6,64}\/?$/
 const BLOG_WORKER_PREFIXES = ["/blog", "/og/blog", "/guides", "/tutorials", "/usecases"] as const
 const DEV_API_SUBPATH_PREFIXES = ["/p/", "/auth/native/", "/c/preview/", "/_att/"] as const
 
-const WS_PROXY_PATHS = new Set(["/api/ws/user", "/api/ws/call", "/api/ws/community-daemon"])
+const WS_PROXY_PATHS = new Set(["/api/ws/user", "/api/ws/call", "/api/ws/meeting", "/api/ws/community-daemon"])
 
 function isLocalHostname(hostname: string): boolean {
   return hostname === "localhost" || hostname.endsWith(".localhost") || hostname.startsWith("127.")

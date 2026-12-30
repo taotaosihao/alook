@@ -178,6 +178,7 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
   readonly modelCatalogOrigin = "native_report" as const;
   readonly instructionDelivery = { kind: "workspace_file", canonical: "AGENTS.md", aliases: [] } as const;
   readonly nativeAppendPrompt = true;
+  readonly planAccess = true;
   readonly execution = {
     lifetime: "session",
     transport: { kind: "stdio_rpc", protocol: "codex.app-server.v1" },
@@ -214,7 +215,7 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
   private resumeRequest: { id: number; params: Record<string, unknown> } | null = null;
   private forkRequestId: number | null = null;
   private forkedSessionId: string | null = null;
-  private pendingInstructionsRead: { id: number; start: (configured: string) => void } | null = null;
+  private pendingInstructionsRead: { id: number; start: (configured: string, mcpServers?: readonly string[]) => void; required: boolean } | null = null;
   private pendingInitialInputs: readonly InputReference[] = [];
   private readonly pendingInputs = new Map<number, { inputs: readonly InputReference[]; steer: boolean; settled?: boolean }>();
   private readonly pendingSettingsUpdates = new Map<number, {
@@ -426,11 +427,13 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
 
       const f = resolveLaunchFieldsOrDefault(ctx.config.runtimeConfig);
       const resuming = Boolean(ctx.config.sessionId);
+      const plan = ctx.access === "plan";
+      const sandbox = plan ? "read-only" : "danger-full-access";
       const freshParams: Record<string, unknown> = {
         cwd: ctx.workingDirectory,
         approvalPolicy: "never",
-        sandbox: "danger-full-access",
-        sandbox_mode: "danger-full-access",
+        sandbox,
+        sandbox_mode: sandbox,
         experimentalRawEvents: true,
       };
       if (f.model) freshParams.model = f.model;
@@ -443,7 +446,14 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
       if (threadConfig) freshParams.config = threadConfig;
       if (f.fastMode) freshParams.serviceTier = "fast";
       const trimmedAppend = ctx.instructionDelivery === "append_only" ? ctx.standingPrompt.trim() : "";
-      const start = (configured: string) => {
+      const start = (configured: string, mcpServers: readonly string[] = []) => {
+        // The sandbox holds commands only; tools from other programs run outside it.
+        if (plan) freshParams.config = {
+          ...threadConfig,
+          web_search: "live",
+          features: { apps: false, browser_use: false, computer_use: false },
+          mcp_servers: Object.fromEntries(mcpServers.map((name) => [name, { enabled: false }])),
+        };
         const local = configured.trim();
         if (trimmedAppend) freshParams.developerInstructions = local && !trimmedAppend.includes(local)
           ? `${local}\n\n${trimmedAppend}` : trimmedAppend;
@@ -456,9 +466,9 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
           proc.stdin?.write(jsonRpcRequest("thread/start", freshParams, this.nextRequestId()) + "\n");
         }
       };
-      if (trimmedAppend && spawnEnv.ALOOK_CODEX_INHERIT_INSTRUCTIONS !== "0") {
+      if (plan || (trimmedAppend && spawnEnv.ALOOK_CODEX_INHERIT_INSTRUCTIONS !== "0")) {
         const id = this.nextRequestId();
-        this.pendingInstructionsRead = { id, start };
+        this.pendingInstructionsRead = { id, start, required: plan };
         proc.stdin?.write(jsonRpcRequest("config/read", { includeLayers: false, cwd: ctx.workingDirectory }, id) + "\n");
       } else {
         start("");
@@ -475,12 +485,17 @@ export class CodexDriver<Id extends CodexBackendId = "codex-cli"> implements Bac
     if (this.pendingInstructionsRead && parsed?.id === this.pendingInstructionsRead.id) {
       const pendingRead = this.pendingInstructionsRead;
       this.pendingInstructionsRead = null;
+      if (parsed.error && pendingRead.required) {
+        this.pendingInitialPrompt = null;
+        return [{ kind: "error", scope: "session", code: "codex.plan_unavailable", message: "Cannot read the Codex settings, so its other tools cannot be turned off" }];
+      }
       if (parsed.error) {
         pendingRead.start("");
         return [{ kind: "runtime_diagnostic", severity: "warning", source: "codex", message: "Cannot read personal Codex instructions; continuing with Alook instructions" }];
       }
-      const configured = (parsed.result as { config?: { developer_instructions?: unknown } } | undefined)?.config?.developer_instructions;
-      pendingRead.start(typeof configured === "string" ? configured : "");
+      const config = (parsed.result as { config?: { developer_instructions?: unknown; mcp_servers?: Record<string, unknown> | null } } | undefined)?.config;
+      const configured = config?.developer_instructions;
+      pendingRead.start(typeof configured === "string" ? configured : "", Object.keys(config?.mcp_servers ?? {}));
       return [];
     }
     if (this.resumeRequest && parsed?.id === this.resumeRequest.id) {

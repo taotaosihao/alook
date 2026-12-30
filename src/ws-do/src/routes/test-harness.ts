@@ -9,6 +9,7 @@ vi.mock("../rate-limit-do", () => ({
   RateLimitDurableObject: class { },
 }))
 vi.mock("../call-do", () => ({ CallDurableObject: class CallDurableObject {} }))
+vi.mock("../meeting-do", () => ({ MeetingDurableObject: class MeetingDurableObject {} }))
 vi.mock("../owner-schedule-do", () => ({
   OwnerScheduleDurableObject: class { },
 }))

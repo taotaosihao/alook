@@ -40,6 +40,7 @@ import {
 } from "./routes/releases"
 import { callsRoutes } from "./routes/calls"
 import { notesRoutes } from "./routes/notes"
+import { meetingsRoutes } from "./routes/meetings"
 import { todosRoutes } from "./routes/todos"
 import { pinnedPagesRoutes } from "./routes/pinned-pages"
 import { scheduleRoutes } from "./routes/schedule"
@@ -76,6 +77,7 @@ const apiApp = new Hono<AppEnv>()
   .route("/community/calls", callsRoutes)
   .route("/community/todos", todosRoutes)
   .route("/community/notes", notesRoutes)
+  .route("/community/meetings", meetingsRoutes)
   .route("/community/pinned-pages", pinnedPagesRoutes)
   .route("/community/channel-ref", channelRefRoutes)
   .route("/community/share-image", shareImageRoutes)

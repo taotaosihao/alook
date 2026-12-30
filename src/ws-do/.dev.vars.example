@@ -14,3 +14,8 @@ CALL_LIVE_API_KEY=
 CALL_LIVE_URL=
 CALL_LIVE_MODEL=
 CALL_LIVE_VOICE=
+# A JSON list on one line, for example [{"id":"own","kind":"openai-audio","url":"https://...","model":"...","options":{}}]
+# kind is tencent-realtime (tells voices apart) or openai-audio. Each key goes into MEETING_TRANSCRIBER_KEY_<ID>.
+# A service without a key is not offered. For one of your own that needs none, put any word there.
+MEETING_TRANSCRIBERS=
+MEETING_TRANSCRIBER_DEFAULT=

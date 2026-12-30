@@ -100,6 +100,7 @@ function buildInternalContext<Specs, Id extends BackendId<Specs>>(
     standingPrompt: ctx.launch.instructions,
     instructionDelivery: ctx.launch.instructionDelivery,
     interactivePermissions: ctx.launch.interactivePermissions,
+    ...(ctx.launch.access ? { access: ctx.launch.access } : {}),
     prompt,
     inputs: inputReferences(ctx.turnAdmission?.messages ?? []),
     prepared: ctx.prepared,

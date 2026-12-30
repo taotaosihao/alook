@@ -13,6 +13,7 @@
     "typecheck": "node scripts/ci/runners/run-turbo.mjs run typecheck typecheck:blog typecheck:auth",
     "lint": "node scripts/ci/runners/run-turbo.mjs run lint lint:blog lint:auth",
     "knip": "node scripts/ci/runners/run-turbo.mjs run knip",
+    "meeting:compare": "pnpm --filter @alook/daemon exec tsx ../ws-do/tools/compare-transcribers.ts",
     "dev:storybook": "pnpm --filter @alook/storybook dev",
     "dev:web": "pnpm --filter @alook/web dev",
     "dev:api": "pnpm --filter @alook/api dev",

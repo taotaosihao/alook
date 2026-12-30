@@ -18,6 +18,19 @@ export async function dshWorker(ctx: any, init: SdkWorkerInit, emit: (event: Sdk
   need(agents, "resume");
   need(persistence, "open");
   need(llm, "resolveCallConfig");
+  if (init.access === "plan") {
+    // The read-only mode holds commands and files; tools such as schedules, messages and plugins are outside it.
+    const allowed = new Set(["read", "read_image", "glob", "grep", "bash", "pwsh", "web_search", "web_fetch", "job_list", "job_output", "job_kill"]);
+    const registry = ctx.get("tools");
+    need(registry, "guard");
+    registry.guard((call: any) => {
+      let input = call?.arguments;
+      try { if (typeof input === "string") input = JSON.parse(input); } catch { input = undefined; }
+      // A command may ask for a wider sandbox by itself.
+      return allowed.has(call?.name) && input && typeof input === "object" && !("sandbox_permissions" in input)
+        ? undefined : "This session can look at things but not change them.";
+    });
+  }
   const defaultRoute = () => ctx.get("agentDefaultModel")?.currentSelection?.() ?? {};
 
   if (init.probe) {

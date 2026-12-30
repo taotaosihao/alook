@@ -48,6 +48,7 @@
 
 <activity android:name=".PhoneRulesActivity" android:exported="false" />
 <activity android:name=".PhoneRuleEditor" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+<service android:name=".MeetingRecorderService" android:exported="false" android:foregroundServiceType="microphone"/>
 <service android:name=".PhoneRuleService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local phone rules with persistent stop notification"/></service>
 
 <activity android:name=".LinuxManager" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:exported="false"/>
