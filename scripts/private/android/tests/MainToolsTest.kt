@@ -30,6 +30,7 @@ class MainToolsTest {
         assertEquals(PhoneTool.CONTROL, PhoneTool.fromAction("control"))
         assertEquals(PhoneTool.DESKTOP, PhoneTool.fromAction("desktop"))
         assertEquals(PhoneTool.UPDATES, PhoneTool.fromAction("updates"))
+        assertEquals(PhoneTool.CALL, PhoneTool.fromAction("call"))
         assertNull(PhoneTool.fromAction(null))
         assertNull(PhoneTool.fromAction("control\n"))
         assertNull(PhoneTool.fromAction("grant-permission"))

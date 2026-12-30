@@ -211,20 +211,7 @@ class ShizukuDisplayService(private val app: Context) : IShizukuDisplay.Stub() {
         }
     }
 
-    private inline fun <T> fromOwner(reason: String, action: () -> T): T {
-        check(Binder.getCallingUid() == ownerUid) { "shizuku_permission_denied" }
-        val identity = Binder.clearCallingIdentity()
-        try {
-            return action()
-        } catch (error: ShizukuDisplayFailure) {
-            throw error
-        } catch (error: Exception) {
-            Log.w(TAG, "$reason (${error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName})")
-            throw IllegalStateException(reason)
-        } finally {
-            Binder.restoreCallingIdentity(identity)
-        }
-    }
+    private inline fun <T> fromOwner(reason: String, action: () -> T): T = shellCall(ownerUid, TAG, reason, action)
 
     private inner class Screen(val display: VirtualDisplay, private val reader: ImageReader, val owner: IBinder) : IBinder.DeathRecipient {
         val id = display.display.displayId
@@ -314,6 +301,22 @@ class ShizukuDisplayService(private val app: Context) : IShizukuDisplay.Stub() {
 }
 
 internal class ShizukuDisplayFailure(reason: String) : IllegalStateException(reason)
+
+/** Runs what this app asks for with the rights of the shell, and tells it only the reason of a failure. */
+internal inline fun <T> shellCall(ownerUid: Int, tag: String, reason: String, action: () -> T): T {
+    check(Binder.getCallingUid() == ownerUid) { "shizuku_permission_denied" }
+    val identity = Binder.clearCallingIdentity()
+    try {
+        return action()
+    } catch (error: ShizukuDisplayFailure) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(tag, "$reason (${error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName})")
+        throw IllegalStateException(reason)
+    } finally {
+        Binder.restoreCallingIdentity(identity)
+    }
+}
 
 internal fun demand(condition: Boolean, reason: String) {
     if (!condition) throw ShizukuDisplayFailure(reason)

@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer"
 import { expect, it } from "vitest"
-import { decodeMiniCPMAudio, MiniCPMAudio } from "./minicpm-audio"
+import { decodeMiniCPMAudio, MiniCPMAudio, PhoneSound } from "./minicpm-audio"
 
 function microphone(count: number, sample: (index: number) => number) {
   const bytes = Buffer.alloc(count * 2)
@@ -48,6 +48,16 @@ it.each([997.25, 6_000])("keeps a %d Hz tone in phase across 80 ms microphone fr
   for (let i = 32; i < output.length - 32; i++) error = Math.max(error, Math.abs(output[i]! - tone(i / 16_000)))
   expect(error).toBeLessThan(0.005)
   expect(take(audio).every((value) => value === 0)).toBe(true)
+})
+
+it("cuts what comes too fast to its newest second, unless the listener is patient", () => {
+  const sound = microphone(3 * 16_000, (i) => (Math.floor(i / 16_000) + 1) * 1_024)
+  const hurried = new MiniCPMAudio(16_000)
+  hurried.push(sound)
+  expect(take(hurried)[0]).toBe(3 / 32)
+  const patient = new MiniCPMAudio(16_000, true)
+  patient.push(sound)
+  expect([take(patient), take(patient), take(patient)].map(([first]) => first)).toEqual([1 / 32, 2 / 32, 3 / 32])
 })
 
 it("preserves all 16 late frames after a take with only 9 frames of 80 ms", () => {
@@ -145,4 +155,35 @@ it("rejects malformed base64 and empty or truncated float32 payloads", () => {
   for (const length of [0, 1, 2, 3, 5, 6, 7]) {
     expect(() => decodeMiniCPMAudio(Buffer.alloc(length).toString("base64"))).toThrow(/length/)
   }
+})
+
+it("passes the 16 kHz sound of a phone call on unchanged", () => {
+  const audio = new MiniCPMAudio(16_000)
+  audio.push(microphone(24_000, (i) => i % 4_096))
+  expect(audio.queuedMs).toBe(1_500)
+  const unit = take(audio)
+  expect(unit.every((value, i) => value === (i % 4_096) / 32_768)).toBe(true)
+  expect(audio.queuedMs).toBe(500)
+  const rest = take(audio)
+  expect(rest[7_999]).toBe((23_999 % 4_096) / 32_768)
+  expect(rest.slice(8_000).every((value) => value === 0)).toBe(true)
+})
+
+it("turns speech into 16 kHz without a seam between uneven pieces", () => {
+  const sound = new PhoneSound()
+  const tone = (seconds: number) => 16_000 * Math.sin(2 * Math.PI * 997.25 * seconds)
+  const bytes = microphone(24_000, (i) => tone(i / 24_000))
+  const output: number[] = []
+  for (let at = 0, size = 2; at < bytes.length; at += size, size = (size * 3) % 1_994 + 2) {
+    const piece = sound.narrow(bytes.subarray(at, at + size))
+    const pcm = new DataView(piece.buffer)
+    for (let i = 0; i < piece.byteLength; i += 2) output.push(pcm.getInt16(i, true))
+  }
+  expect(output.length).toBeGreaterThan(15_950)
+  let error = 0
+  for (let i = 32; i < output.length; i++) error = Math.max(error, Math.abs(output[i]! - tone(i / 16_000)))
+  expect(error).toBeLessThan(80)
+  const high = new PhoneSound().narrow(microphone(4_800, (i) => 24_000 * Math.sin(2 * Math.PI * 9_500 * i / 24_000)))
+  const folded = Array.from({ length: high.byteLength / 2 - 32 }, (_, i) => new DataView(high.buffer).getInt16((i + 32) * 2, true))
+  expect(Math.max(...folded.map(Math.abs))).toBeLessThan(80)
 })

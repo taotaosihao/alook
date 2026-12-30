@@ -29,9 +29,10 @@ class FakeSocket {
 
 const sockets: FakeSocket[] = []
 const realTick = setImmediate
+const realNow = performance.now.bind(performance)
 /** Signing runs outside the fake clock. */
 async function connected(count: number) {
-  for (let tick = 0; tick < 1_000 && sockets.length < count; tick++) await new Promise((resolve) => { realTick(resolve) })
+  for (const until = realNow() + 4_000; realNow() < until && sockets.length < count;) await new Promise((resolve) => { realTick(resolve) })
   await new Promise((resolve) => { realTick(resolve) })
 }
 const openSocket = async (address: string) => { const socket = new FakeSocket(new URL(address)); sockets.push(socket); return socket as never }

@@ -2,6 +2,8 @@ package ai.alook.android
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.Application
+import android.app.Instrumentation
 import android.app.TaskInfo
 import android.content.AttributionSource
 import android.content.ComponentName
@@ -151,7 +153,7 @@ internal class ShizukuPlatform(private val app: Context) {
         fun includes(packageName: String) = packageName in packages
     }
 
-    private class ShellContext(base: Context) : ContextWrapper(base) {
+    internal class ShellContext private constructor(base: Context) : ContextWrapper(base) {
         override fun getPackageName() = "com.android.shell"
         override fun getOpPackageName() = packageName
         override fun getAttributionTag(): String? = null
@@ -164,6 +166,16 @@ internal class ShizukuPlatform(private val app: Context) {
 
         override fun getSystemService(name: String): Any? =
             if (name == DISPLAY_SERVICE) displays else super.getSystemService(name)
+
+        /**
+         * System code without a context, such as the one that opens the sound of a call, asks the process who it is.
+         * Here that would be "android", which does not belong to the shell and is refused.
+         */
+        fun speakForProcess() {
+            val type = Class.forName("android.app.ActivityThread")
+            type.getDeclaredField("mInitialApplication").apply { isAccessible = true }
+                .set(type.getMethod("currentActivityThread").invoke(null), Instrumentation.newApplication(Application::class.java, this))
+        }
 
         companion object {
             fun create(): ShellContext {

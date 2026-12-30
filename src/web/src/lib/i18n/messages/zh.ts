@@ -88,6 +88,8 @@ export const zhMessages: Record<MessageKey, string> = {
   "tools.pages": "收藏页面",
   "tools.navAria": "文件与收藏",
   "tools.thisPhone": "这台手机",
+  "tools.phoneCall": "代我打电话",
+  "tools.phoneCallDesc": "你来拨号，AI 替你和对方说。",
   "tools.phoneControl": "手机控制",
   "tools.phoneControlDesc": "打开一块独立画面让助手操作，不影响你用手机。",
   "tools.phoneLinux": "手机 Linux",

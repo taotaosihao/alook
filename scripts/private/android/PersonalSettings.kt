@@ -207,6 +207,9 @@ class PersonalSettings : Activity() {
         AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("手机规则", "Phone rules"), tr("基于通知、电量、网络与围栏的本地触发器", "Local triggers for notifications, battery, Wi-Fi & geofences")) {
             PhoneSettings.open(this, PhoneTool.RULES)
         })
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("代我打电话", "Call for me"), tr("你来拨号，AI 替你和对方说", "You place the call, the AI does the talking")) {
+            PhoneSettings.open(this, PhoneTool.CALL)
+        })
         column.addView(group)
 
         column.addView(AlookUi.sectionHeader(this, palette, tr("手机 Linux", "Linux on this phone")))

@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers"
 import { createLogger } from "@alook/shared"
 import { CallClientMessageSchema, CallPreparationSchema, packCallSound, type CallPreparation, type CallServerMessage } from "@alook/shared/call-live"
-import { canHoldCalls, openTalk } from "./calls/open-talk"
+import { canHoldCalls, canHoldPhoneCalls, openPhone, openTalk } from "./calls/open-talk"
+import type { PhoneTalk } from "./calls/phone-talk"
 import type { CallTalk } from "./calls/talk"
 
 const log = createLogger({ service: "call-do" })
@@ -23,9 +24,9 @@ export class CallDurableObject extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (request.method === "POST" && url.pathname === "/prepare") {
-      if (!canHoldCalls(this.env)) return Response.json({ error: "live calls are not set up" }, { status: 501 })
       const parsed = CallPreparationSchema.safeParse(await request.json().catch(() => null))
       if (!parsed.success) return Response.json({ error: "invalid call" }, { status: 400 })
+      if (!(parsed.data.phone ? canHoldPhoneCalls : canHoldCalls)(this.env)) return Response.json({ error: "live calls are not set up" }, { status: 501 })
       const expiresAt = Date.now() + OPEN_WITHIN_MS
       await this.ctx.storage.put<Prepared>(PREPARED, { ...parsed.data, expiresAt })
       await this.ctx.storage.setAlarm(expiresAt)
@@ -46,15 +47,16 @@ export class CallDurableObject extends DurableObject<Env> {
     await this.ctx.storage.deleteAll()
   }
 
-  private hold(socket: WebSocket, { botName }: CallPreparation) {
+  private hold(socket: WebSocket, { botName, phone }: CallPreparation) {
     const startedAt = Date.now()
     let lastActive = startedAt
     let soundBytes = 0
     let early: Uint8Array[] = []
     let earlyBytes = 0
-    let talk: CallTalk | null = null
+    let talk: CallTalk | PhoneTalk | null = null
     const stop = new AbortController()
     let started = false
+    let leaving = false
     let ended = false
 
     const send = (message: CallServerMessage) => {
@@ -67,27 +69,36 @@ export class CallDurableObject extends DurableObject<Env> {
       ended = true
       clearInterval(check)
       clearTimeout(startLimit)
+      clearTimeout(timeUp)
       stop.abort()
       talk?.close()
       try { socket.close(1000) } catch { /* Already closed by the browser. */ }
     }
-    const over = (reason: "idle" | "expired" | "lost") => {
+    const over = (reason: Extract<CallServerMessage, { type: "over" }>["reason"]) => {
+      if (ended || leaving) return
+      leaving = true
       send({ type: "over", reason })
-      end()
+      if (!talk || !("report" in talk)) return end()
+      talk.close()
+      void talk.report().then((report) => {
+        if (report) send({ type: "report", report })
+        end()
+      })
     }
-    const check = setInterval(() => {
-      if (Date.now() - startedAt > MAX_CALL_MS) over("expired")
-      else if (Date.now() - lastActive > IDLE_MS) over("idle")
-    }, CHECK_INTERVAL_MS)
+    const check = setInterval(() => { if (Date.now() - lastActive > IDLE_MS) over("idle") }, CHECK_INTERVAL_MS)
+    // A phone call lasts as long as the two people want.
+    const timeUp = phone ? undefined : setTimeout(() => { over("expired") }, MAX_CALL_MS)
     const startLimit = setTimeout(() => { if (!started) end() }, START_WITHIN_MS)
 
     socket.addEventListener("close", end)
     socket.addEventListener("error", end)
     socket.addEventListener("message", ({ data }) => {
-      if (ended) return
+      if (ended || leaving) return
       if (typeof data !== "string") {
         const sound = new Uint8Array(data as ArrayBuffer)
         soundBytes += sound.byteLength
+        // On the phone somebody may be on hold for long. The sound ends when the call does.
+        if (phone) lastActive = Date.now()
         // Twice as much as anybody can say in that time is not a microphone.
         if (sound.byteLength > MAX_SOUND_FRAME || sound.byteLength % 2 !== 0 || soundBytes > (Date.now() - startedAt + 10_000) * 96) end()
         else if (talk) talk.hear(sound)
@@ -99,6 +110,14 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       const message = parseMessage(data)
       if (!message) return
+      if (message.type === "finish") {
+        over("finished")
+        return
+      }
+      if (message.type === "pause") {
+        if (talk && "pause" in talk) talk.pause(message.on)
+        return
+      }
       if (message.type !== "start") {
         if (message.type === "say" || message.type === "reply") lastActive = Date.now()
         talk?.receive(message)
@@ -106,21 +125,21 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       if (started) return
       started = true
-      openTalk(this.env, botName, {
-        language: message.language,
-        history: message.history,
-        send,
-        sendSound: (id, sound) => { if (!ended) socket.send(packCallSound(id, sound)) },
-        onLost: () => { over("lost") },
-      }, stop.signal).then((opened) => {
-        if (ended) {
+      const { language, history } = message
+      const sendSound = (id: number, sound: Uint8Array) => { if (!ended && !leaving) socket.send(packCallSound(id, sound)) }
+      const onLost = () => { over("lost") }
+      const opening = phone
+        ? openPhone(this.env, phone, { language, send, sendSound, onLost, onLeave: over }, stop.signal).then((opened) => ({ talk: opened, duplex: true }))
+        : openTalk(this.env, botName, { language, history, send, sendSound, onLost }, stop.signal)
+      opening.then((opened) => {
+        if (ended || leaving) {
           opened.talk.close()
           return
         }
         talk = opened.talk
         for (const sound of early) talk.hear(sound)
         early = []
-        send({ type: "ready", duplex: opened.duplex })
+        send({ type: "ready", duplex: opened.duplex, ...(phone ? { phone: true as const } : {}) })
       }).catch((error: unknown) => {
         if (ended) return
         log.warn("call_open_failed", { error: String(error) })

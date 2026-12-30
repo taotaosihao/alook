@@ -63,10 +63,10 @@ it("opens a live session only for the bot's owner", async () => {
       return Promise.resolve(Response.json({}, { status }))
     },
   }
-  const open = (session: typeof owner) => callsRoutes.fetch(new Request(`${origin}/session`, {
+  const open = (session: typeof owner, phone?: object) => callsRoutes.fetch(new Request(`${origin}/session`, {
     method: "POST",
     headers: session.headers({ Origin: origin, "Content-Type": "application/json" }),
-    body: JSON.stringify({ botUserId: botId }),
+    body: JSON.stringify({ botUserId: botId, phone }),
   }), { ...runtimeEnv, WS_DO_WORKER: service })
 
   const response = await open(owner)
@@ -75,6 +75,10 @@ it("opens a live session only for the bot's owner", async () => {
   expect(prepared).toEqual([{ path: `/calls/${id}/prepare`, body: { botName: "Live Bot" } }])
   expect((await open(other)).status).toBe(404)
   expect(prepared).toHaveLength(1)
+  const phone = { goal: "Ask for the opening hours", facts: "" }
+  expect((await open(owner, { ...phone, goal: " " })).status).toBe(400)
+  expect((await open(owner, { ...phone, number: "+491234567" })).status).toBe(201)
+  expect(prepared[1]!.body).toEqual({ botName: "Live Bot", phone })
   status = 501
   expect((await open(owner)).status).toBe(501)
 })

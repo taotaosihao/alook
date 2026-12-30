@@ -40,12 +40,12 @@ internal object ShizukuDisplay {
     private val lifecycle = Mutex()
     @Volatile private var session: Session? = null
 
-    private fun serviceArgs(context: Context): Shizuku.UserServiceArgs {
+    internal fun serviceArgs(context: Context, service: Class<*>, name: String, tag: String = name): Shizuku.UserServiceArgs {
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
         }.getOrDefault(1)
-        return Shizuku.UserServiceArgs(ComponentName(context.packageName, ShizukuDisplayService::class.java.name))
-            .tag("display-${android.os.Process.myUid()}").daemon(false).processNameSuffix("display")
+        return Shizuku.UserServiceArgs(ComponentName(context.packageName, service.name))
+            .tag("$tag-${android.os.Process.myUid()}").daemon(false).processNameSuffix(name)
             .debuggable(BuildConfig.DEBUG).version(version)
     }
 
@@ -99,7 +99,7 @@ internal object ShizukuDisplay {
                     ready.completeExceptionally(IllegalStateException("shizuku_unavailable"))
                 }
             }
-            val userServiceArgs = serviceArgs(app)
+            val userServiceArgs = serviceArgs(app, ShizukuDisplayService::class.java, "display")
             var current: Session? = null
             try {
                 try {
@@ -198,7 +198,7 @@ internal object ShizukuDisplay {
         throw IllegalStateException("virtual_display_lost", error)
     }
 
-    private fun unbind(args: Shizuku.UserServiceArgs, binding: ServiceConnection) {
+    internal fun unbind(args: Shizuku.UserServiceArgs, binding: ServiceConnection) {
         runCatching { Shizuku.unbindUserService(args, binding, true) }
         runCatching { Shizuku.unbindUserService(args, binding, false) }
     }

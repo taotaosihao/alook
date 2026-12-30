@@ -1,5 +1,6 @@
 import { CALL_RECORD_MESSAGE_TYPE, CallQuickRequestSchema, CallRecordRequestSchema, callRecordText, createLogger } from "@alook/shared"
 import { getQuickModel, streamQuickAnswer } from "@alook/shared/call-model"
+import { PhoneCallTaskSchema } from "@alook/shared/call-phone"
 import type { CallPreparation } from "@alook/shared/call-live"
 import { queries } from "@alook/shared/db"
 import { Hono } from "hono"
@@ -14,7 +15,11 @@ import { z } from "zod"
 
 const log = createLogger({ service: "api-community-calls-routes" })
 
-const CallSessionRequestSchema = z.object({ botUserId: z.string().min(1).max(100) })
+const CallSessionRequestSchema = z.object({
+  botUserId: z.string().min(1).max(100),
+  /** For speaking to somebody else on the phone, in the owner's name. */
+  phone: PhoneCallTaskSchema.optional(),
+})
 
 export const callsRoutes = new Hono<AppEnv>()
   .post("/session", requireHumanAuth(), async (c) => {
@@ -31,7 +36,7 @@ export const callsRoutes = new Hono<AppEnv>()
     const prepared = await wsDoFetch(c.env, `/calls/${id}/prepare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botName: bot.name } satisfies CallPreparation),
+      body: JSON.stringify({ botName: bot.name, phone: body.phone } satisfies CallPreparation),
     }, { label: "call", type: "prepare" })
     await prepared.body?.cancel()
     if (prepared.status === 501) return c.json({ error: "live calls are not set up" }, 501)
