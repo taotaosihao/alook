@@ -279,6 +279,7 @@ async function tells(id: string, live: Awaited<ReturnType<typeof service>>, line
   })
   await within(id, () => {
     live.socket.send(JSON.stringify({ type: "response.unit.started", standalone_events: [{ event_id: given.event_id }] }))
+    live.socket.send(JSON.stringify({ type: "response.spoken.delta", steps: [{ kind: "text", text: line }] }))
     live.socket.send(JSON.stringify({ type: "response.spoken.end", reason: "turn_eos", full_text: line }))
   })
 }
@@ -294,6 +295,10 @@ it("speaks on a phone call, and gives the owner a report once they take over", a
   const cutIn = { type: "cut_in" as const, act: "waited" as const, by: "other" as const, ms: 640, level: 2_100, noise: 90, voice: 0.97 }
   expect(CallClientMessageSchema.parse(cutIn)).toEqual(cutIn)
   send(cutIn)
+  // Nobody has made a sound yet.
+  await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t0", call: { name: "heard", arguments: { words: "三点可以" } } })) })
+  await sees(live.got, { type: "input.tool_result", tool_call_id: "t0", content: expect.stringContaining("Nobody said that") })
+  send({ type: "voice", by: "other" })
   await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
   await sees(got, { type: "asked", text: "四点可以" })
   await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("好的。") })
@@ -309,10 +314,11 @@ it("speaks on a phone call, and gives the owner a report once they take over", a
 it("says goodbye by itself once everything is answered, and still sends the report", async () => {
   runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
   modelAnswers = ["TALK 明天四点能修吗？", "DONE 好的，谢谢，再见。"]
-  const { id, got } = await openCall([], phone)
+  const { id, send, got } = await openCall([], phone)
   const live = await service("api.modelbest.cn")
   await tells(id, live, "我是机主的 AI 助手")
   await tells(id, live, "明天四点能修吗？")
+  send({ type: "voice", by: "other" })
   await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
   modelAnswers.push(JSON.stringify({ confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] }))
   await tells(id, live, "谢谢，再见")

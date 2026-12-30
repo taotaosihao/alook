@@ -8,14 +8,27 @@ import { openMiniCPMTalk, type MiniCPMTalk } from "./minicpm-talk"
 import type { CallTalk } from "./talk"
 
 const log = createLogger({ service: "phone-call" })
-/** After this much quiet a line is said again: it was never begun, it broke off, somebody cut in, or no answer came. */
-const QUIET_MS = { waiting: 8_000, speaking: 8_000, cut: 2_000, told: 20_000 }
+/** After this much quiet a line is said again: it was not begun, it broke off, somebody cut in, or no answer came. */
+const QUIET_MS = { waiting: 5_000, speaking: 8_000, cut: 2_000, told: 20_000 }
+const WATCH_MS = 1_000
 /** On a line that is never quiet. */
 const LONGEST_MS = 60_000
 /** Then the owner has to go on. */
 const MAX_REPEATS = 2
+/** Lines in a row that the speech model did not begin. The second time it gets a new session, the third time the owner goes on. */
+const MAX_SILENT = 3
+/** Any line gets at least this long. */
+const FAIR_MS = 3_000
+/** New sessions of that kind in one call. */
+const MAX_RENEWALS = 3
 const MAX_FAILURES = 2
 const LOUD = 400
+/** Somebody may be speaking, when the phone does not tell. It is more than the hiss of a line. */
+const AUDIBLE = 100
+/** The speech model passes words on a little later than they are said. */
+const LATE_WORDS_MS = 10_000
+/** It may pass on one sentence in parts. */
+const PARTS_MS = 4_000
 /** How much of a long call the AI looks back on for its next line. The report covers all of it. */
 const MAX_HISTORY = 120
 /** The owner speaks when this many pieces in a row are loud. All of it is passed on a little later, so that no first word is lost. */
@@ -74,6 +87,8 @@ const phrases = {
 type Reason = "owner" | "done"
 type PhoneOptions = {
   language: CallLanguage
+  /** The phone tells when somebody may be speaking. An older one does not. */
+  voices?: boolean
   send: (message: CallServerMessage) => void
   sendSound: (id: number, sound: Uint8Array) => void
   /** The AI has said its last line: everything is answered, or the owner is needed. */
@@ -91,6 +106,8 @@ type Line = Upcoming & { id: string; phase: keyof typeof QUIET_MS; since: number
 export type PhoneTalk = CallTalk & {
   /** The owner speaks for a while. Afterwards the AI goes on where it was. */
   pause: (on: boolean) => void
+  /** Somebody may just have spoken on this side. */
+  voice: (by: "other" | "owner") => void
   /** What was looked up and may be told. Empty when nothing was found or the owner keeps it to themselves. */
   found: (text: string) => void
   report: () => Promise<PhoneCallReport | null>
@@ -109,12 +126,12 @@ const isMurmur = (words: string) => {
 /** The introduction counts only when it said what it is for. */
 const disclosed = (spoken: string) => spoken === "" || /\bA\.?I\b|人工智能|artificial intelligence/i.test(spoken)
 
-function isLoud(sound: Uint8Array) {
+function isLoud(sound: Uint8Array, level = LOUD) {
   const view = new DataView(sound.buffer, sound.byteOffset, sound.byteLength)
   let sum = 0
   let count = 0
   for (let at = 0; at + 1 < sound.byteLength; at += 16, count++) sum += Math.abs(view.getInt16(at, true))
-  return sum > LOUD * count
+  return sum > level * count
 }
 
 function prompt(task: PhoneCallTask, language: CallLanguage) {
@@ -177,6 +194,12 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   let request = 0
   let failures = 0
   let repeats = 0
+  /** Quiet time in which the AI had a line and did not begin it, over all lines since it was last heard. */
+  let owedMs = 0
+  let silent = 0
+  let renewals = 0
+  /** When somebody on each side may last have spoken, and when words were last taken from it. */
+  const heardAt = { user: { voice: Number.NEGATIVE_INFINITY, words: Number.NEGATIVE_INFINITY }, owner: { voice: Number.NEGATIVE_INFINITY, words: Number.NEGATIVE_INFINITY } }
   let loudAt = 0
   let paused = false
   let over = false
@@ -293,18 +316,34 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     else proceed(++failures < MAX_FAILURES ? { text: phrase.again } : { text: phrase.owner, leave: "owner" })
   }
 
+  /** Whether somebody can have said this. The speech model also reports words in silence, and lines that it was given to say. */
+  function isReal(words: string, by: "user" | "owner") {
+    const now = Date.now()
+    const side = heardAt[by]
+    const quietMs = now - side.voice
+    if (quietMs > (side.voice > side.words ? LATE_WORDS_MS : PARTS_MS) || (line?.phase === "waiting" && isEcho(words, line.text))) {
+      log.info("phone_words_not_real", { by, letters: letters(words).length, quietMs: Number.isFinite(quietMs) ? quietMs : undefined })
+      return false
+    }
+    side.words = now
+    return true
+  }
+
   function heardOther(words: string) {
-    if (over) return
+    if (over) return true
+    if (!isReal(words, "user")) return false
     // The microphone caught it too, and that was quicker.
     const last = turns.at(-1)
     if (last?.role === "owner" && isEcho(last.text, words)) turns.pop()
     const own = lastOwn()
     if (own && isEcho(words, own.text) && whileSpeaking(otherAt, ECHO_MS)) {
       log.info("phone_echo_heard", { letters: letters(words).length })
-      return goOn()
+      goOn()
+      return true
     }
     call.send({ type: "asked", text: words })
     take({ role: "user", text: words }, otherAt)
+    return true
   }
 
   /** Whether a voice that was last heard at `at` spoke during what the AI said. */
@@ -326,6 +365,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   /** Neither the phone nor the speech model says any more of it. */
   function dropLine() {
     line = null
+    talk.unsay()
     if (spoken) talk.receive({ type: "interrupt" })
     else call.send({ type: "clear" })
   }
@@ -366,15 +406,35 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   }
 
   function heardOwner(words: string) {
-    if (over || paused || turns.slice(-2).some(({ role, text }) => role !== "owner" && isEcho(words, text))) return
+    if (over || paused) return true
+    if (!isReal(words, "owner")) return false
+    if (turns.slice(-2).some(({ role, text }) => role !== "owner" && isEcho(words, text))) return true
     call.send({ type: "asked", text: words, owner: true })
     // Until the AI has introduced itself, the owner speaks to the other person.
     if (introduction === "told") take({ role: "owner", text: words }, ownerAt)
     else turns.push({ role: "owner", text: words })
+    return true
+  }
+
+  /** The speech model has a line and leaves everybody in silence. */
+  function sayAnyway() {
+    if (!line) return
+    silent++
+    log.info("phone_line_not_begun", { silent, renewals })
+    if (line.leave) return leave(line.leave)
+    if (silent >= MAX_SILENT || (silent > 1 && renewals >= MAX_RENEWALS)) return leave("owner")
+    if (silent > 1) {
+      renewals++
+      // It takes a moment to open.
+      owedMs -= FAIR_MS
+      talk.renew()
+    }
+    say(line, line.said)
   }
 
   function hearOwner(sound: Uint8Array) {
     const now = Date.now()
+    if (!call.voices && isLoud(sound, AUDIBLE)) heardAt.owner.voice = now
     ownerPieces = isLoud(sound) ? ownerPieces + 1 : 0
     if (ownerPieces >= OWNER_PIECES) ownerAt = loudAt = now
     late.push(sound)
@@ -411,7 +471,10 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     send: call.send,
     sendSound: (id, sound) => {
       if (over || paused) return
-      if (line?.phase === "speaking") line.active = Date.now()
+      if (line?.phase === "speaking") {
+        line.active = Date.now()
+        owedMs = silent = 0
+      }
       const narrow = speech.narrow(sound)
       if (narrow.byteLength > 0) call.sendSound(id, narrow)
     },
@@ -426,7 +489,9 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
         spoken = { role: "assistant", text }
         turns.push(spoken)
         if (introduction === "waiting") introduction = "begun"
-        if (id === line?.id) enter("speaking")
+        if (id !== line?.id) return
+        log.info("phone_line_begun", { ms: Date.now() - line.since })
+        enter("speaking")
       },
       onEnded: (id, words, whole) => {
         const said = id === line?.id ? line.said + words : words
@@ -472,12 +537,18 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
         if (waitingSince !== null && (now - Math.max(waitingSince, loudAt) >= patience || now - waitingSince >= LONGEST_MS)) void react()
         return
       }
+      if (line.phase === "waiting") {
+        if (quiet) owedMs += WATCH_MS
+        const due = line.leave ? now - Math.max(line.since, loudAt) >= QUIET_MS.waiting : owedMs >= QUIET_MS.waiting * (silent + 1) && now - line.since >= FAIR_MS
+        if (due || now - line.since >= LONGEST_MS) sayAnyway()
+        return
+      }
       if (now - Math.max(line.active, loudAt) < QUIET_MS[line.phase] && now - line.since < LONGEST_MS) return
       if (line.leave) leave(line.leave)
       else if (line.phase === "cut" && line.gained) finishLine()
       else if (++repeats > MAX_REPEATS) leave("owner")
       else say(line, line.said)
-    }, 1_000)
+    }, WATCH_MS)
     say({ text: phrase.intro })
     void decide("start", []).then((first) => {
       // Whoever has already spoken gets an answer instead.
@@ -487,6 +558,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   return {
     hear: (sound) => {
       const { other, owner } = bothSides(sound)
+      if (!call.voices && isLoud(other, AUDIBLE)) heardAt.user.voice = Date.now()
       if (isLoud(other)) otherAt = loudAt = Date.now()
       talk.hear(other)
       hearOwner(owner)
@@ -499,6 +571,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
       else if (line) say(line)
       else void react()
     },
+    voice: (by) => { heardAt[by === "owner" ? "owner" : "user"].voice = Date.now() },
     found: (text) => {
       if (over || (!text && !lookup)) return
       lookup = null

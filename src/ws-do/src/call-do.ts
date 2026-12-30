@@ -124,6 +124,10 @@ export class CallDurableObject extends DurableObject<Env> {
         if (talk && "found" in talk) talk.found(message.text)
         return
       }
+      if (message.type === "voice") {
+        if (talk && "voice" in talk) talk.voice(message.by)
+        return
+      }
       if (message.type === "cut_in") {
         const { type: _, ...numbers } = message
         if (phone && cutIns++ < MAX_CUT_IN_LOGS) log.info("phone_cut_in", numbers)
@@ -136,11 +140,11 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       if (started) return
       started = true
-      const { language, history } = message
+      const { language, history, voices } = message
       const sendSound = (id: number, sound: Uint8Array) => { if (!ended && !leaving) socket.send(packCallSound(id, sound)) }
       const onLost = () => { over("lost") }
       const opening = phone
-        ? openPhone(this.env, phone, { language, send, sendSound, onLost, onLeave: over }, stop.signal).then((opened) => ({ talk: opened, duplex: true }))
+        ? openPhone(this.env, phone, { language, voices, send, sendSound, onLost, onLeave: over }, stop.signal).then((opened) => ({ talk: opened, duplex: true }))
         : openTalk(this.env, botName, { language, history, send, sendSound, onLost }, stop.signal)
       opening.then((opened) => {
         if (ended || leaving) {

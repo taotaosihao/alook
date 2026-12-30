@@ -30,8 +30,8 @@ type PhoneRole = {
   prompt: string
   /** Nobody waits for an answer, so it rather hears everything than the newest. */
   onlyListens?: boolean
-  /** What the other person said, word for word. */
-  onHeard: (words: string) => void
+  /** What the other person said, word for word. False when nobody can have said it. */
+  onHeard: (words: string) => boolean
   /** The model begins to say a line it was given. */
   onStarted: (id: string, line: string) => void
   /** It stopped, after saying `spoken`. `whole` when nothing cut it off. */
@@ -119,8 +119,12 @@ function requestOf(event: ToolCall, tool: string): Request | null {
 export type MiniCPMTalk = CallTalk & {
   /** Gives the model a line, and returns the name under which it is reported. It goes on after `said`, where it broke off. */
   say: (line: string, said?: string) => string
+  /** Takes back the lines that it has not begun. */
+  unsay: () => void
   /** What it has said of its line so far. */
   saying: () => string
+  /** Goes on in a new session, which knows nothing of the last one. */
+  renew: () => void
   /** Asked now and then on a phone call. */
   keepFresh: (quiet: boolean) => void
 }
@@ -134,8 +138,8 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   const stop = new AbortController()
   /** Answers handed to the model to speak, by the event that carried them. */
   const answers = new Map<string, string>()
-  /** The answer that is being spoken now. */
-  let reading: string | null = null
+  /** The answer that is being spoken now, or next: the model may listen for a while before it begins. */
+  let reading: { id: string; answer: string; begun: boolean } | null = null
   let interrupts = 0
   let picture: string | null = null
   let lastHandoff: { id: string; task: string } | undefined
@@ -154,7 +158,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   let inputBytes = 0
   let connectingAt = 0
   let readyAt = 0
-  const stats = { connections: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0 }
+  const stats = { connections: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, mutedMs: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0 }
   let switchTimer: ReturnType<typeof setTimeout> | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let opening = false
@@ -193,7 +197,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     clearTimeout(timer)
     const inputMs = inputBytes * AUDIO_UNIT_MS / ((phone ? PHONE_CALL_SAMPLE_RATE : CALL_SAMPLE_RATE) * 2)
     const droppedMs = Math.max(0, Math.round(inputMs - audio.queuedMs - stats.units * AUDIO_UNIT_MS + stats.paddedMs))
-    log.info("call_finished", { ...stats, paddedMs: Math.round(stats.paddedMs), droppedMs, lost: failed })
+    log.info("call_finished", { ...stats, paddedMs: Math.round(stats.paddedMs), mutedMs: Math.round(stats.mutedMs), droppedMs, lost: failed })
     clearTimeout(switchTimer)
     signal?.removeEventListener("abort", close)
     detach()
@@ -208,7 +212,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   }
 
   function renew() {
-    if (reading) phone?.onEnded(reading, speaking, false)
+    if (reading?.begun) phone?.onEnded(reading.id, speaking, false)
     detach()
     void connect()
   }
@@ -302,10 +306,8 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         const answer = id && answers.get(id)
         if (!answer) continue
         answers.delete(id)
-        reading = id
+        reading = { id, answer, begun: false }
         speaking = ""
-        options.send({ type: "quick", text: answer })
-        phone?.onStarted(id, answer)
       }
     } else if (event.type === "response.tool_call.done") {
       const id = event.tool_call_id
@@ -314,16 +316,19 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
       stats.toolCalls++
       const request = requestOf(event, phone ? HEARD : HANDOFF)
       const task = request?.task
+      let real = true
       if (task && lastHandoff?.id === id && lastHandoff.task === task) {
         post({ type: "input.tool_result", tool_call_id: id, content: "Forwarding already attempted. Delivery unconfirmed. Do not send again." })
         return
       }
       if (request) {
         lastHandoff = { id, task: request.task }
-        if (phone) phone.onHeard(request.words)
+        if (phone) real = phone.onHeard(request.words)
         else ask(request)
       }
-      post({ type: "input.tool_result", tool_call_id: id, content: task && phone
+      post({ type: "input.tool_result", tool_call_id: id, content: !real
+        ? "Nobody said that. Pass on only what you hear, and never a line that you were given to say."
+        : task && phone
         ? "Received. The next line follows as a separate event. Until then say nothing, or only the waiting phrase you were given."
         : task && options.solve
         ? "Received. The answer follows as a separate event. Wait silently and do not answer yourself."
@@ -332,6 +337,11 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         : "Invalid or unsupported request. Nothing was sent." })
     } else if (event.type === "response.spoken.delta" && !interrupted) {
       const text = event.steps?.filter((step) => step.kind === "text").map((step) => step.text).join("")
+      if (reading && !reading.begun && (text || event.audio)) {
+        reading.begun = true
+        options.send({ type: "quick", text: reading.answer })
+        phone?.onStarted(reading.id, reading.answer)
+      }
       if (text) {
         speaking = (speaking + text).slice(-CALL_QUICK_MAX_TEXT)
         // The screen keeps the answer itself while it is told.
@@ -340,16 +350,22 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
       if (event.audio) {
         if (event.sample_rate !== undefined && event.sample_rate !== 24_000) return lost()
         voiced = true
-        if (phone && !reading && !phone.mayUtter(speaking)) return
+        if (phone && !reading && !phone.mayUtter(speaking)) {
+          // Base64 of 32-bit samples.
+          stats.mutedMs += event.audio.length * 3 / 16 / 24
+          return
+        }
         const sound = decodeMiniCPMAudio(event.audio)
         stats.audioBytes += sound.byteLength
         options.sendSound(0, sound)
       }
     } else if (event.type === "response.spoken.end" && (interrupted || event.reason === "turn_eos" || event.reason === "listen")) {
+      // Every second in which it only listens ends like this, also before it begins.
+      if (reading && !reading.begun) return
       if (!interrupted) {
         const spoken = event.full_text || speaking
         if (phone) {
-          if (reading) phone.onEnded(reading, spoken, event.reason === "turn_eos")
+          if (reading) phone.onEnded(reading.id, spoken, event.reason === "turn_eos")
         } else if (!reading) {
           if (event.full_text && event.full_text !== speaking) options.send({ type: "quick", text: event.full_text })
           remember("assistant", spoken)
@@ -431,7 +447,13 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   await first
   return {
     say,
+    unsay() {
+      answers.clear()
+      pending.splice(0, pending.length, ...pending.filter(({ answer }) => !answer))
+      if (!reading?.begun) reading = null
+    },
     saying: () => speaking,
+    renew: () => { if (!closed) renew() },
     keepFresh(quiet) {
       if (!closed && ready && Date.now() - readyAt > (quiet && !reading ? SESSION_OLD_MS : SESSION_MAX_MS)) renew()
     },
@@ -474,7 +496,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         options.send({ type: "clear" })
         announce(`The ${phone ? "other person" : "caller"} interrupted. Stop talking and listen.`)
         if (phone) {
-          if (cut) phone.onEnded(cut, speaking, false)
+          if (cut?.begun) phone.onEnded(cut.id, speaking, false)
           return
         }
         answers.clear()

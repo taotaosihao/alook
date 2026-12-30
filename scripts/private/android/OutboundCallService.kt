@@ -421,6 +421,8 @@ class OutboundCallService : Service() {
         val report = CompletableDeferred<OutboundReport?>()
         private val spoken = SpokenQueue()
         private val courtesy = Courtesy()
+        private val otherMark = VoiceMark()
+        private val ownerMark = VoiceMark()
         private lateinit var otherVoice: VoiceDetector
         private lateinit var ownerVoice: VoiceDetector
         private lateinit var task: OutboundTask
@@ -473,7 +475,10 @@ class OutboundCallService : Service() {
                 }
                 if (last != null) continue
                 if (!paused) {
-                    courtesy.heard(other, otherVoice.heard(other), owner, ownerVoice.heard(owner), speaking || !spoken.isEmpty)?.let {
+                    val cutIn = courtesy.heard(other, otherVoice.heard(other), owner, ownerVoice.heard(owner), speaking || !spoken.isEmpty)
+                    if (otherMark.due(courtesy.otherAudible)) tellVoice("other")
+                    if (ownerMark.due(courtesy.ownerAudible)) tellVoice("owner")
+                    cutIn?.let {
                         Log.i(TAG, it.toString())
                         socket?.send(it.message().toString())
                     }
@@ -482,6 +487,8 @@ class OutboundCallService : Service() {
                 if (line.queueSize() > MAX_UNSENT || !line.send((if (paused) silence else frame).toByteString())) return lose("network")
             }
         }
+
+        private fun tellVoice(by: String) { socket?.send(JSONObject().put("type", "voice").put("by", by).toString()) }
 
         private fun speak() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -540,7 +547,7 @@ class OutboundCallService : Service() {
         fun drop() { socket?.close(1000, null) }
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            webSocket.send(JSONObject().put("type", "start").put("language", if (task.english) "en-US" else "zh-CN").put("history", org.json.JSONArray()).toString())
+            webSocket.send(JSONObject().put("type", "start").put("language", if (task.english) "en-US" else "zh-CN").put("history", org.json.JSONArray()).put("voices", true).toString())
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {

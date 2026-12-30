@@ -128,6 +128,30 @@ class OutboundCallTest {
         assertEquals(setOf("type", "act", "by", "ms", "level", "noise", "voice"), message.keys().asSequence().toSet())
     }
 
+    @Test fun tellsAboutAVoiceAtOnceAndAgainWhileItGoesOn() {
+        val mark = VoiceMark()
+        // Two frames are enough, also with a gap between them.
+        assertEquals(listOf(false, false, true), listOf(true, false, true).map(mark::due))
+        assertEquals(5, (1..60).count { mark.due(true) })
+        repeat(20) { mark.due(false) }
+        assertEquals(0, (1..100).count { mark.due(false) })
+        assertEquals(listOf(false, true), listOf(true, true).map(mark::due))
+    }
+
+    @Test fun noticesAShortWordThatIsNoVoiceToTheDetector() {
+        fun audible(level: Int, likely: Float) = BargeIn().run {
+            repeat(50) { heard(ByteArray(CALL_FRAME_BYTES), 0f, false) }
+            heard(voice(level), likely, false)
+            audible
+        }
+        assertTrue(audible(300, 0.1f))
+        assertTrue(audible(60, 0.6f))
+        assertFalse(audible(60, 0.1f))
+        assertFalse(audible(0, 0f))
+        val noisy = BargeIn()
+        assertEquals(0, (1..500).count { noisy.heard(voice(250), 0.1f, false); noisy.audible })
+    }
+
     @Test fun changesTheLoudnessWithoutAJump() {
         val steady = ByteArray(CALL_FRAME_BYTES) { if (it % 2 == 0) 0 else 0x40 }
         val softer = faded(steady, 1f, 0.4f)

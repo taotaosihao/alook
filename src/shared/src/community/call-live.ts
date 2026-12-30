@@ -11,7 +11,8 @@ export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(2
 export type CallPreparation = z.infer<typeof CallPreparationSchema>
 
 export const CallClientMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema }),
+  /** With `voices` it will tell when somebody may be speaking on a phone call. */
+  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema, voices: z.literal(true).optional() }),
   /** Typed instead of spoken. */
   z.object({ type: z.literal("say"), text: z.string().trim().min(1).max(CALL_QUICK_MAX_TEXT) }),
   /** The bot's own, slower answer. */
@@ -28,6 +29,8 @@ export const CallClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pause"), on: z.boolean() }),
   /** What was looked up and may be told, or nothing. */
   z.object({ type: z.literal("found"), text: z.string().max(2_000) }),
+  /** Somebody may just have spoken on this side of a phone call: there was a voice, or a sound well above the noise. It is told again while that goes on. */
+  z.object({ type: z.literal("voice"), by: z.enum(["other", "owner"]) }),
   /** On the phone, what the AI's voice did when somebody spoke at the same time. Only numbers, to find good limits. */
   z.object({
     type: z.literal("cut_in"), act: z.enum(["softer", "waited", "went_on"]), by: z.enum(["other", "owner"]),

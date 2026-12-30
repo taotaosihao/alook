@@ -207,6 +207,9 @@ internal class BargeIn(private val frameMs: Int = CALL_FRAME_MS) {
     /** Somebody speaks right now. */
     var active = false
         private set
+    /** Somebody may be speaking. A single “好” is often no voice to the detector, so anything well above the noise counts as well. */
+    var audible = false
+        private set
     val spokenMs: Int get() = recent.count { it } * frameMs
 
     /** `voice` is how likely the sound holds one. */
@@ -215,6 +218,7 @@ internal class BargeIn(private val frameMs: Int = CALL_FRAME_MS) {
         this.voice = voice
         voiced = voice >= if (voiced) STILL_VOICE else VOICE
         active = voiced && level > maxOf(noise * 4, 500.0)
+        audible = voice >= MAYBE_VOICE || level > maxOf(noise * 3, 120.0)
         noise = if (level < noise) noise * 0.7 + level * 0.3 else minOf(noise * 1.01 + 0.1, 4_000.0)
         if (!speaking) return forget()
         recent[at] = active
@@ -227,6 +231,29 @@ internal class BargeIn(private val frameMs: Int = CALL_FRAME_MS) {
         const val WINDOW_MS = 800
         const val VOICE = 0.75f
         const val STILL_VOICE = 0.6f
+        const val MAYBE_VOICE = 0.5f
+    }
+}
+
+/** When to tell the server that somebody may be speaking. The speech model reports words in silence, too. */
+internal class VoiceMark(private val frameMs: Int = CALL_FRAME_MS) {
+    private val recent = BooleanArray(WINDOW_MS / frameMs)
+    private var at = 0
+    private var toldMs = AGAIN_MS
+
+    fun due(audible: Boolean): Boolean {
+        recent[at] = audible
+        at = (at + 1) % recent.size
+        toldMs = minOf(toldMs + frameMs, AGAIN_MS)
+        if (toldMs < AGAIN_MS || recent.count { it } * frameMs < ENOUGH_MS) return false
+        toldMs = 0
+        return true
+    }
+
+    private companion object {
+        const val WINDOW_MS = 400
+        const val ENOUGH_MS = 80
+        const val AGAIN_MS = 480
     }
 }
 
@@ -249,6 +276,8 @@ internal class Courtesy(private val frameMs: Int = CALL_FRAME_MS) {
     private var insists = false
     /** The server has heard words, and finds out what they mean. */
     private var asked = false
+    val otherAudible get() = other.audible
+    val ownerAudible get() = owner.audible
     @Volatile var softer = false
         private set
     @Volatile var waiting = false
