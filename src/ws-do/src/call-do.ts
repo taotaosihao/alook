@@ -14,6 +14,7 @@ const MAX_CALL_MS = 60 * 60_000
 const IDLE_MS = 10 * 60_000
 const CHECK_INTERVAL_MS = 30_000
 const MAX_SOUND_FRAME = 32_768
+const MAX_CUT_IN_LOGS = 200
 /** About five seconds: what was said while the speech services were still connecting. */
 const MAX_EARLY_SOUND = 240_000
 
@@ -57,6 +58,7 @@ export class CallDurableObject extends DurableObject<Env> {
     const stop = new AbortController()
     let started = false
     let leaving = false
+    let cutIns = 0
     let ended = false
 
     const send = (message: CallServerMessage) => {
@@ -120,6 +122,11 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       if (message.type === "found") {
         if (talk && "found" in talk) talk.found(message.text)
+        return
+      }
+      if (message.type === "cut_in") {
+        const { type: _, ...numbers } = message
+        if (phone && cutIns++ < MAX_CUT_IN_LOGS) log.info("phone_cut_in", numbers)
         return
       }
       if (message.type !== "start") {

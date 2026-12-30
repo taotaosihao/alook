@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
-import { unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
+import { CallClientMessageSchema, unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const runtimeEnv = env as unknown as Env
@@ -291,6 +291,9 @@ it("speaks on a phone call, and gives the owner a report once they take over", a
   const live = await service("api.modelbest.cn")
   await tells(id, live, "我是机主的 AI 助手")
   await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("明天四点能修吗？") })
+  const cutIn = { type: "cut_in" as const, act: "waited" as const, by: "other" as const, ms: 640, level: 2_100, noise: 90, voice: 0.97 }
+  expect(CallClientMessageSchema.parse(cutIn)).toEqual(cutIn)
+  send(cutIn)
   await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
   await sees(got, { type: "asked", text: "四点可以" })
   await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("好的。") })

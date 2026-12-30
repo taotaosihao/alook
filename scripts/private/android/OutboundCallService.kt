@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -93,6 +94,9 @@ class OutboundCallService : Service() {
         private const val MAX_UNSENT = 256_000L
         /** A gap this long means that the AI is not speaking. */
         private const val PAUSE_FRAMES = 8
+        /** How loud the AI stays while it is not clear whether somebody cuts in. */
+        private const val SOFT = 0.4f
+        private const val TAG = "AlookCall"
 
         private val state = MutableStateFlow<OutboundCall?>(null)
         internal val call: StateFlow<OutboundCall?> = state
@@ -201,9 +205,11 @@ class OutboundCallService : Service() {
             try {
                 coroutineScope {
                     val service = async { next.sound.connect() }
+                    val voices = async(Dispatchers.IO) { next.prepare() }
                     next.connect(withContext(Dispatchers.IO) { session(now.task) }, now.task)
                     withTimeoutOrNull(READY_MS) { next.ready.await() } ?: error("lost")
                     service.await()
+                    voices.await()
                 }
                 // Until here the call was left alone.
                 val overApp = next.sound.open(simOnly = now.task.number != null)
@@ -414,19 +420,25 @@ class OutboundCallService : Service() {
         val ready = CompletableDeferred<Unit>()
         val report = CompletableDeferred<OutboundReport?>()
         private val spoken = SpokenQueue()
-        private val otherCutsIn = BargeIn()
-        private val ownerCutsIn = BargeIn()
+        private val courtesy = Courtesy()
+        private lateinit var otherVoice: VoiceDetector
+        private lateinit var ownerVoice: VoiceDetector
         private lateinit var task: OutboundTask
         private var socket: WebSocket? = null
         private var player: CallPlayer? = null
         @Volatile private var open = false
         @Volatile private var paused = false
-        /** The AI waits while it is not clear whether somebody cuts in. */
-        @Volatile private var held = false
+        @Volatile private var speaking = false
         /** What still arrives belongs to a sentence that was cut off. */
         @Volatile private var stopping = false
         /** The AI has said its last line. It ends once that is played. */
         @Volatile private var last: String? = null
+
+        fun prepare() {
+            val model = VoiceModel(assets.open("silero-vad-16k.bin").use { it.readBytes() })
+            otherVoice = VoiceDetector(model)
+            ownerVoice = VoiceDetector(model)
+        }
 
         fun connect(address: String, task: OutboundTask) {
             this.task = task
@@ -461,10 +473,10 @@ class OutboundCallService : Service() {
                 }
                 if (last != null) continue
                 if (!paused) {
-                    val speaking = !spoken.isEmpty
-                    val acts = listOf(otherCutsIn.heard(other, speaking), ownerCutsIn.heard(owner, speaking))
-                    if (BargeIn.Act.STOP in acts) stopSpeaking()
-                    held = otherCutsIn.holding || ownerCutsIn.holding
+                    courtesy.heard(other, otherVoice.heard(other), owner, ownerVoice.heard(owner), speaking || !spoken.isEmpty)?.let {
+                        Log.i(TAG, it.toString())
+                        socket?.send(it.message().toString())
+                    }
                 }
                 val line = socket ?: return
                 if (line.queueSize() > MAX_UNSENT || !line.send((if (paused) silence else frame).toByteString())) return lose("network")
@@ -474,17 +486,20 @@ class OutboundCallService : Service() {
         private fun speak() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val silence = ByteArray(CALL_FRAME_BYTES)
-            var shown = false
             var silentFrames = PAUSE_FRAMES
+            var volume = 1f
             while (open) {
-                val next = if (held || paused) null else spoken.next()
+                val piece = if ((courtesy.waiting && last == null) || paused) null else spoken.next()
+                val wanted = if (courtesy.softer && last == null) SOFT else 1f
+                val next = if (piece == null || (volume == 1f && wanted == 1f)) piece else faded(piece, volume, wanted)
+                volume = wanted
                 if (!sound.write(next ?: silence)) return lose(sound.problem() ?: "call_ended")
                 if (state.value?.aloud == true) next?.let { player?.playAi(it) }
                 silentFrames = if (next == null) silentFrames + 1 else 0
-                val speaking = silentFrames < PAUSE_FRAMES
-                if (speaking != shown) {
-                    shown = speaking
-                    main.post { if (talk === this) update { copy(speaking = speaking) } }
+                val speaks = silentFrames < PAUSE_FRAMES
+                if (speaks != speaking) {
+                    speaking = speaks
+                    main.post { if (talk === this) update { copy(speaking = speaks) } }
                 }
                 val reason = last
                 if (reason != null && silentFrames >= PAUSE_FRAMES) return lose(reason)
@@ -494,7 +509,7 @@ class OutboundCallService : Service() {
         private fun stopSpeaking() {
             stopping = true
             spoken.clear()
-            held = false
+            courtesy.reset()
             socket?.send(JSONObject().put("type", "interrupt").toString())
         }
 
@@ -539,8 +554,11 @@ class OutboundCallService : Service() {
             when (message.optString("type")) {
                 // A server that does not know phone calls would let the ordinary chat voice speak to a stranger.
                 "ready" -> if (message.optBoolean("phone")) ready.complete(Unit) else ready.completeExceptionally(IllegalStateException("server_old"))
+                "hold" -> courtesy.hold()
+                "go_on" -> courtesy.goOn()
                 "clear" -> {
                     spoken.clear()
+                    courtesy.reset()
                     stopping = false
                 }
                 "asked" -> show(OutboundLine(if (message.optBoolean("owner")) OutboundSpeaker.OWNER else OutboundSpeaker.THEM, message.optString("text")))
@@ -549,7 +567,6 @@ class OutboundCallService : Service() {
                 "over" -> {
                     val reason = message.optString("reason", "lost")
                     if (!ready.isCompleted) ready.completeExceptionally(IllegalStateException("lost"))
-                    held = false
                     last = reason
                 }
                 "report" -> report.complete(message.optJSONObject("report")?.let { runCatching { OutboundReport.from(it) }.getOrNull() })

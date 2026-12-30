@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decidePhoneTurn, decideReply, getQuickModel, reportPhoneCall, solveQuestion, streamQuickAnswer } from "./call-model"
+import { decidePhoneTurn, decideReply, getDecisionModel, getQuickModel, judgePhoneWords, reportPhoneCall, solveQuestion, streamQuickAnswer } from "./call-model"
 
 const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
@@ -131,8 +131,50 @@ it("reads what to say next on a phone call and who goes on", async () => {
   await expect(turn("WAIT\n(they are talking)")).resolves.toEqual({ state: "wait", say: "" })
   await expect(turn("LOOKUP Is the owner free on Thursday?")).resolves.toEqual({ state: "wait", say: "" })
   await expect(turn("Wait, is that on Sunday too?")).resolves.toEqual({ state: "talk", say: "Wait, is that on Sunday too?" })
+  await expect(turn("MORE")).resolves.toEqual({ state: "more", say: "" })
+  await expect(turn("GO")).resolves.toEqual({ state: "wait", say: "" })
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
   await expect(decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: "start" })).resolves.toBeNull()
+})
+
+it("has a decision model only when one is set, and never sends the quick model's key elsewhere", () => {
+  expect(getDecisionModel(env)).toBeNull()
+  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny" })).toEqual({ url: "https://model.test/v1/chat/completions", key: "key", model: "tiny", options: {} })
+  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny", CALL_DECISION_BASE_URL: "https://other.test/v1" })).toBeNull()
+  expect(getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny", CALL_DECISION_BASE_URL: "https://other.test/v1", CALL_DECISION_API_KEY: "own", CALL_DECISION_OPTIONS: '{"a":1}' })).toEqual({ url: "https://other.test/v1/chat/completions", key: "own", model: "tiny", options: { a: 1 } })
+})
+
+it("judges words on the phone in one word", async () => {
+  const model = getDecisionModel({ ...env, CALL_DECISION_MODEL: "tiny" })!
+  const history = Array.from({ length: 20 }, (_, i) => ({ role: "user" as const, text: `Sentence ${i}.` }))
+  const judge = (text: string, during?: { line: string; said: string; ended?: true }) => {
+    const fetch = vi.fn().mockResolvedValue(new Response(events(text)))
+    vi.stubGlobal("fetch", fetch)
+    return judgePhoneWords(model, { goal: "Ask when they close", history, moment: { by: "user", words: "Right", during } }).then((meaning) => ({ meaning, sent: String(fetch.mock.calls[0]![1].body) }))
+  }
+  const line = { line: "When do you close?", said: "When" }
+  const { meaning, sent } = await judge("**GO**", line)
+  expect(meaning).toBe("go")
+  expect(sent).toContain("Sentence 12.")
+  expect(sent).not.toContain("Sentence 11.")
+  expect((await judge("go", { ...line, ended: true })).meaning).toBe("wait")
+  expect((await judge("Answer.")).meaning).toBe("answer")
+  expect((await judge("MORE")).meaning).toBe("more")
+  expect((await judge("I think they agree")).meaning).toBeNull()
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("away")))
+  await expect(judgePhoneWords(model, { goal: "x", history: [], moment: { by: "user", words: "Right" } })).resolves.toBeNull()
+})
+
+it("may finish its line only while it is in one", async () => {
+  async function during(more: { ended?: true }) {
+    const fetch = vi.fn().mockResolvedValue(new Response(events("GO")))
+    vi.stubGlobal("fetch", fetch)
+    const turn = await decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: { by: "user", words: "Close the door, Tom", during: { line: "Are you open on Sunday?", said: "Are you", ...more } } })
+    const [system, user] = (JSON.parse(String(fetch.mock.calls[0]![1].body)) as { messages: { content: string }[] }).messages
+    return { state: turn?.state, offered: system!.content.includes("GO: "), user: user!.content }
+  }
+  await expect(during({})).resolves.toEqual({ state: "go", offered: true, user: expect.stringContaining('They have heard about this much of it: "Are you".\nMeanwhile the other person says: Close the door, Tom') })
+  await expect(during({ ended: true })).resolves.toEqual({ state: "wait", offered: false, user: expect.stringContaining("Nobody has said anything since.") })
 })
 
 it("keeps a long phone report whole, and says so when it cannot be read", async () => {

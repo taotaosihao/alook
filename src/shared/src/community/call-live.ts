@@ -28,6 +28,11 @@ export const CallClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pause"), on: z.boolean() }),
   /** What was looked up and may be told, or nothing. */
   z.object({ type: z.literal("found"), text: z.string().max(2_000) }),
+  /** On the phone, what the AI's voice did when somebody spoke at the same time. Only numbers, to find good limits. */
+  z.object({
+    type: z.literal("cut_in"), act: z.enum(["softer", "waited", "went_on"]), by: z.enum(["other", "owner"]),
+    ms: z.number().min(0), level: z.number().min(0), noise: z.number().min(0), voice: z.number().min(0).max(1),
+  }),
 ])
 export type CallClientMessage = z.infer<typeof CallClientMessageSchema>
 
@@ -49,6 +54,8 @@ export type CallServerMessage =
   | { type: "said"; id: number }
   /** Stop playing, or stop after piece `after`. */
   | { type: "clear"; after?: number }
+  /** On the phone: wait, but keep what is left, until it is clear what was meant. Then `clear` or `go_on` follows. */
+  | { type: "hold" | "go_on" }
   /** The session is over. The call goes on in a new one, or without one. On the phone the owner goes on: `owner` is needed, everything is `done`, or it was `finished` from there. */
   | { type: "over"; reason: "idle" | "expired" | "lost" | "owner" | "done" | "finished" }
   /** Follows the end of a phone call. */

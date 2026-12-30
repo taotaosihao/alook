@@ -160,6 +160,16 @@ CALL_QUICK_OPTIONS={"reasoning_effort":"none"}
 
 Claude 的 OpenAI 兼容接口会忽略 `reasoning_effort`，目前不适合用在这里。
 
+### 决策模型（可选，代打电话时判断意图）
+
+代打电话时，有人开口后要先判断意思：接着说、让对方说完、安静等，还是回应。不设置时，由快模型在想下一句的同一次请求里判断。设置后，决策模型和快模型同时问：决策模型说不用回应就立即照办，并取消快模型那次请求；说要回应就用快模型写的话。决策模型出错或超过 1.5 秒，按快模型的判断。
+
+- `CALL_DECISION_MODEL`：模型名，设了才启用。只输出一个词，选延迟最低的小模型，并关闭推理。
+- `CALL_DECISION_BASE_URL`、`CALL_DECISION_API_KEY`：用另一家服务时两项都要设。都不设就沿用 `CALL_QUICK_*` 的地址和密钥。
+- `CALL_DECISION_OPTIONS`：可选，附加到请求的 JSON，不沿用快模型的。
+
+它收到这个电话要办的事、最近 8 句对话和正在说的话，收不到「可以告诉对方的信息」。只设在 `ws-do`。服务端日志 `phone_words_weighed` 记下每次由哪个模型判断、结果和耗时，方便比较。
+
 ### 语音识别（开启长连接）和朗读
 
 - `CALL_EARS_API_KEY`：Deepgram 密钥，使用 Flux 多语言模型。可用 `CALL_EARS_URL`、`CALL_EARS_MODEL` 改地址和型号。

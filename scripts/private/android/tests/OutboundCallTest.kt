@@ -61,22 +61,79 @@ class OutboundCallTest {
         assertEquals(1, left)
     }
 
-    @Test fun waitsAtACoughAndStopsWhenTheOtherPersonGoesOn() {
-        val listener = BargeIn()
-        fun feed(sound: ByteArray, count: Int, speaking: Boolean = true) = (1..count).map { listener.heard(sound, speaking) }.filter { it != BargeIn.Act.NONE }
-        assertEquals(emptyList<BargeIn.Act>(), feed(voice(8_000), 20, speaking = false))
-        assertEquals(emptyList<BargeIn.Act>(), feed(quiet, 20))
-        assertEquals(listOf(BargeIn.Act.HOLD), feed(voice(8_000), 4))
-        assertEquals(listOf(BargeIn.Act.GO_ON), feed(quiet, 8))
-        assertEquals(listOf(BargeIn.Act.HOLD, BargeIn.Act.STOP), feed(voice(8_000), 9))
-        assertEquals(emptyList<BargeIn.Act>(), feed(quiet, 20))
+    /** What the AI does while the other person or the owner makes a sound for some frames of 40 ms. */
+    private fun Courtesy.hears(frames: Int, theirs: Int = 0, owners: Int = 0, likely: Float = 1f, speaking: Boolean = true) =
+        (1..frames).mapNotNull { heard(voice(theirs), if (theirs > 0) likely else 0f, voice(owners), if (owners > 0) likely else 0f, speaking)?.act }
+
+    @Test fun lowersItsVoiceForAShortWordAndWaitsWhenSomebodyGoesOn() {
+        val courtesy = Courtesy()
+        assertEquals(emptyList<String>(), courtesy.hears(40, theirs = 8_000, speaking = false))
+        assertEquals(emptyList<String>(), courtesy.hears(20))
+        // Half a second, like two short words.
+        assertEquals(listOf("softer"), courtesy.hears(12, theirs = 8_000))
+        assertTrue(courtesy.softer)
+        assertEquals(emptyList<String>(), courtesy.hears(20))
+        assertFalse(courtesy.softer)
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, theirs = 8_000))
+        assertTrue(courtesy.waiting)
+        courtesy.reset()
+        assertFalse(courtesy.waiting)
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, owners = 8_000))
     }
 
-    @Test fun staysCalmOnANoisyLine() {
-        val listener = BargeIn()
-        repeat(500) { listener.heard(voice(1_200), speaking = false) }
-        assertTrue((1..50).all { listener.heard(voice(1_200), speaking = true) == BargeIn.Act.NONE })
-        assertTrue((1..9).any { listener.heard(voice(12_000), speaking = true) == BargeIn.Act.STOP })
+    @Test fun goesOnWhenNothingComesOfIt() {
+        val courtesy = Courtesy()
+        courtesy.hears(30, theirs = 8_000)
+        assertEquals(emptyList<String>(), courtesy.hears(49))
+        assertEquals(listOf("went_on"), courtesy.hears(1))
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, theirs = 8_000))
+        // A voice that never ends, such as a television, stops it only once.
+        assertEquals(listOf("went_on"), courtesy.hears(400, theirs = 8_000))
+        assertFalse(courtesy.waiting || courtesy.softer)
+        courtesy.hears(1, speaking = false)
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, theirs = 8_000))
+    }
+
+    @Test fun waitsUntilTheServerKnowsWhatWasMeant() {
+        val courtesy = Courtesy()
+        // Too short to stop for its sound, but there were words.
+        courtesy.hears(8, theirs = 8_000)
+        courtesy.hold()
+        assertTrue(courtesy.waiting)
+        assertEquals(emptyList<String>(), courtesy.hears(150))
+        courtesy.goOn()
+        assertFalse(courtesy.waiting)
+        assertEquals(emptyList<String>(), courtesy.hears(100, theirs = 8_000))
+        courtesy.hold()
+        assertEquals("the server never answered", listOf("went_on"), courtesy.hears(200))
+        courtesy.hold()
+        courtesy.reset()
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, theirs = 8_000))
+    }
+
+    @Test fun staysCalmWithNoiseMusicAndFaintVoices() {
+        val courtesy = Courtesy()
+        assertEquals(emptyList<String>(), courtesy.hears(50, theirs = 12_000, likely = 0.5f))
+        assertEquals(emptyList<String>(), courtesy.hears(50, theirs = 400))
+        courtesy.hears(500, theirs = 1_200, likely = 0f, speaking = false)
+        assertEquals(emptyList<String>(), courtesy.hears(50, theirs = 1_200))
+        assertEquals(listOf("softer", "waited"), courtesy.hears(16, theirs = 12_000))
+    }
+
+    @Test fun reportsACutInWithoutAnyWords() {
+        val courtesy = Courtesy()
+        val notes = (1..16).mapNotNull { courtesy.heard(quiet, 0f, voice(8_000), 0.987f, speaking = true) }
+        val message = notes.last().message()
+        assertEquals("waited owner 640 0.98", listOf("act", "by", "ms", "voice").joinToString(" ") { message.get(it).toString() })
+        assertEquals(setOf("type", "act", "by", "ms", "level", "noise", "voice"), message.keys().asSequence().toSet())
+    }
+
+    @Test fun changesTheLoudnessWithoutAJump() {
+        val steady = ByteArray(CALL_FRAME_BYTES) { if (it % 2 == 0) 0 else 0x40 }
+        val softer = faded(steady, 1f, 0.4f)
+        assertTrue(sampleAt(softer, 0) > 16_300)
+        assertEquals(0.4 * 0x4000, sampleAt(softer, softer.size - 2), 1.0)
+        assertArrayEquals(steady, faded(steady, 1f, 1f))
     }
 
     @Test fun cutsSpeechIntoFramesAndForgetsItAtOnce() {

@@ -193,50 +193,142 @@ internal fun holdsCallTone(sound: ByteArray): Boolean {
     return tone > level * 0.7
 }
 
-/** Notices when somebody speaks while the AI does. A cough only makes it wait. */
+/** Notices when somebody speaks while the AI does. It takes a human voice that is loud enough. */
 internal class BargeIn(private val frameMs: Int = CALL_FRAME_MS) {
-    enum class Act { NONE, HOLD, GO_ON, STOP }
-
-    private var noise = 100.0
-    private var loudMs = 0
-    private var softMs = 0
-    var holding = false
+    private val recent = BooleanArray(WINDOW_MS / frameMs)
+    private var at = 0
+    private var voiced = false
+    var level = 0.0
         private set
+    var noise = 100.0
+        private set
+    var voice = 0f
+        private set
+    /** Somebody speaks right now. */
+    var active = false
+        private set
+    val spokenMs: Int get() = recent.count { it } * frameMs
 
-    fun heard(sound: ByteArray, speaking: Boolean): Act {
-        val level = loudness(sound)
-        val loud = level > maxOf(noise * 4, 500.0)
+    /** `voice` is how likely the sound holds one. */
+    fun heard(sound: ByteArray, voice: Float, speaking: Boolean) {
+        level = loudness(sound)
+        this.voice = voice
+        voiced = voice >= if (voiced) STILL_VOICE else VOICE
+        active = voiced && level > maxOf(noise * 4, 500.0)
         noise = if (level < noise) noise * 0.7 + level * 0.3 else minOf(noise * 1.01 + 0.1, 4_000.0)
-        if (!speaking && !holding) {
-            loudMs = 0
-            softMs = 0
-            return Act.NONE
-        }
-        if (loud) {
-            loudMs += frameMs
-            softMs = 0
-        } else {
-            softMs += frameMs
-            if (!holding || softMs >= QUIET_MS) loudMs = 0
-        }
-        return when {
-            holding && loudMs >= STOP_MS -> Act.STOP.also { settle() }
-            holding && softMs >= QUIET_MS -> Act.GO_ON.also { settle() }
-            !holding && loudMs >= HOLD_MS -> Act.HOLD.also { holding = true }
-            else -> Act.NONE
-        }
+        if (!speaking) return forget()
+        recent[at] = active
+        at = (at + 1) % recent.size
     }
 
-    private fun settle() {
-        holding = false
-        loudMs = 0
-        softMs = 0
+    fun forget() = recent.fill(false)
+
+    private companion object {
+        const val WINDOW_MS = 800
+        const val VOICE = 0.75f
+        const val STILL_VOICE = 0.6f
+    }
+}
+
+/** Why the AI's voice changed, in numbers only. */
+internal data class CutIn(val act: String, val byOwner: Boolean, val ms: Int, val level: Int, val noise: Int, val voice: Float) {
+    fun message(): JSONObject = JSONObject().put("type", "cut_in").put("act", act).put("by", if (byOwner) "owner" else "other")
+        .put("ms", ms).put("level", level).put("noise", noise).put("voice", (voice * 100).toInt() / 100.0)
+}
+
+/**
+ * What the AI does when somebody speaks at the same time: it lowers its voice, then waits, and goes on where it was
+ * when nothing comes of it. Words that count make the server drop the rest.
+ */
+internal class Courtesy(private val frameMs: Int = CALL_FRAME_MS) {
+    private val other = BargeIn(frameMs)
+    private val owner = BargeIn(frameMs)
+    private var waitedMs = 0
+    private var quietMs = 0
+    /** It has waited long enough for a voice that never became words, and says this to its end. */
+    private var insists = false
+    /** The server has heard words, and finds out what they mean. */
+    private var asked = false
+    @Volatile var softer = false
+        private set
+    @Volatile var waiting = false
+        private set
+
+    @Synchronized
+    fun heard(theirs: ByteArray, theirVoice: Float, owners: ByteArray, ownerVoice: Float, speaking: Boolean): CutIn? {
+        other.heard(theirs, theirVoice, speaking && !waiting)
+        owner.heard(owners, ownerVoice, speaking && !waiting)
+        if (waiting) {
+            waitedMs += frameMs
+            quietMs = if (asked || other.active || owner.active) 0 else quietMs + frameMs
+            if (quietMs < GO_ON_MS && waitedMs < LONGEST_MS) return null
+            insists = quietMs < GO_ON_MS
+            waiting = false
+            asked = false
+            return note("went_on", waitedMs)
+        }
+        if (!speaking) insists = false
+        val spokenMs = maxOf(other.spokenMs, owner.spokenMs)
+        if (spokenMs >= WAIT_MS && !insists) return note("waited", spokenMs).also { stop() }
+        val before = softer
+        softer = spokenMs >= SOFTER_MS && !insists
+        return if (softer && !before) note("softer", spokenMs) else null
+    }
+
+    private fun stop() {
+        waiting = true
+        softer = false
+        waitedMs = 0
+        quietMs = 0
+    }
+
+    /** Words were heard. The AI waits until the server knows what they mean. */
+    @Synchronized
+    fun hold() {
+        stop()
+        asked = true
+    }
+
+    /** Nobody meant to stop it, so the same voices do not stop it in this line again. Only words still do. */
+    @Synchronized
+    fun goOn() {
+        reset()
+        insists = true
+    }
+
+    /** What the AI was saying is gone. */
+    @Synchronized
+    fun reset() {
+        other.forget()
+        owner.forget()
+        waiting = false
+        softer = false
+        insists = false
+        asked = false
+    }
+
+    private fun note(act: String, ms: Int): CutIn {
+        val byOwner = owner.spokenMs > other.spokenMs
+        return with(if (byOwner) owner else other) { CutIn(act, byOwner, ms, level.toInt(), noise.toInt(), voice) }
     }
 
     private companion object {
-        const val HOLD_MS = 120
-        const val STOP_MS = 360
-        const val QUIET_MS = 240
+        const val SOFTER_MS = 160
+        const val WAIT_MS = 640
+        const val GO_ON_MS = 2_000
+        const val LONGEST_MS = 8_000
+    }
+}
+
+/** Changes the loudness across a piece of sound, so that nothing clicks. */
+internal fun faded(sound: ByteArray, from: Float, to: Float): ByteArray {
+    val samples = sound.size / 2
+    return ByteArray(sound.size).also {
+        for (i in 0 until samples) {
+            val value = (sampleAt(sound, i * 2) * (from + (to - from) * (i + 1) / samples)).toInt()
+            it[i * 2] = value.toByte()
+            it[i * 2 + 1] = (value shr 8).toByte()
+        }
     }
 }
 

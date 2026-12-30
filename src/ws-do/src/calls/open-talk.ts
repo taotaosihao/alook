@@ -1,6 +1,6 @@
 import { createLogger } from "@alook/shared"
 import type { PhoneCallTask } from "@alook/shared/call-phone"
-import { decideReply, getQuickModel, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
+import { decideReply, getDecisionModel, getQuickModel, judgePhoneWords, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
 import { openMiniCPMTalk } from "./minicpm-talk"
@@ -47,10 +47,16 @@ function modelLimit(): () => boolean {
   }
 }
 
-export async function openPhone(env: CallEnv, task: PhoneCallTask, call: Omit<Parameters<typeof openPhoneTalk>[3], "mayAsk">, signal?: AbortSignal): Promise<PhoneTalk> {
+export async function openPhone(env: CallEnv, task: PhoneCallTask, call: Omit<Parameters<typeof openPhoneTalk>[3], "mayAsk" | "judge">, signal?: AbortSignal): Promise<PhoneTalk> {
   const model = getQuickModel(env)
   if (!env.CALL_LIVE_MODELBEST_API_KEY || !model) throw new Error("Phone calls are not set up")
-  return openPhoneTalk(env.CALL_LIVE_MODELBEST_API_KEY, model, task, { ...call, mayAsk: modelLimit() }, signal)
+  const decision = getDecisionModel(env)
+  const mayJudge = modelLimit()
+  return openPhoneTalk(env.CALL_LIVE_MODELBEST_API_KEY, model, task, {
+    ...call,
+    mayAsk: modelLimit(),
+    judge: decision && ((request, stop) => mayJudge() ? judgePhoneWords(decision, request, stop) : Promise.resolve(null)),
+  }, signal)
 }
 
 function getMouth(env: CallEnv): MouthConfig | null {
