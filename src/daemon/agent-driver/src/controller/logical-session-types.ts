@@ -127,6 +127,7 @@ export interface LogicalSessionLaunch {
   launchId: string;
   streamDeltas?: boolean;
   interactivePermissions?: boolean;
+  access?: "plan";
 }
 
 export interface LogicalSessionOps {

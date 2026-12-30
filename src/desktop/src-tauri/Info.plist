@@ -4,6 +4,8 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Allow Alook to hear you during calls with bots.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Allow Alook to hear the other people in a meeting, whichever app it is in, when you choose to listen in.</string>
   <key>NSCameraUsageDescription</key>
   <string>Allow Alook to show your camera to bots during video calls.</string>
   <key>NSSpeechRecognitionUsageDescription</key>

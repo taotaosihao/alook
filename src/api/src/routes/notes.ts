@@ -1,6 +1,5 @@
-import { Hono, type Context } from "hono"
+import { Hono } from "hono"
 import {
-  COMMUNITY_RESOURCE_CONTRACT_VERSION,
   NOTE_VIEWS,
   NoteAddRequestSchema,
   NoteBotRequestSchema,
@@ -10,48 +9,17 @@ import {
   noteCaptureMessage,
   noteOriginal,
   noteTidyMessage,
-  createLogger,
   sectionTitle,
   type NoteView,
 } from "@alook/shared"
-import { queries, type Database } from "@alook/shared/db"
+import { queries } from "@alook/shared/db"
 import { requireCommunityActor, requireHumanAuth } from "../middleware/auth"
+import { openBotChat, sendToBot } from "./bot-chat"
 import { getDb, getPrimaryDb } from "../services/db"
 import { withIdempotency } from "../services/idempotency"
-import { handleHumanSend } from "../services/message-send"
 import { scheduleOwnerUserId } from "../services/schedule"
 import type { AppEnv } from "../types"
-import { makeMessageSendDeps, parseValidatedJsonBody, requireBotActor } from "./route-helpers"
-
-const log = createLogger({ service: "api-notes" })
-
-async function sendToBot(
-  c: Context<AppEnv>,
-  db: Database,
-  input: { ownerUserId: string; channelId: string; content: string; nonce: string; attachments?: string[] },
-): Promise<{ ok: true; seq: number } | { ok: false; response: Response }> {
-  let response: Response
-  try {
-    response = await handleHumanSend(
-      makeMessageSendDeps(c, db),
-      input.ownerUserId,
-      { id: input.channelId },
-      { content: input.content, nonce: input.nonce, attachments: input.attachments ?? [] },
-      COMMUNITY_RESOURCE_CONTRACT_VERSION,
-    )
-  } catch (err) {
-    log.warn("note_message_failed", { err })
-    return { ok: false, response: c.json({ error: "could not reach the bot" }, 503) }
-  }
-  if (!response.ok) return { ok: false, response }
-  const { message } = await response.json() as { message: { seq: number } }
-  return { ok: true, seq: message.seq }
-}
-
-async function openBotChat(db: Database, ownerUserId: string, botId: string): Promise<string | null> {
-  if (!await queries.communityBot.getBotOwnedBy(db, botId, ownerUserId)) return null
-  return (await queries.communityDm.createOrGetDM(db, { userId1: ownerUserId, userId2: botId })).id
-}
+import { parseValidatedJsonBody, requireBotActor } from "./route-helpers"
 
 export const notesRoutes = new Hono<AppEnv>()
   .get("/", requireCommunityActor({ allowWorkThreadMachine: true }), async (c) => {

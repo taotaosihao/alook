@@ -373,6 +373,7 @@ describe("community contract and Zod v4 validation middleware", () => {
       "/api/community/channels/:id/attachments/:attachmentId/thumbnail",
       "/api/community/invites/:token/avatars/:userId",
       "/api/community/invites/:token/icon",
+      "/api/community/meetings/:id/pictures/:seq",
       "/api/community/memes/builtin/:slug",
       "/api/community/pages/:id/assets/:name",
       "/api/community/pages/:id/cover",

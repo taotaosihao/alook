@@ -32,6 +32,7 @@ import {
 import { handleHealth } from "./routes/health"
 import { handleOwnerSchedule } from "./routes/owner-schedule"
 import { handleCallPrepare } from "./routes/calls"
+import { handleMeetings } from "./routes/meetings"
 import { handleBatchPresence } from "./routes/presence"
 import { handleRateLimit } from "./routes/rate-limit"
 import { log, type RouterContext } from "./router-context"
@@ -41,6 +42,7 @@ export { WebSocketDurableObject } from "./ws-durable"
 export { RateLimitDurableObject } from "./rate-limit-do"
 export { OwnerScheduleDurableObject } from "./owner-schedule-do"
 export { CallDurableObject } from "./call-do"
+export { MeetingDurableObject } from "./meeting-do"
 
 const BODYLESS_CONTROL_PATH_RE =
   /^\/community-machine\/(?:[^/]+\/force-close|by-id\/[^/]+\/forward-(?:stop|refresh|update))$/
@@ -150,6 +152,8 @@ export default {
     response = await handleOwnerSchedule(context)
     if (response) return response
     response = await handleCallPrepare(context)
+    if (response) return response
+    response = await handleMeetings(context)
     if (response) return response
 
     return handleUpgrade(context)

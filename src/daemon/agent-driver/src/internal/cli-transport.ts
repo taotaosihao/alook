@@ -9,6 +9,7 @@ import * as path from "path";
 import type { AdapterLaunchContext } from "./adapter.js";
 import { resolveLaunchFieldsOrDefault } from "./config.js";
 import { assertNonSymlinkDir, writeCliLink, writeFileAtomicNoFollow, writeWindowsBashEnv } from "./cli-link.js";
+import { removeWriteLogins } from "./plan-access.js";
 import { mergeEnvLayers, type EnvLayer } from "./spawn-env.js";
 
 interface PreparedCliTransport {
@@ -76,6 +77,11 @@ const DEFAULT_CLI_CONFIG: CliTransportConfig = {
   stateDirName: ".alook",
 };
 
+/** Where a session that may change nothing keeps its own files. Nothing in it is needed once the session is over. */
+export function planStateDirectory(launchId: string): string {
+  return path.join(os.tmpdir(), `alook-plan-${launchId}`);
+}
+
 /**
  * Prepare the launch transport for a runtime child process.
  *
@@ -95,6 +101,8 @@ export function resolveTransportStateDir(
   ctx: AdapterLaunchContext,
   cli: CliTransportConfig = DEFAULT_CLI_CONFIG,
 ): string {
+  // The normal directory holds the bot's own `alook` command.
+  if (ctx.access === "plan") return planStateDirectory(ctx.launchId);
   const tokenFilePath = readEnvCaseInsensitive(
     ctx.prepared.environmentLayers.credentialSensitive,
     `${cli.envPrefix}_PROXY_TOKEN_FILE`,
@@ -114,14 +122,15 @@ export async function prepareCliTransport(
   const stateDir = resolveTransportStateDir(ctx, cli);
   await fs.promises.mkdir(stateDir, { recursive: true });
   assertNonSymlinkDir(stateDir);
-  const hostCliPath = cli.hostCliPath ?? ctx.prepared.executablePath;
+  const plan = ctx.access === "plan";
+  const hostCliPath = plan ? undefined : cli.hostCliPath ?? ctx.prepared.executablePath;
   const resource = ctx.prepared.environmentLayers;
   const proxyUrlKey = `${cli.envPrefix}_PROXY_URL`;
   const proxyUrl =
     readEnvCaseInsensitive(resource.credentialSensitive, proxyUrlKey)?.trim()
     || readEnvCaseInsensitive(resource.networkProtected, proxyUrlKey)?.trim()
     || "";
-  const tokenFile = readEnvCaseInsensitive(resource.credentialSensitive, `${cli.envPrefix}_PROXY_TOKEN_FILE`)?.trim() ?? "";
+  const tokenFile = plan ? "" : readEnvCaseInsensitive(resource.credentialSensitive, `${cli.envPrefix}_PROXY_TOKEN_FILE`)?.trim() ?? "";
   const proxyConfigPath = path.join(stateDir, "proxy-config.json");
   const useProxyConfig = Boolean(hostCliPath && proxyUrl && tokenFile);
   if (useProxyConfig) {
@@ -180,7 +189,7 @@ export async function prepareCliTransport(
       name: "credentialSensitive",
       precedence: 100,
       sensitive: true,
-      vars: resource.credentialSensitive,
+      vars: plan ? {} : resource.credentialSensitive,
     },
   ];
   const spawnEnv = mergeEnvLayers(resource.base, layers);
@@ -204,6 +213,10 @@ export async function prepareCliTransport(
     const bashEnv = writeWindowsBashEnv(binDir, cli.cliName, cli.envPrefix, spawnEnv.BASH_ENV);
     spawnEnv.BASH_ENV = bashEnv;
     injectedEnv.BASH_ENV = bashEnv;
+  }
+  if (plan) {
+    removeWriteLogins(spawnEnv, stateDir, cli.envPrefix);
+    removeWriteLogins(injectedEnv, stateDir, cli.envPrefix);
   }
   return { stateDir, tokenFile, spawnEnv, injectedEnv };
 }

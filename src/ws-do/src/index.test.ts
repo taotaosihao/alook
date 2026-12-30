@@ -46,11 +46,12 @@ describe("ws-do router", () => {
   })
 
   describe("root contract", () => {
-    it("exports exactly the four Durable Object classes and the default fetch handler", async () => {
+    it("exports exactly the five Durable Object classes and the default fetch handler", async () => {
       const routerModule = await import("./index")
 
       expect(Object.keys(routerModule).sort()).toEqual([
         "CallDurableObject",
+        "MeetingDurableObject",
         "OwnerScheduleDurableObject",
         "RateLimitDurableObject",
         "WebSocketDurableObject",

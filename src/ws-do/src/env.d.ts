@@ -4,6 +4,7 @@ interface Env {
   RATE_LIMIT_DO: DurableObjectNamespace
   OWNER_SCHEDULE_DO: DurableObjectNamespace
   CALL_DO: DurableObjectNamespace
+  MEETING_DO: DurableObjectNamespace
   ALOOK_INTERNAL_TOKEN?: string
   CALL_QUICK_BASE_URL?: string
   CALL_QUICK_API_KEY?: string
@@ -21,6 +22,8 @@ interface Env {
   CALL_LIVE_URL?: string
   CALL_LIVE_MODEL?: string
   CALL_LIVE_VOICE?: string
+  MEETING_TRANSCRIBERS?: string
+  MEETING_TRANSCRIBER_DEFAULT?: string
   INSTABOX_API_KEY?: string
   INSTABOX_API_URL?: string
 }

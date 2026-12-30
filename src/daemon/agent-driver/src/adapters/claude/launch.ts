@@ -21,14 +21,32 @@ import {
  *  `launchRuntimeFields.disallowedTools`. */
 const CLAUDE_DISALLOWED_TOOLS = "EnterPlanMode,ExitPlanMode,ScheduleWakeup,CronCreate,CronList,CronDelete";
 
-export function buildClaudeArgs(config: AdapterLaunchConfig, appendSystemPrompt?: string): string[] {
+const PLAN_TOOLS = "Read,Grep,Glob,WebSearch,WebFetch";
+
+/**
+ * In plan mode Claude still runs a command that the user's own settings allow, `git push` included,
+ * so a plan session loads no settings files and gets `planSettings` instead.
+ */
+const PLAN_ARGS = [
+  "--permission-mode", "plan",
+  "--tools", `${PLAN_TOOLS},Bash`,
+  "--allowed-tools", PLAN_TOOLS,
+  "--strict-mcp-config",
+  "--setting-sources=",
+];
+
+const FULL_ARGS = [
+  "--allow-dangerously-skip-permissions",
+  "--dangerously-skip-permissions",
+  "--permission-mode",
+  "bypassPermissions",
+];
+
+export function buildClaudeArgs(config: AdapterLaunchConfig, appendSystemPrompt?: string, planSettings?: Record<string, unknown>): string[] {
   const f = resolveLaunchFieldsOrDefault(config.runtimeConfig);
   const args = [
-    "--allow-dangerously-skip-permissions",
-    "--dangerously-skip-permissions",
+    ...(planSettings ? PLAN_ARGS : FULL_ARGS),
     "--verbose",
-    "--permission-mode",
-    "bypassPermissions",
     "--output-format",
     "stream-json",
     "--input-format",
@@ -37,14 +55,15 @@ export function buildClaudeArgs(config: AdapterLaunchConfig, appendSystemPrompt?
     "--include-partial-messages",
   ];
   const disallowed = f.disallowedTools === undefined ? CLAUDE_DISALLOWED_TOOLS : f.disallowedTools;
-  if (disallowed) {
+  if (disallowed && !planSettings) {
     args.push("--disallowed-tools", assertSafeDriverArg("disallowedTools", disallowed, SAFE_DISALLOWED_TOOLS_ARG_RE));
   }
   const trimmedAppend = appendSystemPrompt?.trim();
   if (trimmedAppend) args.push(`--append-system-prompt=${trimmedAppend}`);
   if (f.model) args.push("--model", assertSafeDriverArg("model", f.model, SAFE_MODEL_ARG_RE));
   if (f.reasoningEffort) args.push("--effort", assertSafeDriverArg("reasoningEffort", f.reasoningEffort, SAFE_EFFORT_ARG_RE));
-  if (f.fastMode) args.push("--settings", '{"fastMode":true}');
+  const settings = { ...planSettings, ...(f.fastMode ? { fastMode: true } : {}) };
+  if (Object.keys(settings).length) args.push("--settings", JSON.stringify(settings));
   if (config.sessionId) args.push("--resume", assertSafeDriverArg("sessionId", config.sessionId, SAFE_SESSION_ID_ARG_RE));
   return args;
 }

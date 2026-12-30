@@ -234,6 +234,8 @@ export interface AgentLaunchContext {
   readonly launchId: string;
   readonly streamDeltas?: boolean;
   readonly interactivePermissions?: boolean;
+  /** "plan" may read, run commands and use the web, but not change anything. Backends that cannot enforce it refuse to open. */
+  readonly access?: "plan";
 }
 
 export interface AgentInteractiveOption {

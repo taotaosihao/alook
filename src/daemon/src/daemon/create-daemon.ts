@@ -17,6 +17,7 @@ import { WsControlChannel } from "../server/ws-control-channel.js";
 import { createTimelineRecorder, sweepTimelineHistory } from "../timeline/index.js";
 import { removeManagedBotDirectory } from "../cli/daemon-storage-cleanup.js";
 import { createDaemonLocalCloneRuntime } from "../clones/daemon-runtime.js";
+import { createDaemonMeetings } from "../meetings/index.js";
 import { WorkThreadManager } from "../work-threads/index.js";
 import { createDaemonBotSync } from "./daemon-bot-sync.js";
 import { createDaemonFollowSync } from "./daemon-follow-sync.js";
@@ -605,6 +606,19 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     logger: log.child("runtime-updater"),
   });
 
+  const meetings = createDaemonMeetings({
+    serverUrl: opts.serverUrl,
+    listBots: () => botSync.listMyBotsHttp(),
+    enroll: botSync.enrollAgent,
+    worksElsewhere: (agentId) => sshTuiBindings.get(agentId) !== undefined,
+    ensureAgentWorkdir: (agentId) => ensureAgentWorkdir(workingDirectoryBase, agentId),
+    picturesDirectory: join(telemetryDir, "meeting-pictures"),
+    hidePrivate: async (agentId, text) => (await localPiiStore.filterWithResult(agentId, text)).text,
+    recordTokenUsage: telemetry.recordTokenUsage,
+    stopSignal: stopAbort.signal,
+    log,
+  });
+
   registerDaemonWsHandlers({
     opts,
     channel,
@@ -625,6 +639,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     getManager: () => managerRef,
     getLocalClones: () => localClonesRef,
     sshTuiTerminals,
+    meetings,
     onBotRemoved: (agentId) => {
       prepareUnreadDelivery.clearAgent(agentId);
       memoryTurnTracker.clearAgent(agentId);
@@ -668,6 +683,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
           const teardownResults = await Promise.allSettled([
             Promise.resolve().then(() => workThreads.closeAll()),
             Promise.resolve().then(() => localClones.runtime.closeAll()),
+            Promise.resolve().then(() => meetings.closeAll()),
             Promise.resolve().then(() => manager.stopAll()),
           ]);
           for (const result of teardownResults) {

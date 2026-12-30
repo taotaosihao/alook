@@ -36,6 +36,7 @@ function send(platform: NodeJS.Platform, frame: Record<string, unknown>) {
       opts: { ownerUserId: "u1" }, channel, selfMachineId: "m1", isStopping: () => false,
       log: { info() {}, warn() {}, error() {}, debug() {} }, botSync: {}, recovery: {}, imConnectorManager: {}, workThreads: {},
       stopSignal: new AbortController().signal, getFollowWatchdog: () => null, getLocalClones: () => null,
+      meetings: { wake: () => "listening" as const },
       sshTuiTerminals: { preview: async (botUserId: string, chat: string) => ({ state: "live", screen: `${botUserId} ${chat}` }) },
     };
     registerDaemonWsHandlers(deps as unknown as RegisterDaemonWsHandlersDeps);

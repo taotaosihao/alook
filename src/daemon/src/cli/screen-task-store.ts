@@ -39,6 +39,7 @@ function remove(path: string) {
 }
 
 function alive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
   try {
     process.kill(pid, 0);
     return true;

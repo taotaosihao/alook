@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { MAX_NOTE_CONTENT, NOTE_KINDS, NOTE_VIEWS, type NoteKind, type NoteView } from "@alook/shared";
+import { MAX_NOTE_CONTENT, NOTE_KINDS, NOTE_VIEWS, type NoteKind, type NoteView } from "@alook/shared/community-note";
 import type { ServerApi } from "../server/contract.js";
 import { readLiteralInput, type CliInputStream } from "./cli-runtime.js";
 import { silentCommand } from "./command-helpers.js";

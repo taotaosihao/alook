@@ -6,7 +6,7 @@ import type {
   SessionErrorFrame,
 } from "../schemas";
 import { MachineRefreshCommandSchema } from "../contracts/machine-refresh-contract";
-import { PhoneToolCommandSchema, RemoteClonesHostCommandSchema, TerminalPreviewCommandSchema, type PhoneToolCommand, type RemoteClonesHostCommand, type TerminalPreviewCommand } from "../contracts/remote-clones-contract";
+import { RemoteClonesHostCommandSchema, type RemoteClonesHostCommand } from "../contracts/remote-clones-contract";
 export * from "../contracts/remote-clones-contract";
 export * from "../contracts/machine-update-contract";
 import {
@@ -982,7 +982,7 @@ export type HostCommand =
   // when a running bot's config changes.
   | ({ type: "bot:added" | "bot:updated" } & BotLifecycleProfileFields)
   | { type: "bot:removed"; botId: AgentId; reason?: "deleted" }
-  | DiagnosticCollectCommand | RemoteClonesHostCommand | StartupCommand | PhoneToolCommand | TerminalPreviewCommand;
+  | DiagnosticCollectCommand | RemoteClonesHostCommand | StartupCommand;
 
 /**
  * Runtime descriptor carried by every `ready` frame. `status` defaults to
@@ -1656,8 +1656,6 @@ export const HostCommandSchema = z.discriminatedUnion("type", [
   DiagnosticCollectCommandSchema,
   ...WorkHostCommandSchema.options,
   StartupCommandSchema,
-  PhoneToolCommandSchema,
-  TerminalPreviewCommandSchema,
   ...RemoteClonesHostCommandSchema.options,
 ]);
 

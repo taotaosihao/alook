@@ -12,6 +12,7 @@ import { assertSafeWindowsShellArgs, probeClaude, probeCommandVersion, resolveSp
 import { resolveLaunchFieldsOrDefault } from "../../internal/config.js";
 import { spawnAgentProcess } from "../../internal/kill-tree.js";
 import { ClaudeTurnProtocol } from "./turn-protocol.js";
+import { readClaudePlanSettings } from "./plan-settings.js";
 import { discoverClaudeRecentContext } from "./recent-context.js";
 
 const CLAUDE_MODEL_CATALOG = {
@@ -28,6 +29,7 @@ export class ClaudeDriver implements BackendAdapter {
   readonly modelCatalogOrigin = "adapter_suggestions" as const;
   readonly instructionDelivery = { kind: "workspace_file", canonical: "AGENTS.md", aliases: ["CLAUDE.md"] } as const;
   readonly nativeAppendPrompt = true;
+  readonly planAccess = true;
   readonly execution = {
     lifetime: "session",
     transport: { kind: "stdio_stream", protocol: "claude.stream-json.v1" },
@@ -73,7 +75,9 @@ export class ClaudeDriver implements BackendAdapter {
     this.requestedSessionId = ctx.config.sessionId;
     // The core materializes AGENTS.md (+ CLAUDE.md symlink) before opening the
     // lane; Claude Code auto-reads CLAUDE.md from cwd, so no CLI flag is needed.
-    const { spawnEnv } = await prepareCliTransport(ctx, buildClaudeProviderIsolationEnv(ctx));
+    const isolation = buildClaudeProviderIsolationEnv(ctx);
+    const plan = ctx.access === "plan" ? readClaudePlanSettings({ ...ctx.prepared.environmentLayers.base, ...isolation }) : undefined;
+    const { spawnEnv } = await prepareCliTransport(ctx, { ...plan?.environment, ...isolation });
 
     // Let Claude detect it is NOT nested in another Claude Code session.
     delete spawnEnv.CLAUDECODE;
@@ -98,7 +102,7 @@ export class ClaudeDriver implements BackendAdapter {
     // Never pass raw multiline append prompts through cmd.exe (`shell: true` on Windows `.cmd` shims);
     // fall back to JSON stdin `<alook_context>` framing on fresh sessions instead.
     const useArgvAppend = Boolean(appendPrompt && !probeSpec.shell);
-    const args = [...probeSpec.args, ...buildClaudeArgs(ctx.config, useArgvAppend ? appendPrompt : undefined)];
+    const args = [...probeSpec.args, ...buildClaudeArgs(ctx.config, useArgvAppend ? appendPrompt : undefined, plan?.settings)];
     if (probeSpec.shell) {
       assertSafeWindowsShellArgs(probeSpec.command, args);
     }

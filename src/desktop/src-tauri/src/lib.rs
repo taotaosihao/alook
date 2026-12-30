@@ -2,6 +2,8 @@
 mod commands;
 mod current_listener;
 #[cfg(desktop)]
+mod computer_sound;
+#[cfg(desktop)]
 mod daemon_commands;
 #[cfg(desktop)]
 mod daemon_local_machines;
@@ -249,6 +251,8 @@ fn run_desktop(mut builder: tauri::Builder<tauri::Wry>) {
         commands::close_splashscreen,
         desktop_clipboard::desktop_clipboard_write_image,
         desktop_idle::desktop_system_idle_snapshot,
+        computer_sound::computer_sound_start,
+        computer_sound::computer_sound_stop,
         desktop_chrome::desktop_tab_close_listen,
         desktop_chrome::desktop_tab_close_unlisten,
         desktop_chrome::desktop_window_set_maximize_rect,
@@ -368,6 +372,7 @@ fn run_desktop(mut builder: tauri::Builder<tauri::Wry>) {
             system_notifications::retire_listener(webview.app_handle());
             local_bridge_work::retire_work_subscription(webview.app_handle());
             desktop_chrome::retire_page_state(webview.app_handle());
+            computer_sound::retire_page_state();
             window_lifecycle::retire_listener(webview.app_handle());
         }
         #[cfg(target_os = "windows")]
@@ -425,6 +430,7 @@ fn run_desktop(mut builder: tauri::Builder<tauri::Wry>) {
             system_notifications::retire_listener(window.app_handle());
             local_bridge_work::retire_work_subscription(window.app_handle());
             desktop_chrome::retire_page_state(window.app_handle());
+            computer_sound::retire_page_state();
             window_lifecycle::retire_listener(window.app_handle());
         }
         if window.label() == "main"

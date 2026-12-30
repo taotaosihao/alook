@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useCommunityRouter } from "@/contexts/community/module-route"
 import { useConversationActivity } from "@/contexts/view-activity"
 import { useCommunityMutationOrigin } from "@/hooks/community/community-origin"
+import { useMeetingSetup } from "@/hooks/community/use-meetings"
 import { useBots } from "@/hooks/community/use-bots"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
 import { isAbortError } from "@/lib/errors"
@@ -24,7 +25,9 @@ import { currentDateLocale, useT } from "@/lib/i18n"
 import { dmHref } from "@/lib/community/navigation/community-route"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "../empty-state"
+import { MeetingList } from "../meetings/meeting-list"
 import { MessageBody } from "../messages/markdown/message-body"
+import { handleMessageExternalLinkClick } from "../messages/markdown/message-external-link"
 
 const notesPath = "/api/community/notes"
 const control = "h-11 sm:h-9"
@@ -174,6 +177,8 @@ export function NotesView() {
   const view = useCommunityViewSource("notes")
   const active = useConversationActivity()
   const [section, setSection] = useState<NoteView>("all")
+  const [showMeetings, setShowMeetings] = useState(false)
+  const meetings = useMeetingSetup(active)
   const [tag, setTag] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const query = useDeferredValue(search.trim())
@@ -265,14 +270,16 @@ export function NotesView() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label={t("notes.viewAria")} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
           {views.map(([value, label]) => (
-            <Button key={value} className={cn(control, "px-2.5 sm:px-3")} variant={section === value ? "outline" : "ghost"} aria-pressed={section === value} onClick={() => setSection(value)}>{t(label)}</Button>
+            <Button key={value} className={cn(control, "px-2.5 sm:px-3")} variant={!showMeetings && section === value ? "outline" : "ghost"} aria-pressed={!showMeetings && section === value} onClick={() => { setSection(value); setShowMeetings(false) }}>{t(label)}</Button>
           ))}
+          {meetings.data?.transcribers.length ? <Button className={cn(control, "px-2.5 sm:px-3")} variant={showMeetings ? "outline" : "ghost"} aria-pressed={showMeetings} onClick={() => setShowMeetings(true)}>{t("meetings.list")}</Button> : null}
         </div>
-        <div className="flex gap-2">
+        <div className={cn("flex gap-2", showMeetings && "hidden")}>
           <Button className={control} variant="outline" disabled={!canRequest || notes.length === 0} onClick={() => setRequest("tidy")}>{t("notes.tidy")}</Button>
           <Button className={control} disabled={!canRequest} onClick={() => setRequest("capture")}><Plus aria-hidden="true" /> {t("notes.new")}</Button>
         </div>
       </div>
+      {showMeetings ? <MeetingList /> : <>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input className={cn(control, "pl-9")} type="search" value={search} maxLength={200} aria-label={t("notes.search")} placeholder={t("notes.search")} onChange={(event) => setSearch(event.target.value)} />
@@ -328,6 +335,7 @@ export function NotesView() {
       {list.hasNextPage ? (
         <Button className={`${control} justify-self-center`} variant="outline" disabled={list.isFetching || !canRequest} onClick={() => { void list.fetchNextPage() }}>{t(list.isFetchingNextPage ? "todos.loadingMore" : "todos.loadMore")}</Button>
       ) : null}
+      </>}
 
       <Dialog open={view.online && request !== null} onOpenChange={(next) => { if (!next) setRequest(null) }}>
         <DialogContent showCloseButton={false}>
@@ -369,7 +377,7 @@ export function NotesView() {
               </ScrollArea>
               <div className="flex flex-wrap gap-1">
                 {note.sourceUrl ? (
-                  <Button className={control} variant="ghost" nativeButton={false} render={<a href={note.sourceUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink aria-hidden="true" /> {t("notes.openSource")}</Button>
+                  <Button className={control} variant="ghost" nativeButton={false} render={<a href={note.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => { void handleMessageExternalLinkClick(event, event.currentTarget.href) }} />}><ExternalLink aria-hidden="true" /> {t("notes.openSource")}</Button>
                 ) : null}
                 {note.original && note.content ? <Button className={control} variant="ghost" aria-expanded={showOriginal} onClick={() => setShowOriginal(!showOriginal)}>{t(showOriginal ? "notes.hideOriginal" : "notes.showOriginal")}</Button> : null}
                 {note.message ? <Button className={control} variant="ghost" onClick={() => router.push(`${dmHref(note.message!.channelId)}?seq=${note.message!.seq}`)}>{t("notes.openMessage")}</Button> : null}

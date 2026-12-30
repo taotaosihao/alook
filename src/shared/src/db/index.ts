@@ -18,11 +18,12 @@ import * as communityBotWebhookSchema from "./community-bot-webhook-schema";
 import * as reliabilitySchema from "./reliability-schema";
 import * as communityTodoSchema from "./community-todo-schema";
 import * as communityNoteSchema from "./community-note-schema";
+import * as communityMeetingSchema from "./community-meeting-schema";
 import * as workThreadsSchema from "./work-threads-schema";
 import * as communityDeviceFileSchema from "./community-device-file-schema";
 import * as communityPinnedPageSchema from "./community-pinned-page-schema";
 
-const allSchema = { ...schema, ...communitySchema, ...communityMachineSchema, ...productPlanSchema, ...billingSchema, ...communityFunnelAnalyticsSchema, ...productAnalyticsSchema, ...botCreationSchema, ...serverSetupSchema, ...botTriggerRequestSchema, ...automationSchema, ...feedbackSchema, ...pageSchema, ...communityScheduleSchema, ...communityTodoSchema, ...communityNoteSchema, ...communityBotPrivateInboxSchema, ...communityBotWebhookSchema, ...reliabilitySchema, ...workThreadsSchema, ...communityDeviceFileSchema, ...communityPinnedPageSchema };
+const allSchema = { ...schema, ...communitySchema, ...communityMachineSchema, ...productPlanSchema, ...billingSchema, ...communityFunnelAnalyticsSchema, ...productAnalyticsSchema, ...botCreationSchema, ...serverSetupSchema, ...botTriggerRequestSchema, ...automationSchema, ...feedbackSchema, ...pageSchema, ...communityScheduleSchema, ...communityTodoSchema, ...communityNoteSchema, ...communityMeetingSchema, ...communityBotPrivateInboxSchema, ...communityBotWebhookSchema, ...reliabilitySchema, ...workThreadsSchema, ...communityDeviceFileSchema, ...communityPinnedPageSchema };
 
 export function createDb(d1: AnyD1Database) {
   return drizzle(d1, { schema: allSchema });

@@ -9,6 +9,7 @@ export interface SdkWorkerInit {
   readonly storageDir?: string;
   readonly sessionId?: string;
   readonly instructions?: string;
+  readonly access?: "plan";
   readonly config: {
     readonly model?: string;
     readonly command?: string;

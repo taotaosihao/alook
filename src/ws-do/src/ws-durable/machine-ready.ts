@@ -4,6 +4,7 @@ import {
   PHONE_CONTROL_CAPABILITY,
   PII_CAPABILITY,
   REMOTE_CLONES_CAPABILITY,
+  MEETING_CAPABILITY,
   TERMINAL_PREVIEW_CAPABILITY,
 } from "@alook/shared"
 import {
@@ -168,6 +169,7 @@ export async function handleReadyFrame(
       phonePreview: ready.capabilities.includes("phone-preview-v1"),
       phoneControl: ready.capabilities.includes(PHONE_CONTROL_CAPABILITY),
       terminalPreview: ready.capabilities.includes(TERMINAL_PREVIEW_CAPABILITY),
+      meetings: ready.capabilities.includes(MEETING_CAPABILITY),
       remoteClones: ready.capabilities.includes(REMOTE_CLONES_CAPABILITY),
       ...(controlHeartbeat ? { lastHeartbeatAckAt: Date.now() } : {}),
       pendingHeartbeatNonce: undefined,

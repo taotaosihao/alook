@@ -743,6 +743,7 @@ export { RecordFirstHumanMessageSchema, RecordUserAttributionSchema } from "./sc
 
 export * from "./community/todo";
 export * from "./community/note";
+export * from "./community/meeting";
 export * from "./community/message-sections";
 export * from "./community/pinned-page";
 export * from "./community/device-file";

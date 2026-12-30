@@ -274,6 +274,7 @@ export async function getAccountDeletionSnapshot(
       communityPrefixes: unique([
         ...identities.map((row) => `${row.isBot ? "bot" : "user"}-avatar/${row.id}/`),
         ...serverRows.map((row) => `server-icon/${row.id}/`),
+        `meetings/${userId}/`,
       ]),
       bugReportExactKeys: unique(diagnosticRows.map((row) => row.r2Key)),
       bugReportPrefixes: identities.map((row) => `bug-reports/${row.id}/`),

@@ -185,6 +185,7 @@ export interface AdapterLaunchContext<Id extends string = BuiltinBackendId, Conf
   standingPrompt: string;
   instructionDelivery?: "workspace_file" | "append_only";
   interactivePermissions?: boolean;
+  access?: "plan";
   prompt: string;
   prepared: PreparedExecutionResource;
   config: AdapterLaunchConfig<Config>;
@@ -237,6 +238,8 @@ export interface BackendAdapter<Id extends string = BuiltinBackendId, Config = B
     | { readonly kind: "native" }
     | { readonly kind: "workspace_file"; readonly canonical: string; readonly aliases: readonly string[] };
   readonly nativeAppendPrompt?: boolean;
+  /** Enforces `access: "plan"` in the runtime itself, not by asking the model. */
+  readonly planAccess?: true;
   readonly execution: BackendExecution;
   probe(command?: string, includeModels?: boolean): ProbeResult | Promise<ProbeResult>;
   discoverRecentContext?(input: RecentContextDiscoveryRequest): Promise<RecentContextDiscoveryData>;
