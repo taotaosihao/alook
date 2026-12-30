@@ -12,9 +12,13 @@ import {
   StartupCommandSchema,
   PhonePreviewCommandSchema,
   PhoneToolCommandSchema,
+  TerminalFilesCommandSchema,
+  TerminalInputCommandSchema,
   TerminalPreviewCommandSchema,
   type PhonePreviewCommand,
   type PhoneToolCommand,
+  type TerminalFilesCommand,
+  type TerminalInputCommand,
   type TerminalPreviewCommand,
   type StartupCommand,
   MachineTunnelReqFrameSchema,
@@ -163,9 +167,17 @@ export async function handleMachineControlFetch(
       .or(PhonePreviewCommandSchema)
       .or(PhoneToolCommandSchema)
       .or(TerminalPreviewCommandSchema)
+      .or(TerminalInputCommandSchema)
+      .or(TerminalFilesCommandSchema)
       .safeParse(input.ok ? input.value : null)
     if (!parsed.success) return Response.json({ error: "invalid tunnel request", code: "INVALID_TUNNEL" }, { status: 400 })
-    if (parsed.data.type === "machine:phone_preview" || parsed.data.type === "machine:phone_tool" || parsed.data.type === "machine:terminal_preview") {
+    if (
+      parsed.data.type === "machine:phone_preview"
+      || parsed.data.type === "machine:phone_tool"
+      || parsed.data.type === "machine:terminal_preview"
+      || parsed.data.type === "machine:terminal_input"
+      || parsed.data.type === "machine:terminal_files"
+    ) {
       const identity = await context.ctx.storage.get<CommunityMachineIdentity>(IDENTITY_KEY)
       if (identity?.machineId !== parsed.data.machineId || identity.userId !== parsed.data.ownerUserId) {
         return Response.json({ error: "Machine unavailable" }, { status: 403 })
@@ -563,7 +575,7 @@ export function clearPendingTunnels(context: WsDurableContext): void {
 
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | TerminalInputCommand | TerminalFilesCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {
@@ -598,7 +610,7 @@ async function dispatchMachineTunnel(
         ? "phonePreview"
         : frame.type === "machine:phone_tool"
           ? "phoneControl"
-          : frame.type === "machine:terminal_preview"
+          : frame.type === "machine:terminal_preview" || frame.type === "machine:terminal_input" || frame.type === "machine:terminal_files"
           ? "terminalPreview"
           : frame.type === "machine:autostart"
             ? undefined

@@ -1,4 +1,7 @@
 import type React from "react"
+import { Download, Loader2 } from "@/components/icons/lucide"
+import { looksLikeRemoteFilePath, useRemoteFileOpener } from "@/components/community/terminal/remote-file-context"
+import { useT } from "@/lib/i18n"
 import { Spoiler, MentionPill } from "./inline-marks"
 import { ChannelRefPill } from "./channel-ref-pill"
 import { InlineQuoteRefPill } from "./inline-quote-pill"
@@ -77,8 +80,43 @@ function mentionCanonicalText(text: string, tag?: string): string | undefined {
   return text
 }
 
+function InlineCodeOrRemoteFile({
+  children,
+  ...rest
+}: Record<string, unknown> & { children?: React.ReactNode }) {
+  const t = useT()
+  const remoteOpener = useRemoteFileOpener()
+  const className = typeof rest.className === "string" ? rest.className : undefined
+  const text = typeof children === "string" ? children.trim() : ""
+  if (!className && remoteOpener && text && looksLikeRemoteFilePath(text)) {
+    const isDownloading = remoteOpener.downloadingPath === text
+    return (
+      <button
+        type="button"
+        data-remote-file-link=""
+        title={t("chat.terminal.fileOpenAria", { path: text })}
+        aria-label={t("chat.terminal.fileOpenAria", { path: text })}
+        onClick={(event) => {
+          event.stopPropagation()
+          void remoteOpener.openRemoteFile(text)
+        }}
+        className="local-file-link-pill inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-border/75 bg-muted/65 px-1.5 py-0.5 align-baseline font-mono text-xs leading-snug text-foreground/90 transition-colors hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {isDownloading ? (
+          <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <Download className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        )}
+        <span className="min-w-0 truncate">{children}</span>
+      </button>
+    )
+  }
+  return <code {...rest}>{children}</code>
+}
+
 export const MD_COMPONENTS = {
   a: PlatformLinkBadge,
+  code: InlineCodeOrRemoteFile,
   img: RemoteMarkdownImage,
   spoiler: ({ children }: { children?: React.ReactNode }) => <Spoiler>{children}</Spoiler>,
   mention: ({ children, ...rest }: Record<string, unknown> & { children?: React.ReactNode }) => {

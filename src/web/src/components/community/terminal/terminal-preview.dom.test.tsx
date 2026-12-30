@@ -6,6 +6,7 @@ import { communityKeys } from "@/lib/query-keys"
 import { act, fireEvent, render } from "@/test/react-dom-harness"
 import { CommunityTestProvider } from "@/test/community-owner-fixture"
 import { createCommunityQueryOwner } from "@/test/community-query-owner"
+import { looksLikeRemoteFilePath } from "./remote-file-context"
 import { TerminalPreview } from "./terminal-preview"
 
 const fetchScreen = vi.fn<typeof fetch>()
@@ -109,4 +110,119 @@ it("follows the end of the screen until the reader scrolls up", async () => {
   fireEvent.scroll(viewport)
   await wait(1_050)
   expect(viewport.scrollTop).toBe(500)
+})
+
+it("switches to the remote files tab, navigates folders, and triggers file downloads", async () => {
+  expect(looksLikeRemoteFilePath("/root/scott/demo.html")).toBe(true)
+  expect(looksLikeRemoteFilePath("粒子线条小游戏调研.md")).toBe(true)
+  expect(looksLikeRemoteFilePath("/.dm/Scott#3989")).toBe(false)
+  expect(looksLikeRemoteFilePath("/proj#1234/general")).toBe(false)
+
+  const createObjectURL = vi.fn(() => "blob:mock-demo")
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }))
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+
+  fetchScreen.mockImplementation(async (input, init) => {
+    const url = String(input)
+    if (url.includes("/terminal-files/download")) {
+      return new Response("# Hello Preview\n\nRemote markdown content.", {
+        status: 200,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      })
+    }
+    if (url.includes("/terminal-files")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { action?: string; path?: string }
+      if (body.action === "list" && body.path === "/root/scott/out") {
+        return reply({
+          state: "list",
+          rootPath: "/root/scott",
+          currentPath: "/root/scott/out",
+          entries: [{ name: "deck.pptx", path: "/root/scott/out/deck.pptx", kind: "file", size: 2048, mtimeMs: 1000 }],
+        })
+      }
+      if (body.action === "list") {
+        return reply({
+          state: "list",
+          rootPath: "/root/scott",
+          currentPath: "/root/scott",
+          entries: [
+            { name: "out", path: "/root/scott/out", kind: "dir", size: 0, mtimeMs: 2000 },
+            { name: "notes.md", path: "/root/scott/notes.md", kind: "file", size: 42, mtimeMs: 1000 },
+          ],
+        })
+      }
+      if (body.action === "stat") {
+        const isBinary = body.path?.endsWith(".pptx")
+        return reply({
+          state: "stat",
+          filename: isBinary ? "deck.pptx" : "notes.md",
+          contentType: isBinary ? "application/octet-stream" : "text/markdown; charset=utf-8",
+          size: isBinary ? 2048 : 42,
+          mtimeMs: 1700000000000,
+          etag: "1-42-1700000000000",
+        })
+      }
+    }
+    return reply({ state: "live", screen: "❯ working" })
+  })
+
+  const view = await chat([members[1]!])
+  fireEvent.click(view.getByText("terminal"))
+  await wait(50)
+  fireEvent.click(view.getByTestId(tid.terminalFilesTab))
+  await wait(50)
+
+  expect(view.getByTestId(tid.terminalFilesPanel)).toBeTruthy()
+  expect(view.getByText("out")).toBeTruthy()
+  expect(view.getByText("notes.md")).toBeTruthy()
+
+  fireEvent.click(view.getByText("notes.md"))
+  await wait(80)
+  expect(view.getByTestId(tid.terminalFilePreview)).toBeTruthy()
+  expect(view.getByText("Remote markdown content.")).toBeTruthy()
+
+  fireEvent.click(view.getByRole("button", { name: "Back to files" }))
+  await wait(50)
+
+  fireEvent.click(view.getByText("out"))
+  await wait(50)
+  expect(view.getByText("deck.pptx")).toBeTruthy()
+
+  fireEvent.click(view.getByText("deck.pptx"))
+  await wait(50)
+  expect(anchorClick).toHaveBeenCalledTimes(1)
+})
+
+it("sends text and quick keys from the interactive terminal input bar and refreshes screen", async () => {
+  const inputPayloads: Array<Record<string, unknown>> = []
+  let currentScreen = "❯ initial"
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input)
+    if (url.endsWith("/terminal-input")) {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      inputPayloads.push(body)
+      currentScreen = body.text ? `❯ ran ${String(body.text)}` : `❯ key ${String(body.key)}`
+      return reply({ state: "ok", screen: currentScreen })
+    }
+    return reply({ state: "live", screen: currentScreen })
+  })
+
+  const view = await chat([members[1]!])
+  fireEvent.click(view.getByText("terminal"))
+  await wait(50)
+
+  const input = view.getByTestId(tid.terminalInput) as HTMLInputElement
+  fireEvent.change(input, { target: { value: "/status" } })
+  fireEvent.click(view.getByTestId(tid.terminalInputSend))
+  await wait(50)
+
+  expect(inputPayloads[0]).toMatchObject({ ownerUserId: "terminal-owner", channelId: "ch-1", text: "/status", submit: true })
+  expect(view.getByTestId(tid.terminalScreen).textContent).toContain("❯ ran /status")
+  expect(input.value).toBe("")
+
+  fireEvent.click(view.getByTestId(tid.terminalKey("C-c")))
+  await wait(50)
+  expect(inputPayloads[1]).toMatchObject({ ownerUserId: "terminal-owner", channelId: "ch-1", key: "C-c" })
+  expect(view.getByTestId(tid.terminalScreen).textContent).toContain("❯ key C-c")
 })

@@ -20,6 +20,7 @@ import { useConversationActivity } from "@/contexts/view-activity"
 import type { NotifLevel } from "@alook/shared"
 import type { ChannelNotifLevel } from "@/components/community/channels/channel-header"
 import type { MessageHeaderTitleState } from "./message-header"
+import { RemoteFileOpenerProvider } from "@/components/community/terminal/remote-file-context"
 import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
 import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
 import { ConversationSurface } from "./conversation-surface"
@@ -226,6 +227,7 @@ export function ChannelMessageSurfaceShell({
 
         return (
           <MessagePaneNavigationProvider channelId={channelId} jumpToSeq={controller.jumpToSeq}>
+            <RemoteFileOpenerProvider channelId={channelId} bots={terminal.bots}>
             <ConversationSurface
               channelId={channelId}
               subtype={subtype}
@@ -351,6 +353,7 @@ export function ChannelMessageSurfaceShell({
                 </>
               )}
             />
+            </RemoteFileOpenerProvider>
           </MessagePaneNavigationProvider>
         )
       }}

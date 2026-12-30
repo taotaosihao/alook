@@ -27,6 +27,7 @@ import { useBreakpoint } from "@/hooks/use-mobile"
 import { DmHeader, DmHeaderSkeleton } from "@/components/community/channels/dm/dm-header"
 import { DmRouteErrorFrame } from "@/components/community/channels/dm/dm-route-error-frame"
 import type { CallMode } from "@/components/community/calls/bot-call-dialog"
+import { RemoteFileOpenerProvider } from "@/components/community/terminal/remote-file-context"
 import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
 import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
 import { BotCallDialog } from "@/components/community/calls/bot-call-dialog-lazy"
@@ -775,6 +776,7 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
 
   return (
     <MessagePaneNavigationProvider channelId={dmId} jumpToSeq={jumpToSeq}>
+    <RemoteFileOpenerProvider channelId={dmId} bots={terminal.bots}>
     <ConversationSurface
       channelId={dmId}
       subtype="dm"
@@ -972,6 +974,7 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
         </>
       )}
     />
+    </RemoteFileOpenerProvider>
     </MessagePaneNavigationProvider>
   )
 }

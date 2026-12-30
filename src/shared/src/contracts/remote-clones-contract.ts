@@ -207,6 +207,131 @@ export const TerminalPreviewResponseSchema = z.discriminatedUnion("state", [
 ]);
 export type TerminalPreviewResponse = z.infer<typeof TerminalPreviewResponseSchema>;
 
+export const TERMINAL_INPUT_MAX_CHARS = 8_000;
+
+export const TerminalInputKeySchema = z.enum([
+  "Enter",
+  "Escape",
+  "C-c",
+  "C-d",
+  "C-l",
+  "Tab",
+  "BTab",
+  "Up",
+  "Down",
+  "Left",
+  "Right",
+  "BSpace",
+  "Space",
+]);
+export type TerminalInputKey = z.infer<typeof TerminalInputKeySchema>;
+
+export const TerminalInputRequestSchema = z.strictObject({
+  ownerUserId: z.string().min(1).max(128),
+  channelId: z.string().min(1).max(128),
+  text: z.string().min(1).max(TERMINAL_INPUT_MAX_CHARS).optional(),
+  key: TerminalInputKeySchema.optional(),
+  submit: z.boolean().optional(),
+}).refine((v) => v.text !== undefined || v.key !== undefined, "text or key is required");
+
+export const TerminalInputCommandSchema = z.object({
+  type: z.literal("machine:terminal_input"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  botUserId: z.string().min(1).max(128),
+  channel: z.string().min(1).max(512),
+  text: z.string().min(1).max(TERMINAL_INPUT_MAX_CHARS).optional(),
+  key: TerminalInputKeySchema.optional(),
+  submit: z.boolean().optional(),
+}).refine((v) => v.text !== undefined || v.key !== undefined, "text or key is required");
+export type TerminalInputCommand = z.infer<typeof TerminalInputCommandSchema>;
+
+export const TerminalInputResponseSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ok"), screen: z.string().max(TERMINAL_PREVIEW_MAX_CHARS).optional() }),
+  z.object({ state: z.enum(["idle", "unreachable", "not_configured"]) }),
+]);
+export type TerminalInputResponse = z.infer<typeof TerminalInputResponseSchema>;
+
+export const TERMINAL_FILE_INLINE_MAX_BYTES = 512 * 1024;
+export const TERMINAL_FILE_CHUNK_MAX_BYTES = 512 * 1024;
+export const TERMINAL_FILE_LIST_MAX_ENTRIES = 200;
+
+export const TerminalFilesRequestSchema = z.strictObject({
+  ownerUserId: z.string().min(1).max(128),
+  channelId: z.string().min(1).max(128),
+  action: z.enum(["list", "read", "stat", "read_chunk"]),
+  path: z.string().max(1024).optional(),
+  offset: z.number().int().nonnegative().optional(),
+  length: z.number().int().positive().max(TERMINAL_FILE_CHUNK_MAX_BYTES).optional(),
+});
+
+export const TerminalFilesCommandSchema = z.object({
+  type: z.literal("machine:terminal_files"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  botUserId: z.string().min(1).max(128),
+  channel: z.string().min(1).max(512),
+  action: z.enum(["list", "read", "stat", "read_chunk"]),
+  path: z.string().max(1024).optional(),
+  offset: z.number().int().nonnegative().optional(),
+  length: z.number().int().positive().max(TERMINAL_FILE_CHUNK_MAX_BYTES).optional(),
+});
+export type TerminalFilesCommand = z.infer<typeof TerminalFilesCommandSchema>;
+
+export const TerminalFileEntrySchema = z.object({
+  name: z.string().min(1).max(255),
+  path: z.string().min(1).max(1024),
+  kind: z.enum(["file", "dir"]),
+  size: z.number().int().nonnegative(),
+  mtimeMs: z.number().int().nonnegative(),
+});
+export type TerminalFileEntry = z.infer<typeof TerminalFileEntrySchema>;
+
+export const TerminalFilesResponseSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("list"),
+    rootPath: z.string().min(1).max(1024),
+    currentPath: z.string().min(1).max(1024),
+    entries: z.array(TerminalFileEntrySchema).max(TERMINAL_FILE_LIST_MAX_ENTRIES),
+  }),
+  z.object({
+    state: z.literal("stat"),
+    filename: z.string().min(1).max(255),
+    contentType: z.string().min(1).max(128),
+    size: z.number().int().nonnegative(),
+    mtimeMs: z.number().int().nonnegative(),
+    etag: z.string().min(1).max(128),
+  }),
+  z.object({
+    state: z.literal("chunk"),
+    offset: z.number().int().nonnegative(),
+    length: z.number().int().nonnegative(),
+    totalSize: z.number().int().nonnegative(),
+    mtimeMs: z.number().int().nonnegative(),
+    dataBase64: z.string().max(Math.ceil((TERMINAL_FILE_CHUNK_MAX_BYTES * 4) / 3) + 16),
+  }),
+  z.object({
+    state: z.literal("file"),
+    filename: z.string().min(1).max(255),
+    contentType: z.string().min(1).max(128),
+    size: z.number().int().nonnegative(),
+    dataBase64: z.string().max(Math.ceil((TERMINAL_FILE_INLINE_MAX_BYTES * 4) / 3) + 16),
+  }),
+  z.object({
+    state: z.literal("device_file"),
+    fileId: z.string().min(1).max(128),
+    filename: z.string().min(1).max(255),
+    contentType: z.string().min(1).max(128),
+    size: z.number().int().nonnegative(),
+  }),
+  z.object({
+    state: z.enum(["not_found", "outside_workspace", "too_large", "unreachable", "not_configured"]),
+  }),
+]);
+export type TerminalFilesResponse = z.infer<typeof TerminalFilesResponseSchema>;
+
 export const PhoneToolRequestSchema = z.object({
   callId: z.string().min(1).max(128).optional(),
   tool: z.string().min(1).max(64),
@@ -239,6 +364,8 @@ export const MachineTunnelResFrameSchema = z.object({
   phonePreview: PhonePreviewResponseSchema.optional(),
   phoneTool: PhoneToolResponseSchema.optional(),
   terminalPreview: TerminalPreviewResponseSchema.optional(),
+  terminalInput: TerminalInputResponseSchema.optional(),
+  terminalFiles: TerminalFilesResponseSchema.optional(),
   requestId: z.string().regex(REMOTE_REQUEST_ID_RE),
   status: z.number().int().refine((s) => s === 200 || (s >= 400 && s <= 599), "invalid tunnel status"),
   envelope: E2eeEnvelopeSchema.optional(),
