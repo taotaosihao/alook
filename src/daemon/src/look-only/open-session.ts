@@ -6,9 +6,9 @@ import type { DaemonAgentSession } from "../manager/index.js";
 import { toAgentBackendSelection, type RuntimeConfig } from "../runtime-config.js";
 
 /** A session that may look at everything and change nothing. It gets no login of Alook, unlike every other session. */
-export async function openMeetingSession(input: { directory: string; instructions: string; runtimeConfig: RuntimeConfig; onStderr?: (text: string) => void }): Promise<DaemonAgentSession> {
+export async function openLookOnlySession(input: { directory: string; instructions: string; runtimeConfig: RuntimeConfig; onStderr?: (text: string) => void }): Promise<DaemonAgentSession> {
   const { backend, config } = toAgentBackendSelection(input.runtimeConfig);
-  const launchId = `meeting-${randomUUID()}`;
+  const launchId = `look-${randomUUID()}`;
   const sdk = createBuiltinAgentDriverSdk({
     host: {
       prepareExecution: async () => ({

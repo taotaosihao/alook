@@ -54,6 +54,7 @@ export type ConnectionState =
     phoneControl?: boolean
     terminalPreview?: boolean
     meetings?: boolean
+    lookups?: boolean
     remoteClones?: boolean
     controlHeartbeat?: boolean
     lastHeartbeatAckAt?: number

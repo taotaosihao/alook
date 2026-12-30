@@ -51,6 +51,28 @@ import org.json.JSONObject
 internal fun outboundAddress(id: String): String? =
     if (id.matches(Regex("[0-9a-f-]{36}"))) "${PHONE_TOOLS_ORIGIN.replace("https://", "wss://")}/api/ws/call?id=$id" else null
 
+/** Asks the server with the owner's default bot. Throws a code for `outboundReason`. */
+private fun <T> askWithBot(context: Context, reasons: Map<Int, String>, otherwise: String, ask: (PersonalApi, String) -> T): T {
+    val api = PersonalApi().bindSession() ?: error("signed_out")
+    try {
+        val bot = ScreenBotPreference.id(context) ?: ScreenChats.ownBots(api).firstOrNull()?.getString("id") ?: error("no_bot")
+        return ask(api, bot)
+    } catch (error: PersonalApiException) {
+        error(reasons[error.status] ?: when (error.status) { 401 -> "signed_out"; 404 -> "no_bot"; 429 -> "too_many"; else -> otherwise })
+    } catch (_: java.io.IOException) {
+        error(otherwise)
+    }
+}
+
+/** The server waits 100 seconds for the bot. */
+private const val LOOKUP_WAIT_MS = 110_000
+
+/** Has the bot look something up. It can only look, and the answer comes to this phone first. */
+internal fun lookUp(context: Context, task: OutboundTask, question: String? = null): String =
+    askWithBot(context, mapOf(409 to "lookup_unsupported", 503 to "computer_offline"), "lookup_failed") { api, bot ->
+        api.request("calls/lookup", task.lookup(bot, question), waitMs = LOOKUP_WAIT_MS).getString("text").trim()
+    }
+
 /**
  * Lets the AI speak on a call that the owner placed. Only the owner starts it, on every call anew, and nothing of the
  * call leaves the phone before. Taking over cuts the AI off here, without asking anybody.
@@ -61,6 +83,8 @@ class OutboundCallService : Service() {
         private const val NOTIFICATION = 4106
         private const val TAKE_OVER = "take-over"
         private const val DISMISS = "dismiss"
+        private const val TELL = "tell"
+        private const val KEEP = "keep"
         private const val READY_MS = 15_000L
         private const val REPORT_MS = 16_000L
         private const val KEPT_MS = 60 * 60_000L
@@ -89,6 +113,7 @@ class OutboundCallService : Service() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var work: Job? = null
     private var talk: Talk? = null
+    private var looking: Job? = null
     private var awake: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?) = null
@@ -106,6 +131,8 @@ class OutboundCallService : Service() {
         when (intent?.action) {
             TAKE_OVER -> takeOver()
             DISMISS -> dismiss()
+            TELL -> answerLookup(tell = true)
+            KEEP -> answerLookup(tell = false)
             else -> if (state.value == null) dismiss() else work?.cancel()
         }
         return START_NOT_STICKY
@@ -115,8 +142,9 @@ class OutboundCallService : Service() {
         val before = state.value ?: return
         val after = before.change()
         state.value = after
-        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused) {
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = after.reason != null && after.reason != "taken"))
+        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused || before.lookup != after.lookup) {
+            val found = after.lookup?.answer != null && before.lookup != after.lookup
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = found || (after.reason != null && after.reason != "taken")))
         }
     }
 
@@ -129,18 +157,27 @@ class OutboundCallService : Service() {
             null, OutboundPhase.WAITING -> (reason ?: tr("等你接通电话", "Waiting for your call")) to
                 tr("对方同意后，点「开始代聊」", "Once they agree, tap “Let the AI talk”")
             OutboundPhase.CONNECTING -> tr("AI 正在接入", "The AI is joining") to tr("请等一下", "One moment")
-            OutboundPhase.TALKING -> (if (now.paused) tr("AI 已暂停", "The AI is paused") else tr("AI 正在代聊", "The AI is on the call")) to now.task.goal
+            OutboundPhase.TALKING -> now.lookup?.answer?.let { tr("查到了，要告诉对方吗？", "Found. May the AI tell them?") to it } ?: (if (now.paused) tr("AI 已暂停", "The AI is paused") else tr("AI 正在代聊", "The AI is on the call")) to now.task.goal
             else -> reason.orEmpty() to tr("点开看结果", "Tap to see the result")
         }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.sym_action_call).setOngoing(true)
             .setOnlyAlertOnce(!alert).setContentTitle(title).setContentText(text).setContentIntent(page(null))
-        fun add(label: String, intent: PendingIntent) { builder.addAction(Notification.Action.Builder(null, label, intent).build()) }
+        fun add(label: String, intent: PendingIntent, unlocked: Boolean = false) {
+            builder.addAction(Notification.Action.Builder(null, label, intent).apply { if (unlocked && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build())
+        }
         when (now?.phase) {
             null, OutboundPhase.WAITING -> {
                 add(tr("开始代聊", "Let the AI talk"), page(OutboundCallPage.BEGIN))
                 add(tr("取消", "Cancel"), order(DISMISS, 2))
             }
-            OutboundPhase.CONNECTING, OutboundPhase.TALKING -> add(tr("我来接", "Take over"), order(TAKE_OVER, 3))
+            OutboundPhase.CONNECTING, OutboundPhase.TALKING -> {
+                if (now.lookup?.answer != null) {
+                    builder.setStyle(Notification.BigTextStyle().bigText(text))
+                    add(tr("告诉对方", "Tell them"), order(TELL, 4), unlocked = true)
+                    add(tr("先不说", "Not now"), order(KEEP, 5))
+                }
+                add(tr("我来接", "Take over"), order(TAKE_OVER, 3))
+            }
             else -> add(tr("关闭", "Close"), order(DISMISS, 2))
         }
         return builder.build()
@@ -188,16 +225,8 @@ class OutboundCallService : Service() {
         }
     }
 
-    private fun session(task: OutboundTask): String {
-        val api = PersonalApi().bindSession() ?: error("signed_out")
-        try {
-            val bot = ScreenBotPreference.id(this) ?: ScreenChats.ownBots(api).firstOrNull()?.getString("id") ?: error("no_bot")
-            return outboundAddress(api.request("calls/session", task.session(bot)).getString("id")) ?: error("lost")
-        } catch (error: PersonalApiException) {
-            error(when (error.status) { 401 -> "signed_out"; 404 -> "no_bot"; 429 -> "too_many"; 501 -> "not_set_up"; else -> "lost" })
-        } catch (_: java.io.IOException) {
-            error("lost")
-        }
+    private fun session(task: OutboundTask): String = askWithBot(this, mapOf(501 to "not_set_up"), "lost") { api, bot ->
+        outboundAddress(api.request("calls/session", task.session(bot)).getString("id")) ?: error("lost")
     }
 
     internal fun takeOver() {
@@ -239,12 +268,40 @@ class OutboundCallService : Service() {
         scope.launch(orders) { active.sound.owner(toOther = now.microphone, toAi = now.withOwner, hearsAi = now.aloud) }
     }
 
+    /** The owner asked for it on the call. */
+    private fun look(question: String) {
+        val active = talk ?: return
+        val task = state.value?.task ?: return
+        looking?.cancel()
+        update { copy(lookup = OutboundLookup(question)) }
+        looking = scope.launch {
+            val found = try {
+                OutboundLookup(question, answer = withContext(Dispatchers.IO) { lookUp(this@OutboundCallService, task, question) }.ifEmpty { error("lookup_failed") })
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                active.found("")
+                OutboundLookup(question, reason = error.message ?: "lookup_failed")
+            }
+            update { copy(lookup = found) }
+        }
+    }
+
+    /** The AI hears what was found only when the owner allows it. */
+    internal fun answerLookup(tell: Boolean) {
+        val lookup = state.value?.lookup ?: return
+        if (tell && lookup.answer == null) return
+        looking?.cancel()
+        if (lookup.reason == null) talk?.found(if (tell) lookup.answer.orEmpty() else "")
+        update { copy(lookup = null) }
+    }
+
     /** The AI is off the call from the first line on. What follows is only the result. */
     private fun leave(reason: String) {
         val ended = talk ?: return
         talk = null
+        looking?.cancel()
         ended.cut()
-        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false) }
+        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, lookup = null) }
         work = scope.launch {
             val report = try {
                 withTimeoutOrNull(REPORT_MS) {
@@ -447,6 +504,8 @@ class OutboundCallService : Service() {
             socket?.send(JSONObject().put("type", "pause").put("on", on).toString())
         }
 
+        fun found(text: String) { socket?.send(JSONObject().put("type", "found").put("text", text.take(2_000)).toString()) }
+
         private fun lose(reason: String) { main.post { if (talk === this) leave(reason) } }
 
         /** Neither hears nor says anything from here on. */
@@ -486,6 +545,7 @@ class OutboundCallService : Service() {
                 }
                 "asked" -> show(OutboundLine(if (message.optBoolean("owner")) OutboundSpeaker.OWNER else OutboundSpeaker.THEM, message.optString("text")))
                 "quick" -> show(OutboundLine(OutboundSpeaker.AI, message.optString("text")))
+                "lookup" -> message.optString("text").takeIf { it.isNotBlank() }?.let { question -> main.post { if (talk === this) look(question) } }
                 "over" -> {
                     val reason = message.optString("reason", "lost")
                     if (!ready.isCompleted) ready.completeExceptionally(IllegalStateException("lost"))

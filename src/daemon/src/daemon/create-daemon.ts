@@ -17,6 +17,8 @@ import { WsControlChannel } from "../server/ws-control-channel.js";
 import { createTimelineRecorder, sweepTimelineHistory } from "../timeline/index.js";
 import { removeManagedBotDirectory } from "../cli/daemon-storage-cleanup.js";
 import { createDaemonLocalCloneRuntime } from "../clones/daemon-runtime.js";
+import { CallLookups } from "../calls/call-lookups.js";
+import { createLookOnlyRuntime } from "../look-only/runtime.js";
 import { createDaemonMeetings } from "../meetings/index.js";
 import { WorkThreadManager } from "../work-threads/index.js";
 import { createDaemonBotSync } from "./daemon-bot-sync.js";
@@ -606,18 +608,24 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     logger: log.child("runtime-updater"),
   });
 
+  const lookOnly = {
+    listBots: () => botSync.listMyBotsHttp(),
+    worksElsewhere: (agentId: string) => sshTuiBindings.get(agentId) !== undefined,
+    ensureAgentWorkdir: (agentId: string) => ensureAgentWorkdir(workingDirectoryBase, agentId),
+    recordTokenUsage: telemetry.recordTokenUsage,
+    log,
+  };
+  const hidePrivate = async (agentId: string, text: string) => (await localPiiStore.filterWithResult(agentId, text)).text;
   const meetings = createDaemonMeetings({
     serverUrl: opts.serverUrl,
-    listBots: () => botSync.listMyBotsHttp(),
+    runtime: createLookOnlyRuntime(lookOnly, "meeting"),
     enroll: botSync.enrollAgent,
-    worksElsewhere: (agentId) => sshTuiBindings.get(agentId) !== undefined,
-    ensureAgentWorkdir: (agentId) => ensureAgentWorkdir(workingDirectoryBase, agentId),
     picturesDirectory: join(telemetryDir, "meeting-pictures"),
-    hidePrivate: async (agentId, text) => (await localPiiStore.filterWithResult(agentId, text)).text,
-    recordTokenUsage: telemetry.recordTokenUsage,
+    hidePrivate,
     stopSignal: stopAbort.signal,
     log,
   });
+  const lookups = new CallLookups({ runtime: createLookOnlyRuntime(lookOnly, "call"), hidePrivate, log: log.child("call-lookups") });
 
   registerDaemonWsHandlers({
     opts,
@@ -640,6 +648,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
     getLocalClones: () => localClonesRef,
     sshTuiTerminals,
     meetings,
+    lookups,
     onBotRemoved: (agentId) => {
       prepareUnreadDelivery.clearAgent(agentId);
       memoryTurnTracker.clearAgent(agentId);
@@ -684,6 +693,7 @@ export async function createDaemon(opts: CreateDaemonOptions): Promise<RunningDa
             Promise.resolve().then(() => workThreads.closeAll()),
             Promise.resolve().then(() => localClones.runtime.closeAll()),
             Promise.resolve().then(() => meetings.closeAll()),
+            Promise.resolve().then(() => lookups.closeAll()),
             Promise.resolve().then(() => manager.stopAll()),
           ]);
           for (const result of teardownResults) {

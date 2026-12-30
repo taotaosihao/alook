@@ -1,16 +1,19 @@
 import { DaemonAutostartStatusSchema } from "../community/daemon-autostart";
 import { MEETING_BOT_STATES } from "../community/meeting";
+import { PhoneLookupRequestSchema } from "../community/call-phone";
 import { z } from "zod";
 
 export const REMOTE_CLONES_CAPABILITY = "remote-clones-v1";
 export const PHONE_CONTROL_CAPABILITY = "phone-control-v1";
 export const TERMINAL_PREVIEW_CAPABILITY = "terminal-preview-v1";
 export const MEETING_CAPABILITY = "meetings-v1";
+export const LOOKUP_CAPABILITY = "lookup-v1";
 export const LOCAL_CLONES_MAX_TEXT_BYTES = 256 * 1024;
 export const REMOTE_TUNNEL_MAX_BYTES = 768 * 1024;
 export const REMOTE_TUNNEL_INTERNAL_MAX_BYTES = REMOTE_TUNNEL_MAX_BYTES + 4 * 1024;
 export const REMOTE_TUNNEL_TIMEOUT_MS = 30_000;
 export const PHONE_TOOL_TUNNEL_TIMEOUT_MS = 105_000;
+export const LOOKUP_TIMEOUT_MS = 100_000;
 export const E2EE_PUBKEY_RE = /^[A-Za-z0-9_-]{43}$/;
 export const E2EE_IV_RE = /^[A-Za-z0-9_-]{16}$/;
 export const E2EE_TAG_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -221,6 +224,20 @@ export const MeetingCommandSchema = z.object({
 });
 export type MeetingCommand = z.infer<typeof MeetingCommandSchema>;
 
+/** A bot looks something up for a phone call of its owner. It can look at everything and change nothing. */
+export const LookupCommandSchema = PhoneLookupRequestSchema.extend({
+  type: z.literal("machine:lookup"),
+  requestId: z.uuid(),
+  machineId: z.string().min(1).max(128),
+  ownerUserId: z.string().min(1).max(128),
+  /** The end of the owner's chat with this bot. */
+  chat: z.array(z.string().max(1_000)).max(50),
+});
+export type LookupCommand = z.infer<typeof LookupCommandSchema>;
+
+const LookupResultSchema = z.object({ state: z.enum(["done", "failed", "unsupported"]), text: z.string().max(4_000) });
+export type LookupResult = z.infer<typeof LookupResultSchema>;
+
 export const PhoneToolRequestSchema = z.object({
   callId: z.string().min(1).max(128).optional(),
   tool: z.string().min(1).max(64),
@@ -254,6 +271,7 @@ export const MachineTunnelResFrameSchema = z.object({
   phoneTool: PhoneToolResponseSchema.optional(),
   terminalPreview: TerminalPreviewResponseSchema.optional(),
   meeting: z.object({ state: z.enum(MEETING_BOT_STATES) }).optional(),
+  lookup: LookupResultSchema.optional(),
   requestId: z.string().regex(REMOTE_REQUEST_ID_RE),
   status: z.number().int().refine((s) => s === 200 || (s >= 400 && s <= 599), "invalid tunnel status"),
   envelope: E2eeEnvelopeSchema.optional(),
@@ -277,5 +295,6 @@ export const RemoteClonesHostCommandSchema = z.discriminatedUnion("type", [
   PhoneToolCommandSchema,
   TerminalPreviewCommandSchema,
   MeetingCommandSchema,
+  LookupCommandSchema,
 ]);
 export type RemoteClonesHostCommand = z.infer<typeof RemoteClonesHostCommandSchema>;

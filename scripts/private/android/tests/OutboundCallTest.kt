@@ -40,6 +40,27 @@ class OutboundCallTest {
         assertEquals("问营业时间", body.getJSONObject("phone").getString("goal"))
     }
 
+    @Test fun asksTheBotWithoutTheNumber() {
+        val task = OutboundTask(number = "+493012345678", goal = " 问修车 ", english = true)
+        val body = task.lookup("b1", "周四有空吗")
+        assertFalse(body.toString().contains("12345678"))
+        assertEquals("问修车", body.getJSONObject("task").getString("goal"))
+        assertEquals("en-US", body.getString("language"))
+        assertEquals("周四有空吗", body.getString("question"))
+        assertFalse(task.lookup("b1", null).has("question"))
+        assertEquals(task.id, body.getString("callId"))
+        assertFalse(task.id == OutboundTask().id)
+    }
+
+    @Test fun sortsWhatTheBotGathered() {
+        assertEquals(listOf("型号：高尔夫", "上次报价：300 欧") to listOf("车牌号"), gathered("- 型号：高尔夫\n\n上次报价：300 欧\n缺：车牌号"))
+        assertEquals(emptyList<String>() to emptyList<String>(), gathered("无。"))
+        assertEquals("车是蓝色\n型号：高尔夫" to 0, withFacts("车是蓝色 ", listOf("型号：高尔夫", "车是蓝色")))
+        val (all, left) = withFacts("", listOf("a".repeat(900), "b".repeat(200), "c".repeat(50)))
+        assertEquals(951, all.length)
+        assertEquals(1, left)
+    }
+
     @Test fun waitsAtACoughAndStopsWhenTheOtherPersonGoesOn() {
         val listener = BargeIn()
         fun feed(sound: ByteArray, count: Int, speaking: Boolean = true) = (1..count).map { listener.heard(sound, speaking) }.filter { it != BargeIn.Act.NONE }

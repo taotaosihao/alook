@@ -199,8 +199,9 @@ export async function decideReply(model: QuickModel, request: CallDecisionReques
   }
 }
 
-/** `say` is empty when there is nothing to say now, or when the model only wrote that the call is over. */
-export type PhoneTurn = { state: "talk" | "done" | "owner" | "wait"; say: string }
+/** `say` is empty when there is nothing to say now, or when the model only wrote that the call is over. For a lookup it is the question. */
+export type PhoneTurn = { state: "talk" | "done" | "owner" | "wait" | "lookup"; say: string }
+const MAX_LOOKUP_CHARS = 500
 /** What makes the AI think about its next line. */
 export type PhoneMoment = { by: "user" | "owner"; words: string } | "start" | "silence"
 
@@ -212,7 +213,7 @@ const speakers = { user: "Other person", assistant: "Assistant", owner: "Owner" 
 const phoneTalk = (turns: readonly PhoneWords[]) => turns.map(({ role, text }) => `${speakers[role]}: ${text}`).join("\n")
 const spokenName = (language: CallLanguage) => language === "zh-CN" ? "Chinese" : "English"
 
-function phoneInstructions(language: CallLanguage, ownerSpoke: boolean) {
+function phoneInstructions(language: CallLanguage, ownerSpoke: boolean, ownerSpeaks: boolean) {
   return [
     "You decide what an AI assistant says next on a phone call that its owner made. A speech model passes on what is said and speaks your line. The owner is on the line too, and can take over.",
     "Stay within the task. Ask about one thing at a time, and ask again when an answer is unclear. When the other person gives or corrects a date, time, price, name or number, repeat the newest value once to confirm it.",
@@ -227,6 +228,7 @@ function phoneInstructions(language: CallLanguage, ownerSpoke: boolean) {
     `Write one of these words, then the line to say: one or two short spoken sentences in ${spokenName(language)}, without markdown.`,
     "TALK: the call goes on.",
     "WAIT: say nothing now, because the owner and the other person talk with each other, or somebody needs a moment. Write no line after it.",
+    ...(ownerSpeaks ? ["LOOKUP: only when the owner asks right now to look something up that is not in this text, such as their calendar, notes or earlier chats. Instead of a line write the question for the owner's assistant, understandable on its own. The assistant can only look. Nothing can be sent, booked, changed or paid for during the call."] : []),
     "DONE: everything in the task was answered, or this person cannot answer it. The line thanks them and says goodbye.",
     "OWNER: the owner has to take over, because the other person does not want to talk with an AI, asks for a human, or wants a decision, a payment, personal details or an identity check, or because it is a wrong number, an answering machine or a menu that needs keys. The line asks them to hold on for the owner.",
   ].join("\n")
@@ -236,7 +238,7 @@ function phoneInstructions(language: CallLanguage, ownerSpoke: boolean) {
 export async function decidePhoneTurn(
   model: QuickModel,
   task: PhoneCallTask,
-  { language, history, moment }: { language: CallLanguage; history: readonly PhoneWords[]; moment: PhoneMoment },
+  { language, history, moment, looking }: { language: CallLanguage; history: readonly PhoneWords[]; moment: PhoneMoment; /** What is being looked up at the moment. */ looking?: string },
   signal?: AbortSignal,
 ): Promise<PhoneTurn | null> {
   const now = moment === "start"
@@ -244,17 +246,21 @@ export async function decidePhoneTurn(
     : moment === "silence"
     ? "Nobody has said anything for a while. Write the next line, or WAIT again when they asked for time and may still need it."
     : `The ${moment.by === "owner" ? "owner" : "other person"} says now: ${moment.words}`
-  const ownerSpoke = history.some(({ role }) => role === "owner") || (typeof moment === "object" && moment.by === "owner")
+  const ownerSpeaks = typeof moment === "object" && moment.by === "owner"
+  const ownerSpoke = ownerSpeaks || history.some(({ role }) => role === "owner")
+  const waiting = looking ? `\n\nStill being looked up, so nothing is known about it yet: ${looking}` : ""
   try {
     const answer = await ask(model, [
-      { role: "system", content: phoneInstructions(language, ownerSpoke) },
-      { role: "user", content: `${phoneTask(task)}\n\n<call>\n${phoneTalk(history)}\n</call>\n\n${now}` },
+      { role: "system", content: phoneInstructions(language, ownerSpoke, ownerSpeaks) },
+      { role: "user", content: `${phoneTask(task)}\n\n<call>\n${phoneTalk(history)}\n</call>${waiting}\n\n${now}` },
     ], AbortSignal.any([AbortSignal.timeout(SOLVE_TIMEOUT_MS), ...(signal ? [signal] : [])]))
     const text = (await new Response(answer).text()).trim()
     // Some models put the word in bold or in brackets.
-    const [mark, word] = /^[^\p{L}\p{N}]*(TALK|DONE|OWNER|WAIT)\b[^\p{L}\p{N}]*/u.exec(text) ?? [""]
+    const [mark, word] = /^[^\p{L}\p{N}]*(TALK|DONE|OWNER|WAIT|LOOKUP)\b[^\p{L}\p{N}]*/u.exec(text) ?? [""]
     if (word === "WAIT") return { state: "wait", say: "" }
     const say = text.slice(mark.length).trim()
+    // Nobody but the owner can have something looked up.
+    if (word === "LOOKUP") return ownerSpeaks && say ? { state: "lookup", say: say.slice(0, MAX_LOOKUP_CHARS) } : { state: "wait", say: "" }
     const state = word === "DONE" ? "done" : word === "OWNER" ? "owner" : "talk"
     return say || state !== "talk" ? { state, say } : null
   } catch {

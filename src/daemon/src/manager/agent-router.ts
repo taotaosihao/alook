@@ -1,7 +1,7 @@
 import { MEMORY_COMMIT_LOG_PREPARATION, MEMORY_REVIEW_STEPS } from "./memory-review-prompt.js";
 
 import type { HostCommand, HostControlChannel, HostReady, HostReadyRuntime, UnreadNotice, AgentSessionReport, SessionErrorFrame, AgentId, HostAgentActivity } from "../server/contract.js";
-import { GROUP_SERVER, IM_CONNECTOR_CAPABILITY, MEETING_CAPABILITY, MACHINE_REFRESH_CAPABILITY, PHONE_CONTROL_CAPABILITY, PII_CAPABILITY, REMOTE_CLONES_CAPABILITY, TERMINAL_PREVIEW_CAPABILITY, type ProviderQuotaSnapshot } from "@alook/shared";
+import { GROUP_SERVER, IM_CONNECTOR_CAPABILITY, LOOKUP_CAPABILITY, MEETING_CAPABILITY, MACHINE_REFRESH_CAPABILITY, PHONE_CONTROL_CAPABILITY, PII_CAPABILITY, REMOTE_CLONES_CAPABILITY, TERMINAL_PREVIEW_CAPABILITY, type ProviderQuotaSnapshot } from "@alook/shared";
 import { CONTROL_HEARTBEAT_CAPABILITY, MACHINE_STOP_CAPABILITY, RUNTIME_MODEL_DISCOVERY_CAPABILITY, RUNTIME_UPDATE_CAPABILITY } from "../server/contract.js";
 import { getDriver, type AgentBackend } from "../drivers/index.js";
 import { LocalMachineService } from "../daemon/local-machine-service.js";
@@ -186,6 +186,7 @@ export class AgentRouter {
         REMOTE_CLONES_CAPABILITY,
         TERMINAL_PREVIEW_CAPABILITY,
         MEETING_CAPABILITY,
+        LOOKUP_CAPABILITY,
         ...(this.opts.platform === "darwin" ? [PHONE_CONTROL_CAPABILITY] : []),
       ],
       runningAgents: this.opts.runningAgents ? this.opts.runningAgents() : [...this.running],

@@ -21,6 +21,8 @@ const NON_D1_WRITE_MUTATION_ALLOWLIST: Readonly<Record<string, string>> = {
     "Reads bot, conversation and machine access and requests an ephemeral WS preview (zero D1 writes)",
   "src/api/src/routes/calls.ts:ALL":
     "Marks call answers as not cacheable (zero D1 writes)",
+  "src/api/src/routes/calls.ts:POST:/lookup":
+    "Reads bot ownership and chat, and asks the bot's computer (zero D1 writes)",
   "src/api/src/routes/calls.ts:POST:/session":
     "Reads bot ownership and prepares an ephemeral call object (zero D1 writes)",
   "src/api/src/routes/calls.ts:POST:/quick":

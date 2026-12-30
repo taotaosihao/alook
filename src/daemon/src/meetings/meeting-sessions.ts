@@ -1,35 +1,25 @@
-import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MeetingCommand } from "@alook/shared";
 import { MeetingWorkSchema, type MeetingBotState, type MeetingReportRequest, type MeetingWork } from "@alook/shared/community-meeting";
 import type { Logger } from "../logger.js";
-import type { DaemonAgentSession } from "../manager/index.js";
-import type { RuntimeConfig } from "../runtime-config.js";
-import { ANSWER_NOW, formatReminder, GO_ON, helperInstructions, leadPrompt, meetingInstructions, PROGRESS_FIRST, PROGRESS_REMINDER, readReply, type MeetingBot } from "./meeting-prompt.js";
+import { LookOnlySession, type LookOnlyRuntime } from "../look-only/look-only-session.js";
+import { ANSWER_NOW, formatReminder, GO_ON, helperInstructions, leadPrompt, meetingInstructions, PROGRESS_FIRST, PROGRESS_REMINDER, readReply } from "./meeting-prompt.js";
 
 const REMIND_AFTER_MS = 4.5 * 60_000;
 const CUT_AFTER_MS = 5.5 * 60_000;
 const HELPER_CUT_MS = 10 * 60_000;
-const STOP_LIMIT_MS = 30_000;
 const IDLE_MS = 15 * 60_000;
 const RETRY_FAILED_MS = 60_000;
 const MOST_TRIES = 3;
 /** Older pictures are not fetched again for a bot that takes over. */
 const MOST_PICTURES = 12;
-const STOP = { reason: "shutdown", forceAfterMs: 5_000 } as const;
 
 type Work = Exclude<MeetingWork, { role: "none" }>;
 type Answer = { status: number; body: unknown };
-type OpenedSession = Pick<DaemonAgentSession, "capabilities" | "events" | "start" | "send" | "interrupt" | "stop">;
 
 export interface MeetingSessionsDeps {
-  /** The bot works on another computer over SSH, where nothing holds it back. */
-  worksElsewhere(botUserId: string): boolean;
-  /** The bot as it is set up now. */
-  bot(botUserId: string): Promise<MeetingBot & { runtimeConfig: RuntimeConfig }>;
-  /** Opens a session that can look at everything and change nothing. */
-  open(input: { botUserId: string; directory: string; instructions: string; runtimeConfig: RuntimeConfig }): Promise<OpenedSession>;
+  runtime: LookOnlyRuntime;
   /** Asks the server in the name of this bot. */
   request(botUserId: string, path: string, body: unknown): Promise<Answer>;
   /** One picture of the meeting, or null when it is gone. */
@@ -55,7 +45,7 @@ export class MeetingSessions {
   /** The server says that there is news. It asks again until the news has been dealt with, so nothing is lost here. */
   wake({ meetingId, botUserId, projectPath }: Pick<MeetingCommand, "meetingId" | "botUserId" | "projectPath">): MeetingBotState {
     if (this.stopping) return "away";
-    if (this.deps.worksElsewhere(botUserId)) return "unsupported";
+    if (this.deps.runtime.worksElsewhere(botUserId)) return "unsupported";
     if (projectPath && !isDirectory(projectPath)) return "no_project";
     const name = `${meetingId}:${botUserId}`;
     let part = this.parts.get(name);
@@ -73,8 +63,7 @@ export class MeetingSessions {
 }
 
 class MeetingPart {
-  private session: OpenedSession | null = null;
-  private started = false;
+  private session: LookOnlySession | null = null;
   private running = false;
   private again = false;
   private closed = false;
@@ -82,8 +71,6 @@ class MeetingPart {
   /** Where the bot finds the pictures of the meeting, until it is over. */
   private album: string | null = null;
   private idle: ReturnType<typeof setTimeout> | undefined;
-  private onText: (text: string) => void = () => undefined;
-  private onEnd: (failure: string | null) => void = () => undefined;
 
   constructor(private readonly deps: MeetingSessionsDeps, private readonly meetingId: string, private readonly botUserId: string, private readonly onClosed: () => void) {}
 
@@ -156,13 +143,13 @@ class MeetingPart {
     return files;
   }
 
-  private async open(work: Work): Promise<OpenedSession> {
-    const { runtimeConfig, ...bot } = await this.deps.bot(this.botUserId);
+  private async open(work: Work): Promise<LookOnlySession> {
+    const { runtimeConfig, ...bot } = await this.deps.runtime.bot(this.botUserId);
     const instructions = (work.role === "lead" ? meetingInstructions : helperInstructions)(work, bot);
-    const session = await this.deps.open({ botUserId: this.botUserId, directory: work.meeting.projectPath || bot.home, instructions, runtimeConfig });
-    this.started = false;
-    void this.listen(session);
-    return session;
+    return new LookOnlySession(
+      await this.deps.runtime.open({ botUserId: this.botUserId, directory: work.meeting.projectPath || bot.home, instructions, runtimeConfig }),
+      () => { this.session = null; },
+    );
   }
 
   /** Does not end before something usable was reported. True when it had to be cut short. */
@@ -182,7 +169,7 @@ class MeetingPart {
     let problem = "没有内容";
     let reported = false;
     let reporting: Promise<void> = Promise.resolve();
-    const { cut } = await this.turn(text, CUT_AFTER_MS, (written, restart) => {
+    const { cut } = await this.session!.turn(text, CUT_AFTER_MS, (written, restart) => {
       const read = readReply(written);
       if ("problem" in read) { problem = read.problem; return; }
       reported = true;
@@ -190,77 +177,23 @@ class MeetingPart {
       // Progress is shown at once, while the bot goes on looking.
       reporting = reporting.then(() => this.report({ role: "lead", upTo: work.upTo, reply: read.reply }));
       reporting.catch(() => undefined);
-    });
+    }, { afterMs: REMIND_AFTER_MS, text: PROGRESS_REMINDER });
     await reporting;
     return reported ? { cut } : { cut, say: cut ? PROGRESS_FIRST : formatReminder(problem) };
   }
 
   private async helperTurn(work: Extract<Work, { role: "helper" }>, text: string): Promise<{ cut: boolean; say?: string }> {
     let answer = "";
-    const { cut } = await this.turn(text, HELPER_CUT_MS, (written) => { answer = written.trim(); });
+    const { cut } = await this.session!.turn(text, HELPER_CUT_MS, (written) => { answer = written.trim(); });
     if (!answer || cut) return { cut, say: ANSWER_NOW };
     await this.report({ role: "helper", to: work.seq, text: answer.slice(0, 6_000) });
     return { cut: false };
   }
 
-  /** One turn. It is stopped when nothing was reported for too long. */
-  private async turn(text: string, limitMs: number, onText: (text: string, restart: () => void) => void): Promise<{ cut: boolean }> {
-    const session = this.session!;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const stopTimers = () => { for (const timer of timers.splice(0)) clearTimeout(timer); };
-    let cut = false;
-    try {
-      const failure = await new Promise<string | null>((resolve) => {
-        const watch = () => {
-          stopTimers();
-          if (limitMs === CUT_AFTER_MS && session.capabilities.midTurnDelivery === "steer") {
-            timers.push(setTimeout(() => { void session.send({ id: randomUUID(), kind: "user", text: PROGRESS_REMINDER, delivery: "steer_only" }).catch(() => undefined); }, REMIND_AFTER_MS));
-          }
-          timers.push(setTimeout(() => {
-            cut = true;
-            timers.push(setTimeout(() => { resolve("the runtime does not stop"); }, STOP_LIMIT_MS));
-            void session.interrupt({ requestId: randomUUID(), reason: "meeting progress is due" }).catch(() => undefined);
-          }, limitMs));
-        };
-        this.onText = (written) => { onText(written, watch); };
-        this.onEnd = resolve;
-        watch();
-        const message = { id: randomUUID(), kind: "user", text } as const;
-        const sent = this.started ? session.send(message) : session.start(message);
-        this.started = true;
-        sent.then((receipt) => { if (receipt.status === "rejected") resolve(receipt.error?.message ?? receipt.reason); }, (error: unknown) => { resolve(String(error)); });
-      });
-      if (failure !== null) throw new Error(failure);
-      return { cut };
-    } finally {
-      stopTimers();
-      this.onText = () => undefined;
-      this.onEnd = () => undefined;
-    }
-  }
-
-  private async listen(session: OpenedSession): Promise<void> {
-    let failure = "the session has ended";
-    try {
-      for await (const event of session.events) {
-        if (event.type === "assistant_message_completed") this.onText(event.text);
-        else if (event.type === "turn_completed") this.onEnd(event.result.outcome === "failed" ? event.result.error.message : null);
-        else if (event.type === "session_failed") failure = event.error.message;
-        else if (event.type === "session_closed") break;
-      }
-    } catch (error) {
-      failure = String(error);
-    }
-    if (this.session !== session) return;
-    this.session = null;
-    this.onEnd(failure);
-  }
-
   private async drop(): Promise<void> {
-    const session = this.session;
+    const { session } = this;
     this.session = null;
-    this.onEnd("the session was closed");
-    await session?.stop(STOP).catch(() => undefined);
+    await session?.close();
   }
 
   private async report(report: MeetingReportRequest): Promise<void> {

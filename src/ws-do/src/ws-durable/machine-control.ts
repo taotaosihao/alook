@@ -14,10 +14,12 @@ import {
   PhoneToolCommandSchema,
   TerminalPreviewCommandSchema,
   MeetingCommandSchema,
+  LookupCommandSchema,
   type PhonePreviewCommand,
   type PhoneToolCommand,
   type TerminalPreviewCommand,
   type MeetingCommand,
+  type LookupCommand,
   type StartupCommand,
   MachineTunnelReqFrameSchema,
   MachineTunnelResFrameSchema,
@@ -28,6 +30,7 @@ import {
   REMOTE_TUNNEL_INTERNAL_MAX_BYTES,
   REMOTE_TUNNEL_TIMEOUT_MS,
   PHONE_TOOL_TUNNEL_TIMEOUT_MS,
+  LOOKUP_TIMEOUT_MS,
   RuntimeModelDiscoveryCommandSchema,
   RUNTIME_MODEL_CATALOG_FINGERPRINT_HEADER,
   sameHostForbiddenBody,
@@ -166,6 +169,7 @@ export async function handleMachineControlFetch(
       .or(PhoneToolCommandSchema)
       .or(TerminalPreviewCommandSchema)
       .or(MeetingCommandSchema)
+      .or(LookupCommandSchema)
       .safeParse(input.ok ? input.value : null)
     if (!parsed.success) return Response.json({ error: "invalid tunnel request", code: "INVALID_TUNNEL" }, { status: 400 })
     if (parsed.data.type !== "machine:tunnel_req" && parsed.data.type !== "machine:autostart") {
@@ -488,6 +492,7 @@ type MachineForwardCapability =
   | "phoneControl"
   | "terminalPreview"
   | "meetings"
+  | "lookups"
   | "modelDiscovery"
   | "runtimeUpdate"
   | "machineStop"
@@ -570,13 +575,24 @@ const TUNNEL_CAPABILITIES = {
   "machine:phone_tool": "phoneControl",
   "machine:terminal_preview": "terminalPreview",
   "machine:meeting": "meetings",
+  "machine:lookup": "lookups",
   "machine:tunnel_req": "remoteClones",
   "machine:autostart": undefined,
 } satisfies Record<string, MachineForwardCapability | undefined>
 
+const TUNNEL_TIMEOUTS: Partial<Record<string, number>> = {
+  "machine:phone_tool": PHONE_TOOL_TUNNEL_TIMEOUT_MS,
+  "machine:lookup": LOOKUP_TIMEOUT_MS,
+}
+const tunnelTimeout = (type: unknown) => TUNNEL_TIMEOUTS[String(type)] ?? REMOTE_TUNNEL_TIMEOUT_MS
+
+function frameType(body: string): unknown {
+  try { return (JSON.parse(body) as { type?: unknown } | null)?.type } catch { return undefined }
+}
+
 async function dispatchMachineTunnel(
   context: WsDurableContext,
-  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | MeetingCommand,
+  frame: MachineTunnelReqFrame | StartupCommand | PhonePreviewCommand | PhoneToolCommand | TerminalPreviewCommand | MeetingCommand | LookupCommand,
 ): Promise<MachineTunnelResFrame> {
   const pending = context.pendingTunnels
   if (!pending) {
@@ -593,8 +609,7 @@ async function dispatchMachineTunnel(
   if (pending.has(frame.requestId)) {
     return tunnelErr(frame.requestId, 409, "duplicate tunnel requestId", "DUPLICATE_REQUEST_ID")
   }
-  const timeoutMs =
-    frame.type === "machine:phone_tool" ? PHONE_TOOL_TUNNEL_TIMEOUT_MS : REMOTE_TUNNEL_TIMEOUT_MS
+  const timeoutMs = tunnelTimeout(frame.type)
   return new Promise((resolve) => {
     const entry = {
       resolve,
@@ -638,6 +653,7 @@ export async function relayTunnelToMachine(
     createDb(env.DB),
     machineId,
   )
+  const timeoutMs = tunnelTimeout(frameType(body))
   let unsupported: { status: number; text: string; parsed: Record<string, unknown> | null } | null = null
   for (const doName of doNames) {
     try {
@@ -647,7 +663,7 @@ export async function relayTunnelToMachine(
           method: "POST",
           headers: { "content-type": "application/json" },
           body,
-          signal: AbortSignal.timeout(REMOTE_TUNNEL_TIMEOUT_MS + 2_000),
+          signal: AbortSignal.timeout(timeoutMs + 2_000),
         }),
       )
       const text = await res.text().catch(() => "")

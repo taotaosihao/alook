@@ -118,6 +118,10 @@ export class CallDurableObject extends DurableObject<Env> {
         if (talk && "pause" in talk) talk.pause(message.on)
         return
       }
+      if (message.type === "found") {
+        if (talk && "found" in talk) talk.found(message.text)
+        return
+      }
       if (message.type !== "start") {
         if (message.type === "say" || message.type === "reply") lastActive = Date.now()
         talk?.receive(message)

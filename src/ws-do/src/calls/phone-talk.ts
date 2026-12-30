@@ -22,6 +22,9 @@ const LATE_PIECES = 10
 /** Outside of what the owner says, the microphone may catch the other person. That is passed on as silence. */
 const OWNER_TAIL_MS = 1_000
 const MAX_EARLY_PIECES = 125
+/** A lookup may take this long. Meanwhile the other person hears now and then that it goes on. */
+const LOOKUP_MS = 130_000
+const STILL_MS = 25_000
 const OWNER_AWAY_MS = 60_000
 const OWNER_RETRY_MS = 30_000
 /** From this length on, words that came twice are an echo and no answer. */
@@ -34,10 +37,18 @@ const phrases = {
     again: "不好意思，能麻烦您再说一遍吗？",
     done: "好，谢谢您，再见。",
     owner: "请稍等，我请机主来接。",
+    look: "请稍等，这边查一下。",
+    still: "还在查，麻烦您再稍等一下。",
+    found: "查到了，可以告诉对方：",
+    nothing: "没有查到可以说的，先不提这个，接着办别的。",
     /** All that the speech model may say on its own. */
     fillers: ["嗯，请稍等。", "请稍等。"],
   },
   "en-US": {
+    look: "One moment, please, we are looking that up.",
+    still: "We are still looking it up, just a moment.",
+    found: "This was found, and you may tell it: ",
+    nothing: "Nothing was found that you may tell. Go on without it.",
     intro: "Hello, I am the AI assistant of the person who called you. An online service processes this call.",
     ask: "May I ask you a few questions?",
     again: "Sorry, could you say that again?",
@@ -57,11 +68,15 @@ type PhoneOptions = {
   onLost: () => void
   mayAsk: () => boolean
 }
-type Line = { text: string; id: string; phase: keyof typeof QUIET_MS; since: number; active: number; leave?: Reason }
+/** Something to say. After `leave` the AI is off the call, after `hold` it waits without an answer. */
+type Upcoming = { text: string; leave?: Reason; hold?: boolean }
+type Line = Upcoming & { id: string; phase: keyof typeof QUIET_MS; since: number; active: number }
 
 export type PhoneTalk = CallTalk & {
   /** The owner speaks for a while. Afterwards the AI goes on where it was. */
   pause: (on: boolean) => void
+  /** What was looked up and may be told. Empty when nothing was found or the owner keeps it to themselves. */
+  found: (text: string) => void
   report: () => Promise<PhoneCallReport | null>
 }
 
@@ -125,10 +140,11 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   /** What the AI says now, or said last. It stays until they answer. */
   let line: Line | null = null
   /** Waits until the introduction is over or the owner lets the AI go on. */
-  let next: { text: string; leave?: Reason } | null = null
+  let next: Upcoming | null = null
   let introduction: "waiting" | "begun" | "told" = "waiting"
   /** Since when the AI has nothing to say, and leaves it to the others. */
   let waitingSince: number | null = null
+  let lookup: { question: string; since: number } | null = null
   let request = 0
   let failures = 0
   let repeats = 0
@@ -158,16 +174,16 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     call.onLeave(reason)
   }
 
-  function say(text: string, leave?: Reason) {
+  function say({ text, leave, hold }: Upcoming) {
     const now = Date.now()
     waitingSince = null
-    line = { text, id: talk.say(text), phase: "waiting", since: now, active: now, leave }
+    line = { text, leave, hold, id: talk.say(text), phase: "waiting", since: now, active: now }
   }
 
   function proceed(upcoming = next) {
     next = upcoming
     if (!next || paused || introduction !== "told") return
-    say(next.text, next.leave)
+    say(next)
     next = null
   }
 
@@ -176,7 +192,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   }
 
   async function decide(moment: PhoneMoment, history: PhoneWords[]) {
-    const turn = call.mayAsk() ? await decidePhoneTurn(model, task, { language, history, moment }, stop.signal) : null
+    const turn = call.mayAsk() ? await decidePhoneTurn(model, task, { language, history, moment, looking: lookup?.question }, stop.signal) : null
     return turn && { ...turn, say: toSpokenText(turn.say, "") }
   }
 
@@ -192,12 +208,19 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     waitingSince = null
     if (introduction === "told") line = null
     const turn = await decide(moment, history)
-    if (over || own !== request) return
+    if (over) return
+    // The owner still wants it when the other person has said something meanwhile.
+    if (turn?.state === "lookup") {
+      lookup = { question: turn.say, since: Date.now() }
+      call.send({ type: "lookup", text: turn.say })
+    }
+    if (own !== request) return
     if (turn) failures = 0
     // Whoever is on hold may have to wait for long. Only what the AI says in vain is counted.
-    if (turn?.state === "wait" || (turn?.state === "talk" && !turn.say)) waitingSince = Date.now()
+    if (turn?.state === "lookup") proceed({ text: phrase.look, hold: true })
+    else if (turn?.state === "wait" || (turn?.state === "talk" && !turn.say)) waitingSince = Date.now()
     else if (moment === "silence" && ++repeats > MAX_REPEATS) leave("owner")
-    else if (turn) proceed(turn.state === "talk" ? { text: turn.say } : { text: turn.say || phrase[turn.state], leave: turn.state })
+    else if (turn) proceed(turn.state === "talk" ? { text: turn.say, hold: lookup !== null } : { text: turn.say || phrase[turn.state], leave: turn.state })
     else proceed(++failures < MAX_FAILURES ? { text: phrase.again } : { text: phrase.owner, leave: "owner" })
   }
 
@@ -281,7 +304,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
         const introducing = introduction !== "told"
         enter(told && (!introducing || disclosed(words)) ? "told" : "cut")
         if (line.phase !== "told") return
-        if (introducing) {
+        if (introducing || line.hold) {
           introduction = "told"
           line = null
           waitingSince = Date.now()
@@ -306,6 +329,11 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
         ears = null
       }
       if (paused) return
+      if (lookup && now - lookup.since > LOOKUP_MS) lookup = null
+      if (!line && lookup) {
+        if (waitingSince !== null && now - Math.max(waitingSince, loudAt) >= STILL_MS) say({ text: phrase.still, hold: true })
+        return
+      }
       if (!line) {
         if (waitingSince !== null && (now - Math.max(waitingSince, loudAt) >= QUIET_MS.told || now - waitingSince >= LONGEST_MS)) void react("silence")
         return
@@ -313,9 +341,9 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
       if (now - Math.max(line.active, loudAt) < QUIET_MS[line.phase] && now - line.since < LONGEST_MS) return
       if (line.leave) leave(line.leave)
       else if (++repeats > MAX_REPEATS) leave("owner")
-      else say(line.text)
+      else say(line)
     }, 1_000)
-    say(phrase.intro)
+    say({ text: phrase.intro })
     void decide("start", []).then((first) => {
       // Whoever has already spoken gets an answer instead.
       if (!over && request === 0) proceed({ text: first?.state === "talk" ? first.say : phrase.ask })
@@ -333,8 +361,13 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
       paused = on
       if (paused) return
       if (next && introduction === "told") proceed()
-      else if (line) say(line.text, line.leave)
+      else if (line) say(line)
       else void react("silence")
+    },
+    found: (text) => {
+      if (over || (!text && !lookup)) return
+      lookup = null
+      void react({ by: "owner", words: text ? `${phrase.found}${text}` : phrase.nothing })
     },
     receive: (message) => {
       talk.receive(message)

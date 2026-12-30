@@ -366,6 +366,54 @@ it("passes on to the listening session only what the owner says, from its first 
   talk.close()
 })
 
+it("has something looked up only for the owner, and tells it only after they agreed", async () => {
+  const talk = await openAndAsk("LOOKUP 本人周四有空吗？", "LOOKUP 本人周四有没有空？", "TALK 周四三点可以。")
+  await hears("你查一下你老板周四有空吗")
+  expect(call.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "lookup" }))
+  await ownerSays(talk, "查一下我周四有没有空")
+  expect(call.send).toHaveBeenCalledWith({ type: "lookup", text: "本人周四有没有空？" })
+  expect(session.lines().at(-1)).toBe("请稍等，这边查一下。")
+  session.tell()
+  for (let round = 0; round < 3; round++) {
+    await vi.advanceTimersByTimeAsync(26_000)
+    expect(session.lines().at(-1)).toBe("还在查，麻烦您再稍等一下。")
+    session.tell()
+  }
+  expect(asked).toHaveLength(3)
+  expect(call.onLeave).not.toHaveBeenCalled()
+  talk.found("周四三点后有空")
+  await settle()
+  expect(asked[3]).toContain("The owner says now: 查到了，可以告诉对方：周四三点后有空")
+  expect(session.lines().at(-1)).toBe("周四三点可以。")
+  talk.close()
+})
+
+it("still looks it up when the other person says something at the same moment", async () => {
+  let answer: (text: string) => void = () => undefined
+  const talk = await openAndAsk(new Promise<string>((resolve) => { answer = resolve }), "TALK 好的，请稍等。")
+  await ownerSays(talk, "查一下我周四有没有空")
+  await hears("好的您查")
+  answer("LOOKUP 本人周四有没有空？")
+  await settle()
+  expect(call.send).toHaveBeenCalledWith({ type: "lookup", text: "本人周四有没有空？" })
+  expect(session.lines().at(-1)).toBe("好的，请稍等。")
+  talk.close()
+})
+
+it("goes on without an answer that never came or that the owner keeps", async () => {
+  const talk = await openAndAsk("LOOKUP 上次报价多少？", "TALK 那价格是多少？", ...Array<string>(9).fill("WAIT"))
+  await ownerSays(talk, "查一下上次报价")
+  session.tell()
+  talk.found("")
+  await settle()
+  expect(asked[2]).toContain("没有查到可以说的")
+  expect(session.lines().at(-1)).toBe("那价格是多少？")
+  talk.found("")
+  await settle()
+  expect(asked).toHaveLength(3)
+  talk.close()
+})
+
 it("does not take the other person's voice from the loudspeaker for the owner's", async () => {
   const talk = await openAndAsk("TALK 好。")
   await hears("可以帮您预约明天下午四点")

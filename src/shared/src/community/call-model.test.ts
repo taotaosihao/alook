@@ -129,6 +129,7 @@ it("reads what to say next on a phone call and who goes on", async () => {
   await expect(turn("DONE")).resolves.toEqual({ state: "done", say: "" })
   await expect(turn("TALK")).resolves.toBeNull()
   await expect(turn("WAIT\n(they are talking)")).resolves.toEqual({ state: "wait", say: "" })
+  await expect(turn("LOOKUP Is the owner free on Thursday?")).resolves.toEqual({ state: "wait", say: "" })
   await expect(turn("Wait, is that on Sunday too?")).resolves.toEqual({ state: "talk", say: "Wait, is that on Sunday too?" })
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
   await expect(decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: "start" })).resolves.toBeNull()

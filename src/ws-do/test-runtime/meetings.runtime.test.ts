@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
-import { MEETING_CAPABILITY } from "@alook/shared"
+import { LOOKUP_CAPABILITY, MEETING_CAPABILITY } from "@alook/shared"
 import type { MeetingBotState } from "@alook/shared/community-meeting"
 import type { MeetingServerMessage } from "@alook/shared/community-meeting-live"
 import { createDb, queries } from "@alook/shared/db"
@@ -249,4 +249,22 @@ it("lists only services that can be used, without their keys", async () => {
   const { bot, ownerId } = await computer()
   const meeting = await queries.communityMeeting.create(db, { ownerUserId: ownerId, botUserId: bot, title: "", projectPath: "", language: "zh", transcriberId: "a" })
   expect((await post(meeting.id, "prepare", { meetingId: meeting.id, ownerUserId: ownerId, transcriberId: "a", language: "zh", terms: [] })).status).toBe(501)
+})
+
+it("passes a lookup for a call to the bot's computer, and waits for its answer", async () => {
+  const { bot, machineId, ownerId, socket } = await computer("claude", [LOOKUP_CAPABILITY])
+  socket.addEventListener("message", ({ data }) => {
+    const frame = JSON.parse(String(data)) as { type: string; requestId: string; question: string }
+    if (frame.type === "machine:lookup") socket.send(JSON.stringify({ type: "machine:tunnel_res", status: 200, requestId: frame.requestId, lookup: { state: "done", text: `${frame.question} 有` } }))
+  })
+  const ask = (extra: object = {}) => worker.fetch(new Request(`https://ws.test/community-machine/by-id/${machineId}/tunnel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    type: "machine:lookup", requestId: crypto.randomUUID(), machineId, ownerUserId: ownerId, botUserId: bot, callId: crypto.randomUUID(), language: "zh-CN", task: { goal: "问修车", facts: "" }, question: "周四有空吗", chat: [], ...extra,
+  }) }))
+  await expect((await ask()).json()).resolves.toMatchObject({ lookup: { state: "done", text: "周四有空吗 有" } })
+  expect((await ask({ ownerUserId: "somebody" })).status).toBe(403)
+  const old = await computer("claude", [MEETING_CAPABILITY])
+  const refused = await worker.fetch(new Request(`https://ws.test/community-machine/by-id/${old.machineId}/tunnel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    type: "machine:lookup", requestId: crypto.randomUUID(), machineId: old.machineId, ownerUserId: old.ownerId, botUserId: old.bot, callId: crypto.randomUUID(), language: "zh-CN", task: { goal: "问修车", facts: "" }, chat: [],
+  }) }))
+  expect(refused.status).toBe(409)
 })

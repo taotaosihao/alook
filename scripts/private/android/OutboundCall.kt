@@ -1,6 +1,7 @@
 package ai.alook.android
 
 import android.content.Context
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -14,13 +15,20 @@ internal data class OutboundTask(
     val goal: String = "",
     val facts: String = "",
     val english: Boolean = false,
+    /** Names this call to the bot that looks things up for it. */
+    val id: String = UUID.randomUUID().toString(),
 ) {
     /** Said by the owner before the AI joins. */
     val consent: String get() = if (english) "Hello, may my AI assistant ask you a few questions? An online service will process the sound."
         else "您好，我想让 AI 助手问您几个问题，语音会交给云端服务处理，可以吗？"
 
-    fun session(bot: String): JSONObject = JSONObject().put("botUserId", bot)
-        .put("phone", JSONObject().put("goal", goal).put("facts", facts))
+    private fun forServer() = JSONObject().put("goal", goal.trim()).put("facts", facts.trim())
+
+    fun session(bot: String): JSONObject = JSONObject().put("botUserId", bot).put("phone", forServer())
+
+    /** Without a question the bot gathers what the call may need. */
+    fun lookup(bot: String, question: String?): JSONObject = JSONObject().put("botUserId", bot).put("callId", id)
+        .put("language", if (english) "en-US" else "zh-CN").put("task", forServer()).apply { if (question != null) put("question", question) }
 }
 
 /** A plain phone number. Short numbers such as emergency calls, service codes and pauses are refused. */
@@ -54,6 +62,29 @@ internal data class OutboundReport(val confirmed: List<OutboundAnswer>, val open
     }
 }
 
+/** Something the owner had looked up during the call. The AI hears of the answer only when they allow it. */
+internal data class OutboundLookup(val question: String, val answer: String? = null, val reason: String? = null)
+
+/** What the bot gathered for a call: what may be told, and what is still missing. */
+internal fun gathered(text: String): Pair<List<String>, List<String>> {
+    val lines = text.lines().map { it.trim().removePrefix("-").removePrefix("•").trim() }.filter { it.isNotEmpty() && it.trimEnd('。') != "无" }
+    val (missing, found) = lines.partition { it.startsWith("缺：") || it.startsWith("缺:") }
+    return found to missing.map { it.drop(2).trim() }
+}
+
+internal const val MAX_TASK_CHARS = 1_000
+
+/** Adds whole lines as long as there is room, and says how many did not fit. */
+internal fun withFacts(facts: String, found: List<String>): Pair<String, Int> {
+    var all = facts.trim()
+    val fresh = found.filterNot { it in all.lines() }
+    val added = fresh.count { line ->
+        val next = if (all.isEmpty()) line else "$all\n$line"
+        (next.length <= MAX_TASK_CHARS).also { if (it) all = next }
+    }
+    return all to fresh.size - added
+}
+
 /** One call, from its preparation to its result. It lives in memory only. */
 internal data class OutboundCall(
     val task: OutboundTask,
@@ -76,6 +107,7 @@ internal data class OutboundCall(
     val reason: String? = null,
     val report: OutboundReport? = null,
     val check: OutboundCheck? = null,
+    val lookup: OutboundLookup? = null,
 )
 
 /** Adds what was said. The AI's own line arrives again and again while it grows. */
@@ -116,6 +148,9 @@ internal fun outboundReason(context: Context, code: String): String = with(conte
         "virtual_display_unsupported" -> tr("需要 Android 14 以上和新版 Shizuku", "This needs Android 14 or later and a recent Shizuku")
         "signed_out" -> tr("请先在 Alook 中登录", "Sign in to Alook first")
         "no_bot" -> tr("请先在快聊中选一个默认助手", "Choose a default bot in Quick chat first")
+        "lookup_unsupported" -> tr("这个助手还不能查资料。需要用 Claude、Codex 或 dsh 的助手，并更新它电脑上的 Alook", "This bot cannot look things up yet. It takes a Claude, Codex or dsh bot, and an up-to-date Alook on its computer")
+        "computer_offline" -> tr("助手的电脑不在线", "The bot's computer is offline")
+        "lookup_failed" -> tr("没有查到，请再试一次", "Nothing was found. Try again")
         "not_set_up" -> tr("服务器还没有配置实时语音", "Live speech is not set up on the server")
         "too_many" -> tr("请求太频繁，请稍后再试", "Too many requests. Try again later")
         else -> tr("没有接通语音服务，请再试一次", "Could not reach the speech service. Try again")

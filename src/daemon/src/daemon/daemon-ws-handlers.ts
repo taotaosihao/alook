@@ -17,6 +17,7 @@ import {
   type Message,
 } from "../server/contract.js";
 import { WS_CONTROL_COMMAND_CONSUMED, type WsControlChannel } from "../server/ws-control-channel.js";
+import type { CallLookups } from "../calls/call-lookups.js";
 import type { MeetingSessions } from "../meetings/meeting-sessions.js";
 import type { SshTuiTerminals } from "../ssh-tui/terminal-preview.js";
 import type { WorkThreadManager } from "../work-threads/index.js";
@@ -132,6 +133,7 @@ export interface RegisterDaemonWsHandlersDeps {
   getLocalClones?: () => DaemonLocalClonesRuntime | null;
   sshTuiTerminals: Pick<SshTuiTerminals, "preview">;
   meetings: Pick<MeetingSessions, "wake">;
+  lookups: Pick<CallLookups, "answer">;
   onBotRemoved?: (agentId: string) => void;
   invalidateAgentUnreadBoundary: (agentId: string, preservePending?: boolean, dropLaunchId?: string) => void;
   refreshMachineQuotas: () => void;
@@ -228,12 +230,12 @@ export function registerDaemonWsHandlers(deps: RegisterDaemonWsHandlersDeps): vo
         .then((terminalPreview) => channel.reportMachineTunnelRes({ ...reply, status: 200, terminalPreview }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
-    if (command.type === "machine:meeting") {
+    if (command.type === "machine:meeting" || command.type === "machine:lookup") {
       const reply = { type: "machine:tunnel_res" as const, requestId: command.requestId };
       const own = opts.ownerUserId && command.ownerUserId === opts.ownerUserId && command.machineId === selfMachineId;
-      channel.reportMachineTunnelRes(own
-        ? { ...reply, status: 200, meeting: { state: deps.meetings.wake(command) } }
-        : { ...reply, status: 403, error: "This meeting belongs to another account or machine." });
+      if (!own) channel.reportMachineTunnelRes({ ...reply, status: 403, error: "This belongs to another account or machine." });
+      else if (command.type === "machine:meeting") channel.reportMachineTunnelRes({ ...reply, status: 200, meeting: { state: deps.meetings.wake(command) } });
+      else void deps.lookups.answer(command).then((lookup) => channel.reportMachineTunnelRes({ ...reply, status: 200, lookup }));
       return WS_CONTROL_COMMAND_CONSUMED;
     }
     if (command.type !== "machine:tunnel_req") return;

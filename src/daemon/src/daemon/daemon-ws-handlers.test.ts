@@ -37,6 +37,7 @@ function send(platform: NodeJS.Platform, frame: Record<string, unknown>) {
       log: { info() {}, warn() {}, error() {}, debug() {} }, botSync: {}, recovery: {}, imConnectorManager: {}, workThreads: {},
       stopSignal: new AbortController().signal, getFollowWatchdog: () => null, getLocalClones: () => null,
       meetings: { wake: () => "listening" as const },
+      lookups: { answer: async ({ question }: { question: string }) => ({ state: "done", text: question }) },
       sshTuiTerminals: { preview: async (botUserId: string, chat: string) => ({ state: "live", screen: `${botUserId} ${chat}` }) },
     };
     registerDaemonWsHandlers(deps as unknown as RegisterDaemonWsHandlersDeps);
@@ -69,4 +70,12 @@ it("shows a bot's terminal to the owner of this machine only", async () => {
     expect(reply).toMatchObject({ status: 403 });
     expect(reply.terminalPreview).toBeUndefined();
   }
+});
+
+it("looks something up for the owner of this machine only", async () => {
+  const ask = { type: "machine:lookup", botUserId: "b1", question: "free on Thursday?" };
+  await expect(send("linux", ask)).resolves.toEqual({ type: "machine:tunnel_res", requestId: "r1", status: 200, lookup: { state: "done", text: "free on Thursday?" } });
+  const refused = await send("linux", { ...ask, ownerUserId: "u2" });
+  expect(refused).toMatchObject({ status: 403 });
+  expect(refused.lookup).toBeUndefined();
 });

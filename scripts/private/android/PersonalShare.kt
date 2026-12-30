@@ -90,7 +90,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         } finally { conn.disconnect() }
     }
 
-    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null, method: String? = null, idempotencyKey: String? = null): JSONObject {
+    fun request(route: String, body: JSONObject? = null, multipart: String? = null, file: ByteArray? = null, pairing: String? = null, method: String? = null, idempotencyKey: String? = null, waitMs: Int? = null): JSONObject {
         val requestCookie = boundCookie ?: cookie
         check(!requestCookie.isNullOrBlank() && (boundCookie == null || current()))
         require(pairing == null || route == "daemon/activate")
@@ -98,6 +98,7 @@ internal class PersonalApi private constructor(private val boundCookie: String?)
         val conn = connect(path, requestCookie.takeIf { pairing == null }, pairing)
         try {
             if (method != null) conn.requestMethod = method
+            if (waitMs != null) conn.readTimeout = waitMs
             if (idempotencyKey != null) conn.setRequestProperty("Idempotency-Key", idempotencyKey)
             if (body != null || file != null) {
                 conn.doOutput = true

@@ -13,6 +13,17 @@ export const PhoneCallTaskSchema = z.object({
 })
 export type PhoneCallTask = z.infer<typeof PhoneCallTaskSchema>
 
+/** The owner's bot looks something up for a call. */
+export const PhoneLookupRequestSchema = z.object({
+  botUserId: z.string().min(1).max(128),
+  /** Everything for one call goes to the same session of the bot. */
+  callId: z.uuid(),
+  language: z.enum(["zh-CN", "en-US"]),
+  task: PhoneCallTaskSchema,
+  /** Asked by the owner during the call. Without it the bot gathers what the call may need. */
+  question: z.string().trim().min(1).max(500).optional(),
+})
+
 /** Something said on a phone call. `user` is the other person, `assistant` the AI. */
 export type PhoneWords = { role: "user" | "assistant" | "owner"; text: string }
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { MeetingLine, MeetingReportRequest, MeetingWork } from "@alook/shared/community-meeting";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../logger.js";
+import { FakeSession } from "../test-utils/fake-look-only-session.js";
 import { leadPrompt, meetingInstructions, readReply } from "./meeting-prompt.js";
 import { MeetingSessions, type MeetingSessionsDeps } from "./meeting-sessions.js";
 
@@ -15,40 +16,6 @@ const line = (seq: number, text: string, extra: Partial<MeetingLine> = {}): Meet
 const meeting = { id: "meet_1", title: "周会", projectPath: "", language: "zh", ended: false, startedAt: "2026-12-28T10:00:00.000Z", speakers: { 1: "老张" } };
 const lead = (upTo: number, text: string, extra: Partial<Extract<MeetingWork, { role: "lead" }>> = {}): MeetingWork => ({ role: "lead", meeting, upTo, lines: [line(upTo, text)], ...extra });
 const none: MeetingWork = { role: "none", over: false };
-
-/** A runtime that does what the test tells it to. */
-class FakeSession {
-  said: string[] = [];
-  steered: string[] = [];
-  interrupts = 0;
-  stopped = false;
-  obeys = true;
-  private queue: unknown[] = [];
-  private wake: () => void = () => undefined;
-  capabilities = { midTurnDelivery: "steer" };
-  events = { [Symbol.asyncIterator]: () => this.read() };
-  constructor(readonly input: Parameters<MeetingSessionsDeps["open"]>[0], private readonly onTurn: (session: FakeSession, text: string) => void) {}
-  private async *read() {
-    for (;;) {
-      while (this.queue.length > 0) yield this.queue.shift();
-      await new Promise<void>((resolve) => { this.wake = resolve; });
-    }
-  }
-  private emit(event: unknown) { this.queue.push(event); this.wake(); }
-  private take(message: { text: string; delivery?: string }) {
-    if (message.delivery === "steer_only") this.steered.push(message.text);
-    else { this.said.push(message.text); this.onTurn(this, message.text); }
-    return Promise.resolve({ status: "accepted" });
-  }
-  start = (message: { text: string }) => this.take(message);
-  send = (message: { text: string; delivery?: string }) => this.take(message);
-  interrupt = () => { this.interrupts += 1; if (this.obeys) this.end("interrupted"); return Promise.resolve({}); };
-  stop = () => { this.stopped = true; return Promise.resolve({}); };
-  write(text: string) { this.emit({ type: "assistant_message_completed", text }); }
-  end(outcome = "success") { this.emit({ type: "turn_completed", result: outcome === "failed" ? { outcome, error: { message: "no credit" } } : { outcome } }); }
-  answer(text: string) { this.write(text); this.end(); }
-  crash() { this.emit({ type: "session_failed", error: { message: "crashed" } }); this.emit({ type: "session_closed" }); }
-}
 
 let sessions: FakeSession[];
 let reports: MeetingReportRequest[];
@@ -73,9 +40,11 @@ beforeEach(() => {
   manager = new MeetingSessions({
     picturesDirectory: join(home, "pictures"),
     log: createLogger({ header: "test", level: "silent" } as never),
-    worksElsewhere: () => elsewhere,
-    bot: () => Promise.resolve({ name: "Coder", home, runtimeConfig: { runtime: "claude" } as never }),
-    open: (input) => { const session = new FakeSession(input, (from, text) => { onTurn(from, text); }); sessions.push(session); return Promise.resolve(session as never); },
+    runtime: {
+      worksElsewhere: () => elsewhere,
+      bot: () => Promise.resolve({ name: "Coder", home, runtimeConfig: { runtime: "claude" } as never }),
+      open: (input) => { const session = new FakeSession(input, (from, text) => { onTurn(from, text); }); sessions.push(session); return Promise.resolve(session as never); },
+    },
     picture: (bot, path) => picture(bot, path),
     request: (_bot, path, body) => {
       asked.push({ path, body });

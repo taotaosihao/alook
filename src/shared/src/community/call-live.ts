@@ -26,6 +26,8 @@ export const CallClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("finish") }),
   /** The owner speaks on the phone for a while. The AI stays on the call and goes on later. */
   z.object({ type: z.literal("pause"), on: z.boolean() }),
+  /** What was looked up and may be told, or nothing. */
+  z.object({ type: z.literal("found"), text: z.string().max(2_000) }),
 ])
 export type CallClientMessage = z.infer<typeof CallClientMessageSchema>
 
@@ -35,6 +37,8 @@ export type CallServerMessage =
   | { type: "hearing"; text: string }
   /** The caller finished saying something. On a phone call it is the other person, or the owner. */
   | { type: "asked"; text: string; owner?: true }
+  /** The owner wants this looked up. The answer goes to them first, and comes back as `found`. */
+  | { type: "lookup"; text: string }
   | { type: "quick"; text: string }
   /** Post this to the chat. `cut` is how much of the previous instant answer was heard before the caller cut in. */
   | { type: "answered"; text: string; quick: string; cut?: string }

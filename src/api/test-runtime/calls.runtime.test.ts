@@ -116,3 +116,43 @@ it("keeps a call record in the chat without waking the bot, and delivers it with
   expect(chat.lines.at(-1)).toBe("Owner: 那就发给张三")
   expect(chat.ownerSeq).toBe(stored!.seq + 1)
 })
+
+it("lets the owner's bot look something up on its computer, and stores nothing", async () => {
+  const owner = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Lookup Owner" })
+  const other = await createRuntimeHuman(runtimeEnv.DB, runtimeEnv.BETTER_AUTH_SECRET, { name: "Lookup Other" })
+  const db = getPrimaryDb(runtimeEnv.DB)
+  const { tokenId } = await queries.communityMachine.createPairingToken(db, owner.user.id)
+  const machine = await queries.communityMachineSession.transitionMachineSessionEpoch(db, { type: "rotate", tokenId, metadata: { hostname: "lookup-host", platform: "linux" } })
+  const bot = async (name: string, runtime: string) => (await queries.communityBot.createBot(db, { ownerId: owner.user.id, machineId: machine.machineId, name, runtime })).botId
+  const [able, unable] = [await bot("Able", "claude"), await bot("Unable", "gemini")]
+  const frames: Record<string, unknown>[] = []
+  let reply: { status: number; body: Record<string, unknown> } = { status: 200, body: { lookup: { state: "done", text: "周四三点后有空" } } }
+  const service = {
+    fetch: (url: string, init: RequestInit) => {
+      if (url.includes("/rate-limit/")) return runtimeEnv.WS_DO_WORKER!.fetch(url, init)
+      expect(new URL(url).pathname).toBe(`/community-machine/by-id/${machine.machineId}/tunnel`)
+      const frame = JSON.parse(String(init.body)) as Record<string, unknown>
+      frames.push(frame)
+      return Promise.resolve(Response.json({ type: "machine:tunnel_res", requestId: frame.requestId, status: reply.status, ...reply.body }, { status: reply.status }))
+    },
+  }
+  const callId = crypto.randomUUID()
+  const look = (session: typeof owner, extra: object = {}) => callsRoutes.fetch(new Request(`${origin}/lookup`, {
+    method: "POST",
+    headers: session.headers({ Origin: origin, "Content-Type": "application/json" }),
+    body: JSON.stringify({ botUserId: able, callId, language: "zh-CN", task: { goal: "问修车", facts: "" }, question: "周四有空吗", ...extra }),
+  }), { ...runtimeEnv, WS_DO_WORKER: service })
+
+  const found = await look(owner)
+  expect(found.status).toBe(200)
+  await expect(found.json()).resolves.toEqual({ text: "周四三点后有空" })
+  expect(frames[0]).toMatchObject({ type: "machine:lookup", ownerUserId: owner.user.id, machineId: machine.machineId, botUserId: able, callId, question: "周四有空吗", chat: [] })
+  expect((await look(other)).status).toBe(404)
+  expect((await look(owner, { callId: "x" })).status).toBe(400)
+  expect((await look(owner, { botUserId: unable })).status).toBe(409)
+  expect(frames).toHaveLength(1)
+  for (const [status, body, answered] of [[503, { error: "offline", code: "MACHINE_OFFLINE" }, 503], [409, { error: "old", code: "UPGRADE_REQUIRED" }, 409], [200, { lookup: { state: "unsupported", text: "" } }, 409], [200, { lookup: { state: "failed", text: "" } }, 504]] as const) {
+    reply = { status, body }
+    expect((await look(owner)).status).toBe(answered)
+  }
+})
