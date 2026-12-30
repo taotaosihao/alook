@@ -273,12 +273,13 @@ const phone = { goal: "问明天四点能不能修车", facts: "" }
 /** The speech model speaks a line it was given, to its end. */
 async function tells(id: string, live: Awaited<ReturnType<typeof service>>, line: string) {
   const given = await vi.waitFor(() => {
-    const event = live.got.find((one) => String((one as { content?: string }).content).includes(line)) as { event_id: string } | undefined
+    const event = live.got.find((one) => String((one as { content?: string }).content).includes(line)) as { event_id?: string; tool_call_id?: string } | undefined
     expect(event).toBeDefined()
     return event!
   })
   await within(id, () => {
-    live.socket.send(JSON.stringify({ type: "response.unit.started", standalone_events: [{ event_id: given.event_id }] }))
+    const { event_id, tool_call_id } = given
+    live.socket.send(JSON.stringify({ type: "response.unit.started", ...(event_id ? { standalone_events: [{ event_id }] } : { tool_events: [{ type: "tool_result", tool_call_id }] }) }))
     live.socket.send(JSON.stringify({ type: "response.spoken.delta", steps: [{ kind: "text", text: line }] }))
     live.socket.send(JSON.stringify({ type: "response.spoken.end", reason: "turn_eos", full_text: line }))
   })
@@ -301,7 +302,7 @@ it("speaks on a phone call, and gives the owner a report once they take over", a
   send({ type: "voice", by: "other" })
   await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
   await sees(got, { type: "asked", text: "四点可以" })
-  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("好的。") })
+  await sees(live.got, { type: "input.tool_result", tool_call_id: "t1", content: expect.stringContaining("好的。") })
   modelAnswers = [JSON.stringify({ confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] })]
   send({ type: "finish" })
   await sees(live.got, { type: "session.close" })
@@ -322,6 +323,8 @@ it("says goodbye by itself once everything is answered, and still sends the repo
   await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "四点可以" } } })) })
   modelAnswers.push(JSON.stringify({ confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] }))
   await tells(id, live, "谢谢，再见")
+  // The end of the sound may still come for a moment.
+  await vi.waitFor(() => { expect(got).toContainEqual({ type: "over", reason: "done" }) }, { timeout: 3_000 })
   await sees(got, { type: "report", report: { confirmed: [{ question: "四点能修吗", answer: "能", quote: "四点可以" }], open: [], owner: [] } })
   expect(got.at(-2)).toEqual({ type: "over", reason: "done" })
 })

@@ -3,18 +3,22 @@ import { openPhoneTalk, type PhoneTalk } from "./phone-talk"
 
 class Session extends EventTarget {
   readyState = WebSocket.OPEN
-  sent: { type: string; content?: string; payload?: unknown; event_id?: string; input?: { audio_base64: string } }[] = []
+  sent: { type: string; content?: string; payload?: unknown; event_id?: string; tool_call_id?: string; input?: { audio_base64: string } }[] = []
   accept = vi.fn()
   close = vi.fn(() => { this.dispatchEvent(new Event("close")) })
   send(data: string) { this.sent.push(JSON.parse(data)) }
   emit(type: string, data: object = {}) {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type, ...data }) }))
   }
-  given() { return this.sent.filter(({ type, content }) => type === "input.standalone_event" && content!.startsWith("Say this line")) }
+  given() { return this.sent.filter(({ type, content }) => type !== "session.init" && content?.startsWith("Say this line")) }
   /** The lines handed over so far. */
   lines() { return this.given().map(({ content }) => JSON.parse(content!.slice(content!.indexOf(': "') + 2)) as string) }
-  hear(words: string) { this.emit("response.tool_call.done", { tool_call_id: `t${this.sent.length}`, call: { name: "heard", arguments: { words } } }) }
-  begin(index = -1) { this.emit("response.unit.started", { standalone_events: [{ event_id: this.given().at(index)!.event_id }] }) }
+  hear(words: string) { this.emit("response.tool_call.done", { tool_call_id: `t${++heard}`, call: { name: "heard", arguments: { words } } }) }
+  /** The model has taken in a line, from an event or as the result of what it passed on. */
+  begin(index = -1) {
+    const { event_id, tool_call_id } = this.given().at(index)!
+    this.emit("response.unit.started", { standalone_events: event_id ? [{ event_id }] : [], tool_events: tool_call_id ? [{ type: "tool_result", tool_call_id }] : [] })
+  }
   speak(text: string) { this.emit("response.spoken.delta", { steps: [{ kind: "text", text }], audio: sound, sample_rate: 24_000 }) }
   end(text: string, reason = "turn_eos") { this.emit("response.spoken.end", { reason, full_text: text }) }
   /** Speaks a line that was handed over, to its end. */
@@ -31,6 +35,7 @@ const intro = "您好，我是机主的 AI 助手，通话语音由云端服务�
 const task = { goal: "问明天下午四点能不能修车，最晚几点到。只问，别预约。", facts: "车是蓝色高尔夫" }
 const model = { url: "https://model.test/v1/chat/completions", key: "k", model: "fast", options: {} }
 const call = { language: "zh-CN" as const, send: vi.fn(), sendSound: vi.fn(), onLeave: vi.fn(), onLost: vi.fn(), mayAsk: vi.fn(() => true), judge: null as Parameters<typeof openPhoneTalk>[3]["judge"], voices: undefined as boolean | undefined }
+let heard = 0
 let session: Session
 let current: PhoneTalk
 let sessions: Session[] = []
@@ -103,6 +108,9 @@ function renewed() {
   session.emit("session.created")
 }
 
+/** The sessions that only listen to the owner. */
+const listeners = () => sessions.filter(({ sent }) => JSON.stringify(sent[0]).includes("You listen in on a phone call"))
+
 /** A second in which the model only listens. */
 const listens = () => session.end("", "listen")
 
@@ -123,6 +131,7 @@ it("introduces itself as an AI before anything else, and brings no chat or other
   expect(call.sendSound).toHaveBeenCalledOnce()
   expect(session.lines()).toEqual([intro, "请问明天下午四点能修车吗？"])
   talk.close()
+  await settle()
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -141,12 +150,12 @@ it("still owes the introduction when somebody cuts in or it left out the AI", as
   talk.receive({ type: "interrupt" })
   await hears("喂，哪位")
   expect(session.lines()).toEqual([intro])
-  await vi.advanceTimersByTimeAsync(5_000)
+  await vi.advanceTimersByTimeAsync(3_000)
   expect(session.lines()).toEqual([intro, intro])
   session.begin()
   session.speak("您好，我帮机主打电话。")
   session.end("您好，我帮机主打电话。")
-  await vi.advanceTimersByTimeAsync(5_000)
+  await vi.advanceTimersByTimeAsync(3_000)
   expect(session.lines()).toEqual([intro, intro, intro])
   session.tell()
   expect(session.lines().at(-1)).toBe("我想问修车，四点行吗？")
@@ -214,7 +223,7 @@ it("finishes its line when they only murmur, and takes that for an answer when n
   await vi.advanceTimersByTimeAsync(2_000)
   expect(asked[2]).toContain('While the assistant was saying "那最晚几点到，周末可以吗？", the other person said: 嗯嗯，好的。')
   expect(session.lines().at(-1)).toBe("好的，周末。")
-  await vi.advanceTimersByTimeAsync(2_000)
+  await vi.advanceTimersByTimeAsync(1_000)
   session.tell()
   await hears("对")
   expect(asked[3]).toContain("The other person says now: 对")
@@ -312,6 +321,7 @@ it("does not leave while it is still weighed what they said during the goodbye",
   await hears("再见再见")
   expect(call.onLeave).not.toHaveBeenCalled()
   session.end("好的，谢谢您，再见。")
+  await vi.advanceTimersByTimeAsync(1_500)
   expect(call.onLeave.mock.calls).toEqual([["done"]])
   talk.close()
 })
@@ -413,12 +423,14 @@ it("waits while they talk, then repeats the line and calls the owner instead of 
   expect(session.lines()).toHaveLength(2)
   await vi.advanceTimersByTimeAsync(21_000)
   expect(session.lines()).toHaveLength(3)
-  await vi.advanceTimersByTimeAsync(10_000)
-  expect(session.lines()).toHaveLength(4)
+  await vi.advanceTimersByTimeAsync(4_000)
   renewed()
-  await vi.advanceTimersByTimeAsync(5_000)
+  expect(session.lines()).toEqual(["四点行吗？"])
+  await vi.advanceTimersByTimeAsync(6_000)
+  renewed()
+  expect(session.lines()).toEqual(["四点行吗？"])
   expect(call.onLeave).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(3_000)
+  await vi.advanceTimersByTimeAsync(6_000)
   expect(call.onLeave.mock.calls).toEqual([["owner"]])
   expect(vi.getTimerCount()).toBeLessThanOrEqual(1)
   talk.close()
@@ -434,6 +446,7 @@ it("asks to repeat when no line comes, then calls the owner", async () => {
   expect(session.lines().at(-1)).toBe("请稍等，我请机主来接。")
   expect(call.onLeave).not.toHaveBeenCalled()
   session.tell()
+  await vi.advanceTimersByTimeAsync(1_500)
   expect(call.onLeave.mock.calls).toEqual([["owner"]])
   expect(call.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "answered" }))
   talk.close()
@@ -450,6 +463,7 @@ it("leaves only after its last line, and stays when they go on talking", async (
   await hears("算了不用定金")
   await vi.advanceTimersByTimeAsync(7_000)
   expect(call.onLeave).not.toHaveBeenCalled()
+  renewed()
   await hears("六点前都行")
   expect(session.lines().at(-1)).toBe("好，谢谢您，再见。")
   session.begin()
@@ -458,7 +472,13 @@ it("leaves only after its last line, and stays when they go on talking", async (
     await vi.advanceTimersByTimeAsync(1_000)
   }
   expect(call.onLeave).not.toHaveBeenCalled()
+  call.sendSound.mockClear()
   session.end("好，谢谢您，再见。")
+  // The end of the sound comes after the end of the line, and gets through before the AI goes.
+  session.emit("response.spoken.delta", { steps: [], audio: sound, sample_rate: 24_000 })
+  expect(call.sendSound).toHaveBeenCalledOnce()
+  expect(call.onLeave).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_500)
   expect(call.onLeave.mock.calls).toEqual([["done"]])
   await vi.advanceTimersByTimeAsync(20_000)
   expect(call.onLeave).toHaveBeenCalledOnce()
@@ -528,9 +548,9 @@ it("does not ask any model for a report when nobody answered", async () => {
 async function ownerSays(talk: Awaited<ReturnType<typeof open>>, words: string) {
   for (let i = 0; i < 4; i++) talk.hear(piece(0, 3_000))
   await settle()
-  sessions[1]!.emit("session.created")
+  listeners().at(-1)!.emit("session.created")
   await settle()
-  sessions[1]!.hear(words)
+  listeners().at(-1)!.hear(words)
   await settle()
 }
 
@@ -538,15 +558,18 @@ it("hears the owner apart from the other person, and does what they say", async 
   const talk = await openAndAsk("TALK 请问周末可以吗？", "WAIT", "TALK 好的，那就约周六。")
   await vi.advanceTimersByTimeAsync(3_000)
   for (let i = 0; i < 30; i++) talk.hear(piece(3_000))
-  expect(sessions).toHaveLength(1)
+  expect(listeners()).toHaveLength(0)
   await ownerSays(talk, "你再问问周末行不行")
-  expect(sessions).toHaveLength(2)
-  expect(JSON.stringify(sessions[1]!.sent[0])).not.toContain("修车")
+  expect(listeners()).toHaveLength(1)
+  expect(JSON.stringify(listeners()[0]!.sent[0])).not.toContain("修车")
   expect(asked[1]).toContain("The owner says now: 你再问问周末行不行")
   expect(call.send).toHaveBeenCalledWith({ type: "asked", text: "你再问问周末行不行", owner: true })
   expect(session.lines().at(-1)).toBe("请问周末可以吗？")
+  // A session that may speak to the other person knows the call, but not what the owner said.
+  expect(JSON.stringify(sessions.at(-1)!.sent[0])).toContain("四点行吗？")
+  expect(JSON.stringify(sessions.at(-1)!.sent[0])).not.toContain("你再问问周末")
   call.sendSound.mockClear()
-  sessions[1]!.speak("嗯，请稍等。")
+  listeners()[0]!.speak("嗯，请稍等。")
   expect(call.sendSound).not.toHaveBeenCalled()
   session.tell()
   await hears("周六可以")
@@ -559,19 +582,19 @@ it("hears the owner apart from the other person, and does what they say", async 
   answers = [JSON.stringify({ confirmed: [{ question: "定周六", answer: "是", quote: "就约周六" }], open: [], owner: [] })]
   await expect(talk.report()).resolves.toEqual({ confirmed: [], open: ["定周六"], owner: [] })
   talk.close()
-  expect(sessions[1]!.close).toHaveBeenCalled()
+  expect(listeners()[0]!.close).toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })
 
 it("passes on to the listening session only what the owner says, from its first word on", async () => {
   const talk = await openAndAsk("WAIT")
-  const loud = () => sessions[1]!.sent.filter(({ type }) => type === "input.append").map(({ input }) => {
+  const loud = () => listeners()[0]!.sent.filter(({ type }) => type === "input.append").map(({ input }) => {
     const samples = new Float32Array(Uint8Array.from(atob(input!.audio_base64), (c) => c.charCodeAt(0)).buffer)
     return samples.filter((value) => Math.abs(value) > 0.05).length
   }).reduce((sum, count) => sum + count, 0)
   for (let i = 0; i < 25; i++) talk.hear(piece(0, 3_000))
   await settle()
-  sessions[1]!.emit("session.created")
+  listeners()[0]!.emit("session.created")
   await settle()
   for (let i = 0; i < 50; i++) {
     // Faint, because it comes out of the earpiece.
@@ -661,11 +684,11 @@ it("stops listening to an owner who has left the talk, and carries on without th
     talk.hear(piece(3_000))
     await vi.advanceTimersByTimeAsync(1_000)
   }
-  expect(sessions[1]!.close).toHaveBeenCalled()
+  expect(listeners()[0]!.close).toHaveBeenCalled()
   for (let i = 0; i < 4; i++) talk.hear(piece(0, 3_000))
   await settle()
-  expect(sessions).toHaveLength(3)
-  sessions[2]!.close()
+  expect(listeners()).toHaveLength(2)
+  listeners()[1]!.close()
   await settle()
   expect(call.onLost).not.toHaveBeenCalled()
   talk.close()
@@ -691,8 +714,13 @@ it("goes on in a new session before the service ends the old one, and when it br
   await settle()
   expect(sessions).toHaveLength(count + 1)
   expect(call.onLost).not.toHaveBeenCalled()
-  session = sessions.at(-1)!
-  session.close()
+  // Once more right after that may happen, but not again and again.
+  sessions.at(-1)!.emit("session.created")
+  sessions.at(-1)!.emit("error", { error: { code: "worker_busy" } })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(sessions).toHaveLength(count + 2)
+  expect(call.onLost).not.toHaveBeenCalled()
+  sessions.at(-1)!.close()
   expect(call.onLost).toHaveBeenCalledOnce()
   talk.close()
 })
@@ -780,7 +808,6 @@ it("gives a silent model a new session, and then the call to the owner, even whe
     if (sessions.at(-1) !== session) renewed()
   }
   expect(call.sendSound).not.toHaveBeenCalled()
-  expect(sessions).toHaveLength(2)
   expect(call.onLeave.mock.calls).toEqual([["owner"]])
   expect(seconds).toBeLessThan(20)
   talk.close()
@@ -791,7 +818,7 @@ it("starts counting again once it is heard, and says no line that was dropped", 
   await hears("四点可以")
   session.begin()
   listens()
-  await vi.advanceTimersByTimeAsync(4_000)
+  await vi.advanceTimersByTimeAsync(2_000)
   await hears("哦不对，四点半")
   call.sendSound.mockClear()
   session.speak("好的，四点。")
@@ -800,10 +827,118 @@ it("starts counting again once it is heard, and says no line that was dropped", 
   session.tell()
   expect(call.sendSound).toHaveBeenCalledOnce()
   await hears("对的没错啊")
-  await vi.advanceTimersByTimeAsync(4_000)
+  await vi.advanceTimersByTimeAsync(2_000)
   expect(session.lines()).toEqual([intro, "四点行吗？", "好的，四点。", "四点半，对吗？", "那最晚几点？"])
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(session.lines()).toHaveLength(6)
-  expect(sessions).toHaveLength(1)
+  renewed()
+  expect(session.lines()).toEqual(["那最晚几点？"])
   talk.close()
+})
+
+it("moves a line that is not begun to a ready session, which knows the call so far", async () => {
+  const talk = await openAndAsk("TALK 最晚几点到？", "TALK 要带行驶证吗？", "WAIT")
+  await hears("四点可以")
+  // The next line is the result of what the model passed on.
+  expect(session.given().at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: `t${heard}` })
+  const old = session
+  sessions.at(-1)!.emit("session.created")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(old.close).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(old.close).toHaveBeenCalled()
+  session = sessions.at(-1)!
+  expect(session.sent.map(({ type }) => type).slice(0, 2)).toEqual(["session.init", "input.standalone_event"])
+  expect(session.lines()).toEqual(["最晚几点到？"])
+  const init = JSON.stringify(session.sent[0])
+  expect(init).toContain("四点行吗？")
+  expect(init).toContain("四点可以")
+  expect(init).not.toContain("最晚几点到？")
+  expect(init).not.toContain("蓝色高尔夫")
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(session.close).not.toHaveBeenCalled()
+  call.sendSound.mockClear()
+  session.tell()
+  expect(call.sendSound).toHaveBeenCalledOnce()
+  // From now on nobody waits long for a session that does not even say a result.
+  await hears("六点前")
+  expect(session.lines().at(-1)).toBe("要带行驶证吗？")
+  const count = sessions.length
+  sessions.at(-1)!.emit("session.created")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(session.close).toHaveBeenCalled()
+  session = sessions.at(-1)!
+  expect(sessions).toHaveLength(count)
+  session.tell()
+  // Its result does not stay open when there is nothing to say.
+  await hears("您等一下，我看看")
+  expect(session.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: `t${heard}`, content: "Received." })
+  talk.close()
+})
+
+it("does not wait long for a later line that comes out of nowhere", async () => {
+  answers = ["TALK 四点行吗？"]
+  const talk = await open()
+  session.tell()
+  const old = session
+  await settle()
+  sessions.at(-1)!.emit("session.created")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(old.close).toHaveBeenCalled()
+  expect(sessions.at(-1)!.lines()).toEqual(["四点行吗？"])
+  talk.close()
+})
+
+it("stays in its session when that one begins the line, or when the other one fails", async () => {
+  const talk = await openAndAsk("TALK 最晚几点到？", "TALK 要带行驶证吗？")
+  await hears("四点可以")
+  const other = sessions.at(-1)!
+  other.emit("session.created")
+  session.tell()
+  expect(other.close).toHaveBeenCalledOnce()
+  expect(session.close).not.toHaveBeenCalled()
+  await hears("六点前")
+  sessions.at(-1)!.emit("error", { error: { code: "worker_busy" } })
+  const count = sessions.length
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(sessions).toHaveLength(count + 1)
+  renewed()
+  expect(session.lines()).toEqual(["要带行驶证吗？"])
+  expect(call.onLost).not.toHaveBeenCalled()
+  talk.close()
+})
+
+it("lets the model go on with the line that it took for words of the other person", async () => {
+  const talk = await openAndAsk("TALK 请问周六下午三点可以吗？", "TALK 好的。")
+  await hears("四点不行")
+  session.begin()
+  session.speak("请问周六")
+  await hears("请问周六下午三点可以吗")
+  expect(session.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: `t${heard}`, content: expect.stringContaining("go on and finish it") })
+  expect(asked).toHaveLength(2)
+  session.speak("下午三点可以吗？")
+  session.end("请问周六下午三点可以吗？")
+  // The same words, under a name that the last session used too, are words all the same.
+  await hears("可以")
+  expect(asked).toHaveLength(3)
+  talk.close()
+})
+
+it("logs how each second went, and never what was said", async () => {
+  const written: string[] = []
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, level).mockImplementation((...parts: unknown[]) => { written.push(JSON.stringify(parts)) })
+  const talk = await openAndAsk("TALK 最晚几点到？")
+  await hears("四点可以")
+  session.begin()
+  listens()
+  session.begin()
+  session.speak("最晚")
+  session.end("最晚", "tts_pad")
+  session.emit("response.unit.started")
+  session.speak("几点到？")
+  session.end("最晚几点到？")
+  talk.close()
+  vi.restoreAllMocks()
+  const all = written.join("\n")
+  expect(all).toContain("EE*lPE")
+  for (const words of ["四点", "几点", "机主", "修车"]) expect(all).not.toContain(words)
 })

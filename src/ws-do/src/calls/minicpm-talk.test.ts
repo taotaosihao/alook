@@ -289,9 +289,35 @@ it("keeps the first syllables when seven microphone frames arrived during setup"
   talk.close()
 })
 
+it("keeps the end of the sound that comes after a turn, and does not take it for the next answer", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  const tail = (unit?: number) => first.emit("response.spoken.delta", { steps: [], audio: "AAAAPw==", unit_index: unit })
+  for (const [index, unit] of [7, undefined].entries()) {
+    options.sendSound.mockClear()
+    first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "一百度。" }], audio: "AAAAPw==", unit_index: unit })
+    first.emit("response.spoken.end", { reason: "turn_eos", full_text: "一百度。", unit_index: unit })
+    question(first, `q${index}`, { words: "盐水呢", task: "盐水几度沸腾" })
+    await answer("稍高一点。")
+    first.emit("response.unit.started", { standalone_events: [{ event_id: events(first).at(-1)!.event_id }] })
+    options.send.mockClear()
+    tail(unit)
+    expect(options.sendSound).toHaveBeenCalledTimes(2)
+    expect(options.send).not.toHaveBeenCalled()
+    first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "稍高" }], audio: "AAAAPw==", unit_index: unit && unit + 2 })
+    expect(messages()).toEqual([{ type: "quick", text: "稍高一点。" }])
+    first.emit("response.spoken.end", { reason: "turn_eos", full_text: "稍高", unit_index: unit && unit + 2 })
+    // Whoever cuts in does not hear it.
+    talk.receive({ type: "interrupt" })
+    tail(unit && unit + 2)
+    expect(options.sendSound).toHaveBeenCalledTimes(3)
+  }
+  talk.close()
+})
+
 it("asks the original chat for verification once and returns its reply separately", async () => {
   const { first, talk } = await call()
-  expect(first.sent[0]).toMatchObject({ type: "session.init", payload: { system: {
+  expect(first.sent[0]).toMatchObject({ type: "session.init", payload: { config: { decoding_policy: "constrained_decoding" }, system: {
     segments: [{ text: expect.stringContaining("Alook") }],
     tools: [{ function: { name: "ask_chat", description: expect.stringMatching(/版本|version/i) } }],
   } } })

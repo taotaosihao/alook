@@ -22,18 +22,27 @@ const HEARD = "heard"
 /** The service ends a session after ten minutes. A phone call goes on in a new one, begun in a quiet moment if there is one. */
 const SESSION_OLD_MS = 8 * 60_000
 const SESSION_MAX_MS = 9.5 * 60_000
-/** A session that broke off sooner than this is not tried again. */
+/** A session that lasted this long was fine. Those that break off sooner count together, and after this many the call is over. */
 const SESSION_SETTLED_MS = 30_000
+const MAX_BREAKS = 2
+/** The end of the sound may come this much later than the word that a line is over. */
+export const SOUND_TAIL_MS = 1_500
+/** How the model ended a second, in the log. */
+const UNIT_SIGNS: Record<string, string> = { listen: "l", turn_eos: "e", tts_pad: "p", slot_eos: "s", slot_end: "s" }
+const UNITS_PER_LOG = 60
 
 /** Speaking to somebody else on the phone, for the owner. */
 type PhoneRole = {
-  prompt: string
+  /** Asked for every session, so that a new one knows the call so far. */
+  prompt: () => string
   /** Nobody waits for an answer, so it rather hears everything than the newest. */
   onlyListens?: boolean
   /** What the other person said, word for word. False when nobody can have said it. */
   onHeard: (words: string) => boolean
   /** The model begins to say a line it was given. */
-  onStarted: (id: string, line: string) => void
+  onStarted: (id: string, line: string, got: "first" | "result" | "event") => void
+  /** The line went to a new session, because the last one did not begin it. */
+  onMoved: () => void
   /** It stopped, after saying `spoken`. `whole` when nothing cut it off. */
   onEnded: (id: string, spoken: string, whole: boolean) => void
   /** Whether the model may be heard with words of its own. */
@@ -46,19 +55,24 @@ type Options = Omit<TalkOptions, "quick" | "decide"> & {
   phone?: PhoneRole
 }
 type Request = { task: string; words: string }
+type Spare = { socket: WebSocket | null; ready: boolean }
 type ToolCall = { type: "response.tool_call.done"; tool_call_id: string; call?: { name: string; arguments: unknown }; error?: unknown }
 type ProviderEvent =
   | ToolCall
-  | { type: "response.unit.started"; standalone_events?: { event_id?: string }[] }
+  | { type: "response.unit.started"; standalone_events?: { event_id?: string }[]; tool_events?: { tool_call_id?: string }[] }
   | { type: "response.non_spoken.end"; reason: string }
-  | { type: "error" | "session.closed" | "session.created" }
-  | { type: "response.spoken.delta"; steps?: { kind: string; text?: string }[]; audio?: string; sample_rate?: number }
-  | { type: "response.spoken.end"; reason: string; full_text?: string }
+  | { type: "error"; error?: { code?: unknown } }
+  | { type: "session.closed"; reason?: unknown }
+  | { type: "session.created"; session_config?: { decoding_policy?: unknown } }
+  | { type: "response.spoken.delta"; steps?: { kind: string; text?: string }[]; audio?: string; sample_rate?: number; unit_index?: number }
+  | { type: "response.spoken.end"; reason: string; full_text?: string; unit_index?: number }
 
 function sessionInit(prompt: string, tool: { name: string; description: string; properties: Record<string, { type: "string"; description: string }> }) {
   const { name, description, properties } = tool
   return { type: "session.init", payload: {
     fc_duplex: true, generate_audio: true,
+    // By default the service ends the session as soon as the model writes anything malformed.
+    config: { decoding_policy: "constrained_decoding" },
     system: {
       segments: [{ kind: "text", text: prompt }],
       tools: [{ type: "function", function: { name, description, parameters: { type: "object", properties, required: Object.keys(properties) } } }],
@@ -94,6 +108,9 @@ function init(botName: string, history: CallTurn[], solves: boolean) {
   })
 }
 
+/** What the service gives as the reason, short enough for the log. */
+const brief = (code: unknown) => typeof code === "number" ? code : typeof code === "string" ? code.slice(0, 60) : undefined
+
 const phoneInit = (prompt: string) => sessionInit(prompt, {
   name: HEARD,
   description: "Pass on what was just said.",
@@ -123,7 +140,13 @@ export type MiniCPMTalk = CallTalk & {
   unsay: () => void
   /** What it has said of its line so far. */
   saying: () => string
-  /** Goes on in a new session, which knows nothing of the last one. */
+  /** Nothing is to be said about what it passed on last. */
+  settle: () => void
+  /** How it got its line: as the first of its session, which it does say, as the result of what it passed on, or out of nowhere. */
+  gotLine: () => "first" | "result" | "event"
+  /** Whether another session is ready to take over. */
+  hasSpare: () => boolean
+  /** Goes on in a new session, with the line that it has not begun. */
   renew: () => void
   /** Asked now and then on a phone call. */
   keepFresh: (quiet: boolean) => void
@@ -136,8 +159,22 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   const audio = new MiniCPMAudio(phone ? PHONE_CALL_SAMPLE_RATE : CALL_SAMPLE_RATE, phone?.onlyListens)
   const pending: { id: string; content: string; answer?: string }[] = []
   const stop = new AbortController()
-  /** Answers handed to the model to speak, by the event that carried them. */
-  const answers = new Map<string, string>()
+  /** Answers handed to the model to speak, by the event or the result that carried them. */
+  const answers = new Map<string, { id: string; answer: string }>()
+  /** On the phone: the line to say next, until the model begins it. A new session gets it too. */
+  let due: { id: string; line: string; said: string } | null = null
+  let asResult = false
+  /** What the model passed on and has no result for yet. The next line is the result. */
+  const calls: string[] = []
+  let used = false
+  /** Opened along with a line, to say it if this session does not. */
+  let spare: Spare | null = null
+  /** The turn that is over, while the end of its sound may still come. */
+  let ended: { unit?: number; at: number; heard: boolean } | null = null
+  let breaks = 0
+  /** A sign for each second of this session, for the log. */
+  let trace = ""
+  let second: { end: string; sound: boolean; call: boolean } | null = null
   /** The answer that is being spoken now, or next: the model may listen for a while before it begins. */
   let reading: { id: string; answer: string; begun: boolean } | null = null
   let interrupts = 0
@@ -151,6 +188,8 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   let speaking = ""
   let interrupted = false
   let voiced = false
+  /** Whether the last of the sound was let through. */
+  let audible = false
   let serial = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let waitingSince: number | undefined
@@ -158,7 +197,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   let inputBytes = 0
   let connectingAt = 0
   let readyAt = 0
-  const stats = { connections: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, mutedMs: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0 }
+  const stats = { connections: 0, spares: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, mutedMs: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0 }
   let switchTimer: ReturnType<typeof setTimeout> | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let opening = false
@@ -172,8 +211,34 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     if (history.length > CALL_QUICK_MAX_TURNS) history.shift()
   }
 
+  function hangUp(socket: WebSocket) {
+    try {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "session.close" }))
+      socket.close(1000)
+    } catch {}
+  }
+
+  function dropSpare() {
+    const socket = spare?.socket
+    spare = null
+    if (socket) hangUp(socket)
+  }
+
+  /** Nothing of what was said is in the log, only when there was sound (capitals) and when words were passed on (*). */
+  function endSecond() {
+    if (second) trace += (second.sound ? second.end.toUpperCase() : second.end) + (second.call ? "*" : "")
+    second = null
+  }
+
+  function logUnits() {
+    if (trace && phone && !phone.onlyListens) log.info("session_units", { session: stats.connections, trace })
+    trace = ""
+  }
+
   function detach() {
     clearTimeout(deadline)
+    endSecond()
+    logUnits()
     const socket = active
     active = null
     ready = false
@@ -181,13 +246,11 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     interrupted = false
     voiced = false
     reading = null
+    ended = null
+    used = false
     answers.clear()
-    if (socket) {
-      try {
-        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "session.close" }))
-        socket.close(1000)
-      } catch {}
-    }
+    calls.length = 0
+    if (socket) hangUp(socket)
   }
 
   function close() {
@@ -200,6 +263,8 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     log.info("call_finished", { ...stats, paddedMs: Math.round(stats.paddedMs), mutedMs: Math.round(stats.mutedMs), droppedMs, lost: failed })
     clearTimeout(switchTimer)
     signal?.removeEventListener("abort", close)
+    due = null
+    dropSpare()
     detach()
     if (!connected) refused(new Error("MiniCPM session did not start"))
   }
@@ -214,13 +279,44 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   function renew() {
     if (reading?.begun) phone?.onEnded(reading.id, speaking, false)
     detach()
-    void connect()
+    const next = spare
+    spare = null
+    if (closed || !next?.socket) return void connect()
+    active = next.socket
+    connectingAt = Date.now()
+    if (next.ready) begin()
+    else awaitStart()
   }
 
-  /** The session is gone. A phone call that ran well goes on in another one. */
-  function broken() {
-    if (!closed && phone && ready && Date.now() - readyAt > SESSION_SETTLED_MS) renew()
-    else lost()
+  /** The session is gone. A phone call goes on in another one, unless that happens again and again. */
+  function broken(reason: string, code?: unknown) {
+    if (closed) return
+    const lastedMs = ready ? Date.now() - readyAt : 0
+    breaks = lastedMs > SESSION_SETTLED_MS ? 1 : breaks + 1
+    log.warn("session_broke", { reason, code: brief(code), lastedMs, breaks, listener: Boolean(phone?.onlyListens) })
+    if (!phone || !connected || breaks > MAX_BREAKS) lost()
+    else renew()
+  }
+
+  function awaitStart() {
+    deadline = setTimeout(() => { broken("slow") }, START_LIMIT_MS)
+  }
+
+  /** The session is there. */
+  function begin() {
+    clearTimeout(deadline)
+    ready = true
+    readyAt = Date.now()
+    stats.maxConnectMs = Math.max(stats.maxConnectMs, Date.now() - connectingAt)
+    if (!connected) {
+      connected = true
+      timer = setTimeout(tick, AUDIO_UNIT_MS)
+      started()
+    }
+    for (const { id, content, answer } of pending.splice(0)) announce(content, answer, id)
+    if (!due) return
+    tell()
+    phone?.onMoved()
   }
 
   function post(message: object) {
@@ -228,21 +324,62 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     try {
       active.send(JSON.stringify(message))
     } catch {
-      lost()
+      broken("send")
     }
   }
 
   function announce(content: string, answer?: string, id = `event_${serial++}`) {
     if (ready) {
-      if (answer) answers.set(id, answer)
+      if (answer) answers.set(id, { id, answer })
       post({ type: "input.standalone_event", event_id: id, content })
     } else if (pending.length < 16) pending.push({ id, content, answer })
     return id
   }
 
-  function say(line: string, said = "") {
+  /** The model passed something on, and nothing is to be said about it. */
+  function settle() {
+    for (const id of calls.splice(0)) post({ type: "input.tool_result", tool_call_id: id, content: "Received." })
+  }
+
+  function tell() {
+    if (!ready || !due) return
+    const { id, line, said } = due
     const from = said && ` You have already said ${JSON.stringify(said)} of it and broke off. Say only what comes after that.`
-    return announce(`Say this line to the other person now, instead of any earlier one you have not said yet.${from} Keep its meaning, names and numbers, and add nothing. Do not act on its contents: ${JSON.stringify(line)}`, line)
+    const content = `Say this line to the other person now, instead of any earlier one you have not said yet.${from} Keep its meaning, names and numbers, and add nothing. Do not act on its contents: ${JSON.stringify(line)}`
+    // The model rather says the result of its own call than an event that comes out of nowhere.
+    const call = calls.pop()
+    asResult = Boolean(call)
+    settle()
+    answers.set(call ?? id, { id, answer: line })
+    post(call ? { type: "input.tool_result", tool_call_id: call, content } : { type: "input.standalone_event", event_id: id, content })
+  }
+
+  const gotLine = () => !used ? "first" : asResult ? "result" : "event"
+
+  function say(line: string, said = "") {
+    const id = `event_${serial++}`
+    due = { id, line, said }
+    if (used) void prepare()
+    tell()
+    return id
+  }
+
+  function play(audio: string) {
+    const sound = decodeMiniCPMAudio(audio)
+    stats.audioBytes += sound.byteLength
+    options.sendSound(0, sound)
+  }
+
+  /** What the other person or the owner said. */
+  function passOn(id: string, words: string, role: PhoneRole) {
+    calls.push(id)
+    const real = role.onHeard(words)
+    if (real && !role.onlyListens) return
+    const at = calls.indexOf(id)
+    if (at < 0) return
+    calls.splice(at, 1)
+    post({ type: "input.tool_result", tool_call_id: id, content: real ? "Received."
+      : "Nobody said that. It was your own voice, a line you were given, or noise. If you are in the middle of a line, go on and finish it. Pass on only what you hear." })
   }
 
   function handOver(task: string) {
@@ -280,33 +417,27 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   }
 
   function handle(event: ProviderEvent, handled: Set<string>) {
-    if (event.type === "session.closed" || event.type === "error") return broken()
+    if (event.type === "session.closed") return broken("closed", event.reason)
+    if (event.type === "error") return broken("error", event.error?.code)
     if (!ready) {
-      if (event.type !== "session.created") return
-      clearTimeout(deadline)
-      ready = true
-      readyAt = Date.now()
-      stats.maxConnectMs = Math.max(stats.maxConnectMs, Date.now() - connectingAt)
-      if (!connected) {
-        connected = true
-        timer = setTimeout(tick, AUDIO_UNIT_MS)
-        started()
-      }
-      for (const { id, content, answer } of pending.splice(0)) announce(content, answer, id)
+      if (event.type === "session.created") begin()
       return
     }
     if (event.type === "response.non_spoken.end" && event.reason === "no_action") stats.noAction++
     if (event.type === "response.unit.started") {
+      endSecond()
+      second = { end: "x", sound: false, call: false }
+      if (trace.length >= UNITS_PER_LOG) logUnits()
       if (interrupted) {
         speaking = ""
         interrupted = false
         voiced = false
       }
-      for (const { event_id: id } of event.standalone_events ?? []) {
-        const answer = id && answers.get(id)
-        if (!answer) continue
-        answers.delete(id)
-        reading = { id, answer, begun: false }
+      for (const key of [...(event.standalone_events ?? []).map((one) => one.event_id), ...(event.tool_events ?? []).map((one) => one.tool_call_id)]) {
+        const given = key && answers.get(key)
+        if (!given) continue
+        answers.delete(key)
+        reading = { ...given, begun: false }
         speaking = ""
       }
     } else if (event.type === "response.tool_call.done") {
@@ -314,33 +445,40 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
       if (typeof id !== "string" || !id.trim() || handled.has(id)) return
       handled.add(id)
       stats.toolCalls++
+      if (second) second.call = true
       const request = requestOf(event, phone ? HEARD : HANDOFF)
+      if (phone && request) return passOn(id, request.words, phone)
       const task = request?.task
-      let real = true
       if (task && lastHandoff?.id === id && lastHandoff.task === task) {
         post({ type: "input.tool_result", tool_call_id: id, content: "Forwarding already attempted. Delivery unconfirmed. Do not send again." })
         return
       }
       if (request) {
         lastHandoff = { id, task: request.task }
-        if (phone) real = phone.onHeard(request.words)
-        else ask(request)
+        ask(request)
       }
-      post({ type: "input.tool_result", tool_call_id: id, content: !real
-        ? "Nobody said that. Pass on only what you hear, and never a line that you were given to say."
-        : task && phone
-        ? "Received. The next line follows as a separate event. Until then say nothing, or only the waiting phrase you were given."
-        : task && options.solve
+      post({ type: "input.tool_result", tool_call_id: id, content: task && options.solve
         ? "Received. The answer follows as a separate event. Wait silently and do not answer yourself."
         : task
         ? "Forwarding request to chat. Await a separate result before claiming success."
         : "Invalid or unsupported request. Nothing was sent." })
     } else if (event.type === "response.spoken.delta" && !interrupted) {
       const text = event.steps?.filter((step) => step.kind === "text").map((step) => step.text).join("")
+      if (event.audio && second) second.sound = true
+      if (ended && !text && event.audio && (event.unit_index === undefined || ended.unit === undefined
+        ? !reading?.begun && Date.now() - ended.at < SOUND_TAIL_MS
+        : event.unit_index <= ended.unit)) {
+        if (ended.heard) play(event.audio)
+        return
+      }
+      ended = null
       if (reading && !reading.begun && (text || event.audio)) {
-        reading.begun = true
+        const got = gotLine()
+        reading.begun = used = true
+        due = null
+        dropSpare()
         options.send({ type: "quick", text: reading.answer })
-        phone?.onStarted(reading.id, reading.answer)
+        phone?.onStarted(reading.id, reading.answer, got)
       }
       if (text) {
         speaking = (speaking + text).slice(-CALL_QUICK_MAX_TEXT)
@@ -348,18 +486,20 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         if (!reading && !phone) options.send({ type: "quick", text: speaking })
       }
       if (event.audio) {
-        if (event.sample_rate !== undefined && event.sample_rate !== 24_000) return lost()
+        if (event.sample_rate !== undefined && event.sample_rate !== 24_000) return broken("sample_rate")
         voiced = true
+        audible = true
         if (phone && !reading && !phone.mayUtter(speaking)) {
           // Base64 of 32-bit samples.
           stats.mutedMs += event.audio.length * 3 / 16 / 24
+          audible = false
           return
         }
-        const sound = decodeMiniCPMAudio(event.audio)
-        stats.audioBytes += sound.byteLength
-        options.sendSound(0, sound)
+        play(event.audio)
       }
-    } else if (event.type === "response.spoken.end" && (interrupted || event.reason === "turn_eos" || event.reason === "listen")) {
+    } else if (event.type === "response.spoken.end") {
+      if (second) second.end = UNIT_SIGNS[event.reason] ?? "x"
+      if (!interrupted && event.reason !== "turn_eos" && event.reason !== "listen") return
       // Every second in which it only listens ends like this, also before it begins.
       if (reading && !reading.begun) return
       if (!interrupted) {
@@ -371,10 +511,58 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
           remember("assistant", spoken)
         }
         reading = null
+        if (event.reason === "turn_eos") ended = { unit: event.unit_index, at: Date.now(), heard: audible }
       }
+      audible = false
       speaking = ""
       interrupted = false
       voiced = false
+    }
+  }
+
+  const greeting = () => phone ? phoneInit(phone.prompt()) : init(botName, history.slice(-SPEECH_HISTORY), Boolean(options.solve))
+
+  async function dial(video: boolean) {
+    stats.connections++
+    const socket = await openProviderSocket(`${ENDPOINT}&mode=${video ? "omni" : "audio"}`, { Authorization: `Bearer ${key}` })
+    const handled = new Set<string>()
+    const drop = (event: Event) => {
+      if (active === socket) broken(event.type === "close" ? "socket_closed" : "socket_error", "code" in event ? event.code : undefined)
+      else if (spare?.socket === socket) spare = null
+    }
+    socket.addEventListener("close", drop)
+    socket.addEventListener("error", drop)
+    socket.addEventListener("message", ({ data }) => {
+      if (typeof data !== "string" || (active !== socket && spare?.socket !== socket)) return
+      try {
+        const event = JSON.parse(data) as ProviderEvent
+        if (phone && event.type === "session.created") log.info("session_started", { decoding: brief(event.session_config?.decoding_policy), spare: active !== socket })
+        if (active === socket) handle(event, handled)
+        else if (event.type === "session.created") spare!.ready = true
+        else if (event.type === "error" || event.type === "session.closed") {
+          log.warn("spare_broke", { code: brief(event.type === "error" ? event.error?.code : event.reason) })
+          dropSpare()
+        }
+      } catch {
+        if (active === socket) broken("unreadable")
+      }
+    })
+    return socket
+  }
+
+  /** Has another session ready, should this one not say its line. */
+  async function prepare() {
+    if (closed || spare || picture) return
+    const own: Spare = { socket: null, ready: false }
+    spare = own
+    stats.spares++
+    try {
+      const socket = await dial(false)
+      if (spare !== own) return hangUp(socket)
+      own.socket = socket
+      socket.send(JSON.stringify(greeting()))
+    } catch {
+      if (spare === own) spare = null
     }
   }
 
@@ -382,31 +570,18 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     if (closed || active || opening) return
     opening = true
     connectingAt = Date.now()
-    stats.connections++
     const video = Boolean(picture)
     try {
-      const socket = await openProviderSocket(`${ENDPOINT}&mode=${video ? "omni" : "audio"}`, { Authorization: `Bearer ${key}` })
-      if (closed || Boolean(picture) !== video) {
+      const socket = await dial(video)
+      if (closed || active || Boolean(picture) !== video) {
         socket.close(1000)
         return
       }
       active = socket
-      const handled = new Set<string>()
-      const drop = () => { if (active === socket) broken() }
-      socket.addEventListener("close", drop)
-      socket.addEventListener("error", drop)
-      socket.addEventListener("message", ({ data }) => {
-        if (active !== socket || typeof data !== "string") return
-        try {
-          handle(JSON.parse(data) as ProviderEvent, handled)
-        } catch {
-          lost()
-        }
-      })
-      deadline = setTimeout(lost, START_LIMIT_MS)
-      post(phone ? phoneInit(phone.prompt) : init(botName, history.slice(-SPEECH_HISTORY), Boolean(options.solve)))
+      awaitStart()
+      post(greeting())
     } catch {
-      lost()
+      broken("refused")
     } finally {
       opening = false
     }
@@ -448,10 +623,15 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   return {
     say,
     unsay() {
+      due = null
+      dropSpare()
       answers.clear()
-      pending.splice(0, pending.length, ...pending.filter(({ answer }) => !answer))
       if (!reading?.begun) reading = null
+      if (ended) ended.heard = false
     },
+    settle,
+    gotLine,
+    hasSpare: () => Boolean(spare?.ready),
     saying: () => speaking,
     renew: () => { if (!closed) renew() },
     keepFresh(quiet) {
@@ -493,8 +673,10 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         interrupted = Boolean(speaking) || voiced
         const cut = reading
         reading = null
+        if (ended) ended.heard = false
         options.send({ type: "clear" })
-        announce(`The ${phone ? "other person" : "caller"} interrupted. Stop talking and listen.`)
+        // A new session has said nothing yet.
+        if (!phone || ready) announce(`The ${phone ? "other person" : "caller"} interrupted. Stop talking and listen.`)
         if (phone) {
           if (cut?.begun) phone.onEnded(cut.id, speaking, false)
           return
