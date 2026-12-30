@@ -1,6 +1,6 @@
 import type React from "react"
 import { Download, Loader2 } from "@/components/icons/lucide"
-import { looksLikeRemoteFilePath, useRemoteFileOpener } from "@/components/community/terminal/remote-file-context"
+import { looksLikeRemoteFilePath, useRemoteFileOpener } from "@/components/community/terminal/remote-file-opener"
 import { useT } from "@/lib/i18n"
 import { Spoiler, MentionPill } from "./inline-marks"
 import { ChannelRefPill } from "./channel-ref-pill"

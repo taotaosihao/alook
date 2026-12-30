@@ -596,7 +596,6 @@ describe("ClaudeSshTuiLane orchestration", () => {
   });
 
   it("createSshTransport waits for close so stdout chunks arriving after exit are not truncated, and pullFromWorkspace verifies byte size", async () => {
-    const { EventEmitter } = await import("node:events");
     const { createSshTransport } = await import("./ssh-transport.js");
     const { createSshFileBridge } = await import("./ssh-files.js");
 
@@ -608,16 +607,18 @@ describe("ClaudeSshTuiLane orchestration", () => {
       { sshTarget: "user@host", controlDir: "/tmp/alook-ssh-test" },
       {
         spawn: () => {
-          const proc = new EventEmitter() as SshCommandProcess;
-          const stdout = new EventEmitter();
-          const stderr = new EventEmitter();
-          Object.assign(proc, {
+          const proc = new EventEmitter();
+          const stdout = new PassThrough();
+          const handle: SshCommandProcess = {
             pid: 99999,
+            exitCode: null,
+            signalCode: null,
             stdout,
-            stderr,
-            stdin: { write: () => true, end: () => undefined },
+            stderr: new PassThrough(),
+            stdin: new PassThrough(),
             kill: () => true,
-          });
+            on: (event, listener) => proc.on(event, listener),
+          };
           queueMicrotask(() => {
             stdout.emit("data", Buffer.from(`SIZE:${fullPayload.byteLength}\n${fullB64.slice(0, half)}`));
             proc.emit("exit", 0, null);
@@ -626,7 +627,7 @@ describe("ClaudeSshTuiLane orchestration", () => {
               proc.emit("close", 0, null);
             }, 10);
           });
-          return proc;
+          return handle;
         },
       },
     );

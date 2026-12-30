@@ -381,7 +381,7 @@ export function isPreviewableTextFile(pathOrName: string): boolean {
   return PREVIEWABLE_TEXT_EXT_RE.test(base) || PREVIEWABLE_TEXT_BASENAME_RE.test(base)
 }
 
-export function isMarkdownFile(pathOrName: string): boolean {
+function isMarkdownFile(pathOrName: string): boolean {
   const base = pathOrName.trim().split("/").pop() ?? ""
   return MARKDOWN_EXT_RE.test(base)
 }

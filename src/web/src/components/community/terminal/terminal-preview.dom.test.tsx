@@ -6,7 +6,7 @@ import { communityKeys } from "@/lib/query-keys"
 import { act, fireEvent, render } from "@/test/react-dom-harness"
 import { CommunityTestProvider } from "@/test/community-owner-fixture"
 import { createCommunityQueryOwner } from "@/test/community-query-owner"
-import { looksLikeRemoteFilePath } from "./remote-file-context"
+import { looksLikeRemoteFilePath } from "./remote-file-opener"
 import { TerminalPreview } from "./terminal-preview"
 
 const fetchScreen = vi.fn<typeof fetch>()

@@ -17,6 +17,10 @@ const NON_D1_WRITE_MUTATION_ALLOWLIST: Readonly<Record<string, string>> = {
     "Reads bot wake context and dispatches WS agent:reset (zero D1 writes)",
   "src/api/src/routes/bots/session.ts:POST:/me/nap":
     "Reads bot wake context and dispatches WS agent:nap (zero D1 writes)",
+  "src/api/src/routes/bots/terminal.ts:POST:/:id/terminal-files":
+    "Reads bot, conversation and machine access and asks the bot's computer for files over WS (zero D1 writes)",
+  "src/api/src/routes/bots/terminal.ts:POST:/:id/terminal-input":
+    "Reads bot, conversation and machine access and sends keys to the bot's terminal over WS (zero D1 writes)",
   "src/api/src/routes/bots/terminal.ts:POST:/:id/terminal-preview":
     "Reads bot, conversation and machine access and requests an ephemeral WS preview (zero D1 writes)",
   "src/api/src/routes/calls.ts:ALL":

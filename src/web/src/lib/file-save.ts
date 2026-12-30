@@ -12,7 +12,7 @@ export type FileSaveResult =
   | { status: "cancelled" }
   | { status: "error"; code?: "busy"; message: string }
 
-export type FileSaveProgress = { received: number; total: number | null }
+type FileSaveProgress = { received: number; total: number | null }
 
 export type AttachmentFetchOptions = {
   signal?: AbortSignal

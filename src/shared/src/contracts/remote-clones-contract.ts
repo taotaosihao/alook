@@ -421,6 +421,8 @@ export const RemoteClonesHostCommandSchema = z.discriminatedUnion("type", [
   LocalClonesTeardownRemoteCommandSchema,
   PhoneToolCommandSchema,
   TerminalPreviewCommandSchema,
+  TerminalInputCommandSchema,
+  TerminalFilesCommandSchema,
   MeetingCommandSchema,
   LookupCommandSchema,
 ]);

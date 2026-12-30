@@ -184,8 +184,8 @@ export function RemoteFilesPanel({
           </div>
           <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border/60">
             <div
-              className="h-full rounded-full bg-foreground/80 transition-all duration-150"
-              style={{ width: `${progressPercent ?? 100}%` }}
+              className="h-full w-full origin-left rounded-full bg-foreground/80 transition-transform duration-150"
+              style={{ transform: `scaleX(${(progressPercent ?? 100) / 100})` }}
             />
           </div>
         </div>

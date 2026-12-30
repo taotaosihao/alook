@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import type { Element, Root } from "hast"
 import type { Plugin } from "unified"
 import { Check, Download, FileText, Loader2 } from "@/components/icons/lucide"
-import { useRemoteFileOpener } from "@/components/community/terminal/remote-file-context"
+import { useRemoteFileOpener } from "@/components/community/terminal/remote-file-opener"
 import { useCopyFeedback } from "@/hooks/community/use-message-block-actions"
 import { useT } from "@/lib/i18n"
 
