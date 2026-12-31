@@ -185,7 +185,7 @@ it("lets the decision model choose what words on the phone mean", async () => {
 })
 
 it("may finish its line only while it is in one", async () => {
-  async function during(more: { ended?: true }) {
+  async function during(more: { ended?: true; doubtful?: true }) {
     const fetch = vi.fn().mockResolvedValue(new Response(events("GO")))
     vi.stubGlobal("fetch", fetch)
     const turn = await decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: { by: "user", words: "Close the door, Tom", during: { line: "Are you open on Sunday?", said: "Are you", ...more } } })
@@ -194,6 +194,7 @@ it("may finish its line only while it is in one", async () => {
   }
   await expect(during({})).resolves.toEqual({ state: "go", offered: true, user: expect.stringContaining('They have heard about this much of it: "Are you".\nMeanwhile the other person says: Close the door, Tom') })
   await expect(during({ ended: true })).resolves.toEqual({ state: "wait", offered: false, user: expect.stringContaining("Nobody has said anything since.") })
+  await expect(during({ ended: true, doubtful: true })).resolves.toEqual({ state: "wait", offered: false, user: expect.stringContaining("Write WAIT when it may be the assistant's own line") })
 })
 
 it("keeps a long phone report whole, and says so when it cannot be read", async () => {

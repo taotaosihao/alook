@@ -93,6 +93,8 @@ internal data class OutboundCall(
     val speaking: Boolean = false,
     /** Not a single sound came from the other side for a while. */
     val quiet: Boolean = false,
+    /** Nobody answers the AI. They may not hear it. */
+    val unheard: Boolean = false,
     /** The owner keeps the AI on the call, but it neither hears nor speaks. */
     val paused: Boolean = false,
     /** The owner speaks along. Only on a call in an app can this be switched here. */

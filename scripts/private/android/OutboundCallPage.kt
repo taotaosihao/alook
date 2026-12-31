@@ -127,7 +127,7 @@ class OutboundCallPage : Activity() {
 
     private fun render(call: OutboundCall?) {
         // Lines and lights change often. Only a new stage builds the page anew.
-        val stage = call?.copy(speaking = false, quiet = false, lines = emptyList())
+        val stage = call?.copy(speaking = false, quiet = false, unheard = false, lines = emptyList())
         if (shown != (stage ?: Unit)) {
             shown = stage ?: Unit
             status = null
@@ -143,6 +143,7 @@ class OutboundCallPage : Activity() {
         val now = when {
             call.phase == OutboundPhase.CONNECTING -> tr("AI 正在接入…", "The AI is joining…")
             call.paused -> tr("AI 已暂停，你可以直接说", "The AI is paused. You can talk")
+            call.unheard -> tr("对方一直没有回应，可能听不到 AI。你可以直接问一句", "No answer. They may not hear the AI, so ask them yourself")
             call.quiet -> tr("听不到对方。如果开着通话录音，请先关掉", "No sound from the other side. If call recording is on, turn it off")
             call.speaking -> tr("AI 正在说", "The AI is speaking")
             else -> tr("正在听", "Listening")

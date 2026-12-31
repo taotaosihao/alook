@@ -221,8 +221,8 @@ const MAX_LOOKUP_CHARS = 500
 export type PhoneMoment = {
   by: "user" | "owner"
   words: string
-  /** The AI was saying this line, and had come as far as `said`. With `ended` it has finished since, and nobody said more. */
-  during?: { line: string; said: string; ended?: true }
+  /** The AI was saying this line, and had come as far as `said`. With `ended` it has finished since, and nobody said more. With `doubtful` the phone heard nobody say it. */
+  during?: { line: string; said: string; ended?: true; doubtful?: true }
 } | "start" | "silence"
 
 function phoneTask({ goal, facts }: PhoneCallTask) {
@@ -260,6 +260,7 @@ function phoneInstructions(language: CallLanguage, { ownerSpoke, ownerSpeaks, ma
 function overheard({ by, words, during }: Exclude<PhoneMoment, string>) {
   const who = by === "owner" ? "owner" : "other person"
   if (!during) return `The ${who} says now: ${words}`
+  if (during.doubtful) return `While the assistant was saying ${JSON.stringify(during.line)}, the speech model passed this on as words of the ${who}, but nobody was heard then: ${words}\nIt may be the assistant's own line in other words, or something that was said shortly before. Write WAIT when it may be the assistant's own line, or when it is no answer to anything.`
   if (during.ended) return `While the assistant was saying ${JSON.stringify(during.line)}, the ${who} said: ${words}\nNobody has said anything since. Write WAIT when that is no answer to it.`
   return `The assistant is in the middle of saying ${JSON.stringify(during.line)}. They have heard about this much of it: ${JSON.stringify(during.said)}.\nMeanwhile the ${who} says: ${words}`
 }

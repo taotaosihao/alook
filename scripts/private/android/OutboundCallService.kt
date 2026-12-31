@@ -146,9 +146,10 @@ class OutboundCallService : Service() {
         val before = state.value ?: return
         val after = before.change()
         state.value = after
-        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused || before.lookup != after.lookup) {
+        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused || before.lookup != after.lookup || before.unheard != after.unheard) {
             val found = after.lookup?.answer != null && before.lookup != after.lookup
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = found || (after.reason != null && after.reason != "taken")))
+            val unheard = after.unheard && !before.unheard
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = found || unheard || (after.reason != null && after.reason != "taken")))
         }
     }
 
@@ -161,7 +162,11 @@ class OutboundCallService : Service() {
             null, OutboundPhase.WAITING -> (reason ?: tr("等你接通电话", "Waiting for your call")) to
                 tr("对方同意后，点「开始代聊」", "Once they agree, tap “Let the AI talk”")
             OutboundPhase.CONNECTING -> tr("AI 正在接入", "The AI is joining") to tr("请等一下", "One moment")
-            OutboundPhase.TALKING -> now.lookup?.answer?.let { tr("查到了，要告诉对方吗？", "Found. May the AI tell them?") to it } ?: (if (now.paused) tr("AI 已暂停", "The AI is paused") else tr("AI 正在代聊", "The AI is on the call")) to now.task.goal
+            OutboundPhase.TALKING -> now.lookup?.answer?.let { tr("查到了，要告诉对方吗？", "Found. May the AI tell them?") to it } ?: when {
+                now.paused -> tr("AI 已暂停", "The AI is paused") to now.task.goal
+                now.unheard -> tr("对方可能听不到 AI", "They may not hear the AI") to tr("对方一直没有回应。你可以直接问一句，或者点「我来接」", "No answer so far. Ask them yourself, or take over")
+                else -> tr("AI 正在代聊", "The AI is on the call") to now.task.goal
+            }
             else -> reason.orEmpty() to tr("点开看结果", "Tap to see the result")
         }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.sym_action_call).setOngoing(true)
@@ -307,7 +312,7 @@ class OutboundCallService : Service() {
         talk = null
         looking?.cancel()
         ended.cut()
-        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, lookup = null) }
+        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, unheard = false, lookup = null) }
         work = scope.launch {
             val report = try {
                 withTimeoutOrNull(REPORT_MS) {
@@ -570,6 +575,7 @@ class OutboundCallService : Service() {
                 }
                 "asked" -> show(OutboundLine(if (message.optBoolean("owner")) OutboundSpeaker.OWNER else OutboundSpeaker.THEM, message.optString("text")))
                 "quick" -> show(OutboundLine(OutboundSpeaker.AI, message.optString("text")))
+                "unheard" -> main.post { if (talk === this) update { copy(unheard = true) } }
                 "lookup" -> message.optString("text").takeIf { it.isNotBlank() }?.let { question -> main.post { if (talk === this) look(question) } }
                 "over" -> {
                     val reason = message.optString("reason", "lost")
@@ -580,7 +586,7 @@ class OutboundCallService : Service() {
             }
         }
 
-        private fun show(line: OutboundLine) { main.post { if (talk === this) update { copy(lines = lines.plusLine(line)) } } }
+        private fun show(line: OutboundLine) { main.post { if (talk === this) update { copy(lines = lines.plusLine(line), unheard = unheard && line.by != OutboundSpeaker.THEM) } } }
 
         private fun gone() {
             ready.completeExceptionally(IllegalStateException("lost"))

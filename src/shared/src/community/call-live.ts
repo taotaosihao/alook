@@ -59,6 +59,8 @@ export type CallServerMessage =
   | { type: "clear"; after?: number }
   /** On the phone: wait, but keep what is left, until it is clear what was meant. Then `clear` or `go_on` follows. */
   | { type: "hold" | "go_on" }
+  /** On the phone: the AI got no answer for a while. They may not hear it, so the owner is told. */
+  | { type: "unheard" }
   /** The session is over. The call goes on in a new one, or without one. On the phone the owner goes on: `owner` is needed, everything is `done`, or it was `finished` from there. */
   | { type: "over"; reason: "idle" | "expired" | "lost" | "owner" | "done" | "finished" }
   /** Follows the end of a phone call. */

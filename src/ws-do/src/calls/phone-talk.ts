@@ -11,6 +11,8 @@ const log = createLogger({ service: "phone-call" })
 /** After this much quiet a line is said again: it was not begun, it broke off, somebody cut in, or no answer came. */
 const QUIET_MS = { waiting: 5_000, speaking: 8_000, cut: 2_000, told: 20_000 }
 const WATCH_MS = 1_000
+/** After this much quiet instead of an answer the AI asks once whether they still hear it, and the owner is told. */
+const UNHEARD_MS = 8_000
 /** On a line that is never quiet. */
 const LONGEST_MS = 60_000
 /** Then the owner has to go on. */
@@ -27,6 +29,8 @@ const AUDIBLE = 100
 const LATE_WORDS_MS = 10_000
 /** It may pass on one sentence in parts. */
 const PARTS_MS = 4_000
+/** Whoever stopped speaking this shortly before the AI began may still mean to stop it. */
+const JUST_BEFORE_MS = 1_000
 /** How much of a long call the AI looks back on for its next line. The report covers all of it. */
 const MAX_HISTORY = 120
 /** How much of it a new session of the speech model knows, which only has to understand what it hears. */
@@ -61,6 +65,7 @@ const phrases = {
     intro: "您好，我是机主的 AI 助手，通话语音由云端服务处理。",
     ask: "现在方便回答几个问题吗？",
     again: "不好意思，能麻烦您再说一遍吗？",
+    unheard: "还能听到我吗？",
     done: "好，谢谢您，再见。",
     owner: "请稍等，我请机主来接。",
     look: "请稍等，这边查一下。",
@@ -78,6 +83,7 @@ const phrases = {
     intro: "Hello, I am the AI assistant of the person who called you. An online service processes this call.",
     ask: "May I ask you a few questions?",
     again: "Sorry, could you say that again?",
+    unheard: "Can you still hear me?",
     done: "Thank you very much, goodbye.",
     owner: "One moment please, I am getting the owner.",
     fillers: ["One moment, please.", "Just a moment."],
@@ -180,8 +186,8 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   const turns: PhoneWords[] = []
   let spoken: PhoneWords | undefined
   let spokenUntil = 0
-  /** What the other person said during this line, and perhaps an answer to it. */
-  let murmur: { words: PhoneWords; line: string } | null = null
+  /** What the other person said during this line, and perhaps an answer to it. It is `doubtful` when the phone heard nobody say it. */
+  let murmur: { words: PhoneWords; line: string; doubtful?: true } | null = null
   let thinking = false
   /** The AI has stopped in its line until it is clear what somebody means. This much of it was heard. */
   let weighing: string | null = null
@@ -197,6 +203,8 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   let request = 0
   let failures = 0
   let repeats = 0
+  /** Since they last said something, the AI has asked whether they still hear it. */
+  let checked = false
   /** Quiet time in which the AI had a line and did not begin it, over all lines since it was last heard or got a new session. */
   let owedMs = 0
   let silent = 0
@@ -285,7 +293,12 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     const by = words?.role === "owner" ? "owner" : "user"
     const moment: PhoneMoment = words ? { by, words: words.text, during } : "silence"
     const history = turns.filter((turn) => turn !== words).slice(-MAX_HISTORY)
-    if (words) repeats = 0
+    const { doubtful } = during ?? {}
+    const last = line
+    if (words && !doubtful) {
+      repeats = 0
+      checked = false
+    }
     murmur = null
     thinking = true
     if (weighing !== null) dropLine()
@@ -295,7 +308,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     waitingSince = null
     if (introduction === "told" && weighing === null) line = null
     // What was looked up is not something anybody said.
-    const turn = await decide(moment, history, !found)
+    const turn = await decide(moment, history, !found && !doubtful)
     if (over) return
     // The owner still wants it when the other person has said something meanwhile.
     if (turn?.state === "lookup") {
@@ -305,7 +318,18 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     if (own !== request) return
     thinking = false
     if (turn) failures = 0
-    if (words && !found) log.info("phone_words_weighed", { by, during: weighing !== null, meant: turn?.state ?? "unknown", judge: turn?.judged ? "decision" : "quick", ms: Date.now() - begun })
+    if (words && !found) log.info("phone_words_weighed", { by, during: weighing !== null, doubtful, meant: turn?.state ?? "unknown", judge: turn?.judged ? "decision" : "quick", ms: Date.now() - begun })
+    if (words && doubtful) {
+      // Nobody has said anything, so the AI still waits for an answer to its line.
+      if (!turn || turn.state === "wait" || turn.state === "more") {
+        line = last
+        return
+      }
+      call.send({ type: "asked", text: words.text })
+      turns.push(words)
+      repeats = 0
+      checked = false
+    }
     if (weighing !== null) {
       weighing = null
       if (turn?.state === "go") {
@@ -353,6 +377,12 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
     if (own && isEcho(words, own.text) && whileSpeaking(otherAt, ECHO_MS)) {
       log.info("phone_echo_heard", { letters: letters(words).length })
       goOn()
+      return false
+    }
+    // Said before the line, or the AI's own line in other words. Neither stops the AI, and it is weighed when the line is over.
+    if (spoken && line?.phase === "speaking" && heardAt.user.voice < line.since - JUST_BEFORE_MS) {
+      log.info("phone_words_doubtful", { letters: letters(words).length, quietMs: Date.now() - heardAt.user.voice })
+      if (!murmur || murmur.doubtful) murmur = { words: { role: "user", text: murmur ? `${murmur.words.text} ${words}` : words }, line: line.text, doubtful: true }
       return false
     }
     call.send({ type: "asked", text: words })
@@ -542,7 +572,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
       }
       if (paused || weighing !== null) return
       if (lookup && now - lookup.since > LOOKUP_MS) lookup = null
-      if (murmur && line?.phase === "told" && now - Math.max(line.since, loudAt) >= MURMUR_MS) return void react(murmur.words, { line: murmur.line, said: murmur.line, ended: true })
+      if (murmur && line?.phase === "told" && now - Math.max(line.since, loudAt) >= MURMUR_MS) return void react(murmur.words, { line: murmur.line, said: murmur.line, ended: true, doubtful: murmur.doubtful })
       if (!line && lookup) {
         if (waitingSince !== null && now - Math.max(waitingSince, loudAt) >= STILL_MS) say({ text: phrase.still, hold: true })
         return
@@ -558,11 +588,18 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
         if ((owedMs >= limit && now - line.since >= Math.min(limit, LATER_MS)) || now - line.since >= LONGEST_MS) sayAnyway()
         return
       }
-      if (now - Math.max(line.active, loudAt) < QUIET_MS[line.phase] && now - line.since < LONGEST_MS) return
+      const quietMs = now - Math.max(line.active, loudAt)
+      const unheard = line.phase === "told" && !line.leave && !checked && quietMs >= UNHEARD_MS
+      if (!unheard && quietMs < QUIET_MS[line.phase] && now - line.since < LONGEST_MS) return
       if (line.leave) leave(line.leave)
       else if (line.phase === "cut" && line.gained) finishLine()
       else if (++repeats > MAX_REPEATS) leave("owner")
-      else say(line, line.said)
+      else if (unheard) {
+        checked = true
+        log.info("phone_no_answer", { quietMs })
+        call.send({ type: "unheard" })
+        say({ text: phrase.unheard })
+      } else say(line, line.said)
     }, WATCH_MS)
     say({ text: phrase.intro })
     void decide("start", []).then((first) => {
