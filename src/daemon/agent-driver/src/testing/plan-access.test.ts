@@ -73,7 +73,7 @@ describe("plan access", () => {
     const args = buildClaudeArgs({ runtimeConfig: { model: { kind: "default" }, provider: { kind: "default" }, mode: "fast" } }, undefined, plan.settings);
     expect(args.join(" ")).not.toMatch(/dangerously|bypassPermissions/);
     expect(args).toEqual(expect.arrayContaining(["--strict-mcp-config", "--setting-sources=", JSON.stringify({ apiKeyHelper: "helper", model: "opus", fastMode: true })]));
-    expect(args[args.indexOf("--permission-mode") + 1]).toBe("plan");
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
     expect(readClaudePlanSettings({ CLAUDE_CONFIG_DIR: join(home, "none") })).toEqual({ settings: {}, environment: {} });
   });
 });

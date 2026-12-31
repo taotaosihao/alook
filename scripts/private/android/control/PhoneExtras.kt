@@ -18,13 +18,14 @@ import org.json.JSONObject
 internal object PhoneExtras {
     private val system = setOf("device_status", "volume_set", "brightness_set", "sound_mode", "dnd_set",
         "flashlight", "alarm_set", "alarm_show", "system_panel", "media_control", "notification_open",
-        "notification_dismiss", "app_guide", "app_note")
+        "notification_dismiss", "app_guide", "app_note", "call_apps", "call_app_set")
 
     fun handles(tool: String) = tool in system || tool.startsWith("browser_")
 
     suspend fun call(service: LocalControl, tool: String, args: JSONObject,
                      unattended: Boolean, virtual: Boolean): JSONObject {
         if (tool == "app_guide" || tool == "app_note") return PhoneExperience.call(service, tool, args)
+        if (tool == "call_apps" || tool == "call_app_set") return CallApps.call(service, tool, args)
         if (tool == "device_status") return deviceStatus(service)
         val foreground = tool.startsWith("browser_") || tool in setOf("notification_open", "alarm_set", "alarm_show", "system_panel")
         if (foreground && (virtual || unattended)) return errorResult("main_screen_required")

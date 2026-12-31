@@ -264,7 +264,7 @@ it("passes a lookup for a call to the bot's computer, and waits for its answer",
   expect((await ask({ ownerUserId: "somebody" })).status).toBe(403)
   const old = await computer("claude", [MEETING_CAPABILITY])
   const refused = await worker.fetch(new Request(`https://ws.test/community-machine/by-id/${old.machineId}/tunnel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    type: "machine:lookup", requestId: crypto.randomUUID(), machineId: old.machineId, ownerUserId: old.ownerId, botUserId: old.bot, callId: crypto.randomUUID(), language: "zh-CN", task: { goal: "问修车", facts: "" }, chat: [],
+    type: "machine:lookup", requestId: crypto.randomUUID(), machineId: old.machineId, ownerUserId: old.ownerId, botUserId: old.bot, callId: crypto.randomUUID(), language: "zh-CN", task: { goal: "问修车", facts: "" }, question: "周四有空吗", chat: [],
   }) }))
   expect(refused.status).toBe(409)
 })

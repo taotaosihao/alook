@@ -16,8 +16,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-internal fun scaledWindow(width: Int, height: Int): Pair<Int, Int> {
-    val scale = minOf(1.0, 1440.0 / maxOf(width, height))
+internal fun scaledWindow(width: Int, height: Int, edge: Int = 1440): Pair<Int, Int> {
+    val scale = minOf(1.0, edge.toDouble() / maxOf(width, height))
     return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
 }
 
@@ -61,10 +61,13 @@ private suspend fun captureWindow(service: LocalControl, id: Int): Bitmap? =
     }
 
 @RequiresApi(34)
-internal suspend fun windowJpeg(service: LocalControl, id: Int): ByteArray? {
+internal suspend fun windowJpeg(service: LocalControl, id: Int): ByteArray? = withWindow(service, id, ::compressBytes)
+
+@RequiresApi(34)
+internal suspend fun <T> withWindow(service: LocalControl, id: Int, use: (Bitmap) -> T): T? {
     val image = withTimeoutOrNull(5000) { captureWindow(service, id) } ?: return null
     return try {
-        withContext(Dispatchers.Default) { compressBytes(image) }
+        withContext(Dispatchers.Default) { use(image) }
     } finally {
         image.recycle()
     }

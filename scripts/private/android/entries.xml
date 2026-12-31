@@ -50,6 +50,7 @@
 <activity android:name=".PhoneRuleEditor" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:windowSoftInputMode="adjustResize" />
 <service android:name=".MeetingRecorderService" android:exported="false" android:foregroundServiceType="microphone"/>
 <activity android:name=".OutboundCallPage" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+<activity android:name=".CallAppsPage" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" android:windowSoftInputMode="adjustResize" />
 <service android:name=".OutboundCallService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Call assistant that the user starts on each call, with a persistent take-over action"/></service>
 <service android:name=".PhoneRuleService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled local phone rules with persistent stop notification"/></service>
 

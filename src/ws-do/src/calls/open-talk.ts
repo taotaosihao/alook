@@ -5,6 +5,7 @@ import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
 import { openMiniCPMTalk } from "./minicpm-talk"
 import { openPhoneTalk, type PhoneTalk } from "./phone-talk"
+import { openPhoneWatch } from "./phone-watch"
 import { createMouth, type MouthConfig } from "./mouth"
 import type { CallTalk, TalkOptions } from "./talk"
 import { TalkFlow } from "./talk-flow"
@@ -50,6 +51,7 @@ function modelLimit(): () => boolean {
 export async function openPhone(env: CallEnv, task: PhoneCallTask, call: Omit<Parameters<typeof openPhoneTalk>[3], "mayAsk" | "judge">, signal?: AbortSignal): Promise<PhoneTalk> {
   const model = getQuickModel(env)
   if (!env.CALL_LIVE_MODELBEST_API_KEY || !model) throw new Error("Phone calls are not set up")
+  if (task.listen) return openPhoneWatch(env.CALL_LIVE_MODELBEST_API_KEY, model, task, { ...call, mayAsk: modelLimit() }, signal)
   const decision = getDecisionModel(env)
   const mayJudge = modelLimit()
   return openPhoneTalk(env.CALL_LIVE_MODELBEST_API_KEY, model, task, {

@@ -11,9 +11,9 @@ export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(2
 export type CallPreparation = z.infer<typeof CallPreparationSchema>
 
 export const CallClientMessageSchema = z.discriminatedUnion("type", [
-  /** With `voices` it will tell when somebody may be speaking on a phone call. */
-  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema, voices: z.literal(true).optional() }),
-  /** Typed instead of spoken. */
+  /** With `voices` it will tell when somebody may be speaking on a phone call. With `tasks` it can pass a `task` on to the bot. */
+  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema, voices: z.literal(true).optional(), tasks: z.literal(true).optional() }),
+  /** Typed instead of spoken. While the AI only listens to a phone call, it is a question of the owner. */
   z.object({ type: z.literal("say"), text: z.string().trim().min(1).max(CALL_QUICK_MAX_TEXT) }),
   /** The bot's own, slower answer. */
   z.object({ type: z.literal("reply"), text: z.string().trim().min(1).max(CALL_MAX_REPLY) }),
@@ -40,13 +40,19 @@ export const CallClientMessageSchema = z.discriminatedUnion("type", [
 export type CallClientMessage = z.infer<typeof CallClientMessageSchema>
 
 export type CallServerMessage =
-  /** With `duplex` the caller may talk over the bot. `phone` promises that the AI speaks as an assistant on a phone call. Without it an app must not put the AI on one. */
-  | { type: "ready"; duplex: boolean; phone?: true }
+  /** With `duplex` the caller may talk over the bot. `phone` promises that the AI speaks as an assistant on a phone call. Without it an app must not put the AI on one. `listens` promises that it says nothing at all. */
+  | { type: "ready"; duplex: boolean; phone?: true; listens?: true }
   | { type: "hearing"; text: string }
   /** The caller finished saying something. On a phone call it is the other person, or the owner. */
   | { type: "asked"; text: string; owner?: true }
-  /** The owner wants this looked up. The answer goes to them first, and comes back as `found`. */
-  | { type: "lookup"; text: string }
+  /** The owner wants this looked up, or the `other` person asked for it. The answer goes to the owner first, and comes back as `found`. */
+  | { type: "lookup"; text: string; other?: true }
+  /** The owner wants their bot to do this. It starts only after they have confirmed it on the phone. */
+  | { type: "task"; text: string }
+  /** For the owner's eyes only, from an AI that listens. `answer` when the owner has asked for it. */
+  | { type: "note"; text: string; answer?: true }
+  /** The model cannot look at pictures, so none are needed. */
+  | { type: "unseen" }
   | { type: "quick"; text: string }
   /** Post this to the chat. `cut` is how much of the previous instant answer was heard before the caller cut in. */
   | { type: "answered"; text: string; quick: string; cut?: string }

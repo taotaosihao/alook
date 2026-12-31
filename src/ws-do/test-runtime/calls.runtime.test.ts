@@ -329,6 +329,28 @@ it("says goodbye by itself once everything is answered, and still sends the repo
   expect(got.at(-2)).toEqual({ type: "over", reason: "done" })
 })
 
+it("only listens to a call, looks on, and writes to the owner", async () => {
+  runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
+  modelAnswers = ["NOTE: 他手里的型号是 A12。", "A12 是上一代。"]
+  const { id, socket, send, got, sounds } = await openCall([], { goal: "留意型号", facts: "", listen: true, rules: "超过 100 欧先问我" })
+  await sees(got, { type: "ready", duplex: true, phone: true, listens: true })
+  const live = await service("api.modelbest.cn")
+  const frame = { type: "frame" as const, picture: "/9j/AAAA" }
+  expect(CallClientMessageSchema.parse(frame)).toEqual(frame)
+  send(frame)
+  send({ type: "voice", by: "other" })
+  await within(id, () => { live.socket.send(JSON.stringify({ type: "response.tool_call.done", tool_call_id: "t1", call: { name: "heard", arguments: { words: "就是这个坏了" } } })) })
+  await sees(got, { type: "asked", text: "就是这个坏了" })
+  await vi.waitFor(() => { expect(got).toContainEqual({ type: "note", text: "他手里的型号是 A12。" }) }, { timeout: 4_000 })
+  send({ type: "say", text: "这个型号旧吗？" })
+  await sees(got, { type: "note", text: "A12 是上一代。", answer: true })
+  modelAnswers = [JSON.stringify({ confirmed: [{ question: "坏的是哪个", answer: "手里这个", quote: "就是这个坏了" }], open: [], owner: [] })]
+  send({ type: "finish" })
+  await sees(got, { type: "report", report: { confirmed: [{ question: "坏的是哪个", answer: "手里这个", quote: "就是这个坏了" }], open: [], owner: [] } })
+  expect(sounds).toEqual([])
+  await vi.waitFor(() => { expect(socket.readyState).toBeGreaterThan(1) })
+})
+
 it("holds phone calls only with a model that thinks, and only for a valid task", async () => {
   runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
   expect((await prepare(crypto.randomUUID(), { ...phone, goal: " " })).status).toBe(400)

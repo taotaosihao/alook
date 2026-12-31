@@ -4,24 +4,33 @@ import { z } from "zod"
 export const PHONE_CALL_SAMPLE_RATE = 16_000
 const MAX_TEXT = 1_000
 const MAX_ENTRIES = 10
+export const PHONE_CALL_MAX_EARLIER = 4_000
 
 /** What the owner lets the AI do on one phone call. It lasts as long as the call does. The number stays on the phone. */
 export const PhoneCallTaskSchema = z.object({
+  /** What to ask, or what to look out for when the AI only listens. */
   goal: z.string().trim().min(1).max(MAX_TEXT),
   /** What the other person may be told. */
   facts: z.string().trim().max(MAX_TEXT),
+  /** The AI says nothing on the call. It only writes to the owner. */
+  listen: z.literal(true).optional(),
+  /** The owner's standing wishes for calls in this app. */
+  rules: z.string().trim().max(MAX_TEXT).optional(),
+  /** What was said on this call before the AI began to speak. */
+  earlier: z.string().trim().max(PHONE_CALL_MAX_EARLIER).optional(),
 })
 export type PhoneCallTask = z.infer<typeof PhoneCallTaskSchema>
 
-/** The owner's bot looks something up for a call. */
+/** The owner's bot looks something up during a call. */
 export const PhoneLookupRequestSchema = z.object({
   botUserId: z.string().min(1).max(128),
   /** Everything for one call goes to the same session of the bot. */
   callId: z.uuid(),
   language: z.enum(["zh-CN", "en-US"]),
   task: PhoneCallTaskSchema,
-  /** Asked by the owner during the call. Without it the bot gathers what the call may need. */
-  question: z.string().trim().min(1).max(500).optional(),
+  question: z.string().trim().min(1).max(500),
+  /** The other person wanted to know it, not the owner. */
+  byOther: z.literal(true).optional(),
 })
 
 /** Something said on a phone call. `user` is the other person, `assistant` the AI. */

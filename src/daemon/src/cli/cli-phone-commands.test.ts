@@ -85,6 +85,17 @@ it("allows explicitly enabled private bot calls with validated coordinates", asy
   ]);
 });
 
+it("tells a bot which tools a phone has", async () => {
+  const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+  try {
+    await main(["phone", "call", "-h"]);
+    const help = output.mock.calls.map(([text]) => String(text)).join("");
+    for (const tool of ["screen_read", "notification_reply", "file_search", "call_apps", "call_app_set"]) expect(help).toContain(tool);
+  } finally {
+    output.mockRestore();
+  }
+});
+
 it("lists authorized remote phones and invokes phone tools via proxy API", async () => {
   const received: Array<{ method: string; url: string; body: unknown }> = [];
   let phones = [{ id: "m_phone_1", displayName: "Pixel", hostname: "pixel", platform: "android", status: "online" }];

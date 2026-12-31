@@ -82,6 +82,27 @@ export function registerPhoneCommands(program: Command) {
     .option("--args <json>", "JSON object of tool arguments")
     .option("--call-id <id>", "optional call id")
     .option("--unattended", "run on virtual display when supported")
+    .addHelpText(
+      "after",
+      [
+        "",
+        "Tools on Android (arguments after the name, optional ones in brackets):",
+        "  Screen    screen_read [ocr], screenshot package, app_start package, click id, tap_point x y width height description package,",
+        "            input text [id] [append] [submit], scroll id direction, swipe x1 y1 x2 y2, screen_key key, back, wait text|resource",
+        "  Apps      app_list [query], app_info package, app_open_link uri [package], share_to_app package [text] [paths], app_guide package, app_note package text",
+        "  Messages  notification_read package, notification_reply package key text, notification_open package key, notification_dismiss package key",
+        "  Files     file_list, file_search query, file_read path, file_write path text, file_move path dest, file_delete path",
+        "  Browser   browser_open url, browser_read, browser_click id, browser_type id text, browser_scroll direction",
+        "  Phone     status, battery, device_status, media_control action, alarm_set hour minute [label], volume_set stream level, system_panel panel",
+        "  Calls     call_apps: what the owner's call assistant does by default in each app",
+        "            call_app_set app [mode: listen|talk] [look] [language: zh|en] [goal] [facts] [rules] [on]: change it; the owner confirms on the phone",
+        "",
+        "During a call of the owner, use --unattended so that the call stays in front.",
+        "",
+        "Example:",
+        "  alook phone call call_app_set --args '{\"app\":\"com.whatsapp\",\"language\":\"en\"}'",
+      ].join("\n"),
+    )
     .action(async (tool: string, options: { machine?: string; args?: string; callId?: string; unattended?: boolean }) => {
       const api = getApi();
       if (!api.phoneToolCall || !api.phoneTargets) throw new CliError("Remote phone control is unavailable.");

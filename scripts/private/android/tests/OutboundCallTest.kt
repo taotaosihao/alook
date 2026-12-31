@@ -47,9 +47,38 @@ class OutboundCallTest {
         assertEquals("问修车", body.getJSONObject("task").getString("goal"))
         assertEquals("en-US", body.getString("language"))
         assertEquals("周四有空吗", body.getString("question"))
-        assertFalse(task.lookup("b1", null).has("question"))
+        assertFalse(body.has("byOther"))
+        assertTrue(task.lookup("b1", "车牌号？", byOther = true).getBoolean("byOther"))
         assertEquals(task.id, body.getString("callId"))
         assertFalse(task.id == OutboundTask().id)
+    }
+
+    @Test fun tellsTheBotWhatToDoWithoutTheNumber() {
+        val task = OutboundTask(number = "+493012345678", goal = "问修车", facts = "蓝色高尔夫")
+        val send = errandText(chinese = true, task, OutboundErrand("把地址发给王师傅"), "【电话3】")
+        for (part in listOf("把地址发给王师傅", "问修车", "“【电话3】”", "不要付款或下单")) assertTrue(part, send.contains(part))
+        val look = errandText(chinese = true, task, OutboundErrand("本人周四有空吗", look = true, byOther = true), "【电话4】")
+        for (part in listOf("对方问到", "只查", "密码")) assertTrue(part, look.contains(part))
+        assertFalse(look.contains("现在就办"))
+        val gather = errandText(chinese = false, task, null, "【电话5】")
+        for (part in listOf("蓝色高尔夫", "change nothing", "缺：")) assertTrue(part, gather.contains(part))
+        for (text in listOf(send, look, gather)) assertFalse(text.contains("12345678"))
+    }
+
+    @Test fun waitsForTheMessageThatEndsAnErrand() {
+        fun line(seq: Long, text: String, by: ScreenSpeaker = ScreenSpeaker.BOT) = ScreenLine(seq, by, text)
+        val lines = listOf(line(1, "【电话1】上次的结果"), line(2, "做完发一条以“【电话1】”开头的消息", ScreenSpeaker.ME), line(3, "收到，我找一下"))
+        assertNull(errandAnswer(lines, 2, "【电话1】"))
+        assertNull(errandAnswer(lines + line(4, "【电话2】别的事"), 2, "【电话1】"))
+        assertEquals("地址已经发给王师傅", errandAnswer(lines + line(4, "【电话1】：地址已经发给王师傅\n") + line(5, "还有别的吗"), 2, "【电话1】"))
+        assertEquals(2_000, errandAnswer(listOf(line(4, "【电话1】" + "a".repeat(3_000))), 2, "【电话1】")!!.length)
+    }
+
+    @Test fun joinsWhatStillWaitsForATap() {
+        val first = null.plusTask("把地址发给他")
+        assertEquals("把地址发给他\n提醒我周四带钥匙", first.plusTask("提醒我周四带钥匙").text)
+        assertEquals("提醒我周四带钥匙", first.copy(started = true).plusTask("提醒我周四带钥匙").text)
+        assertFalse(first.started)
     }
 
     @Test fun sortsWhatTheBotGathered() {
@@ -227,5 +256,8 @@ class OutboundCallTest {
         assertTrue(text.contains("**没有问到**\n- 最晚几点到"))
         assertTrue(text.endsWith("**等你决定**\n- 无"))
         assertFalse(text.contains("12345678"))
+        val further = outboundReportText(chinese = true, OutboundTask(goal = "问修车"), report, goOn = true)
+        assertTrue(further.startsWith(text))
+        assertTrue(further.contains("请接着办") && further.contains("先问我"))
     }
 }

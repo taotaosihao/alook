@@ -240,7 +240,7 @@ internal class PhoneEvents(private val context: Application, private val send: (
     companion object {
         private var appEvents: PhoneEvents? = null
 
-        private fun foregroundApp(service: LocalControl): String? =
+        internal fun foregroundApp(service: LocalControl): String? =
             service.windowsOnAllDisplays[Display.DEFAULT_DISPLAY].orEmpty().firstOrNull {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused
             }?.root?.packageName?.toString()

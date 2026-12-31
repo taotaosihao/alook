@@ -24,6 +24,7 @@ class LocalControl : AccessibilityService() {
     private val scope = MainScope()
     private var ball: ScreenBall? = null
     private var mini: PhoneMiniView? = null
+    private var strip: CallStrip? = null
     private val calls = PhoneCalls()
     var foregroundActivity = ""
         private set
@@ -36,6 +37,7 @@ class LocalControl : AccessibilityService() {
         ScreenChats.forContext(this)
         updateBall()
         startMini()
+        startStrip()
         if (getSharedPreferences("phone_control", MODE_PRIVATE).getBoolean("enabled", false)) {
             setRemoteControl(true)
             // After a restart the service comes back without the app, so it has to bring the connection back too.
@@ -63,6 +65,12 @@ class LocalControl : AccessibilityService() {
         ball?.place()
         // Colors and size belong to the old configuration.
         startMini()
+        startStrip()
+    }
+
+    private fun startStrip() {
+        strip?.close()
+        strip = CallStrip(this).also { it.start() }
     }
 
     private fun startMini() {
@@ -90,6 +98,8 @@ class LocalControl : AccessibilityService() {
         ball = null
         mini?.close()
         mini = null
+        strip?.close()
+        strip = null
         PhoneEvents.appWindowUnavailable()
         if (connected === this) connected = null
         super.onDestroy()

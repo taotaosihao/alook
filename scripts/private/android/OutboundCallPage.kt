@@ -3,6 +3,7 @@ package ai.alook.android
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -12,6 +13,8 @@ import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -23,14 +26,20 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import org.json.JSONArray
 
 /** Prepares a call for the AI, holds the controls while it talks, and shows what came out. */
 class OutboundCallPage : Activity() {
     companion object {
         internal const val BEGIN = "begin"
         private const val SHIZUKU_REQUEST = 1
-        internal fun intent(context: Context, action: String? = null): Intent =
-            Intent(context, OutboundCallPage::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        private const val APP = "app"
+        /** The strip on top of the call would only be in the way here. */
+        internal var visible = false
+            private set
+        /** With `app` the page starts from what the owner is used to there. */
+        internal fun intent(context: Context, action: String? = null, app: String? = null): Intent =
+            Intent(context, OutboundCallPage::class.java).setAction(action).putExtra(APP, app).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -41,6 +50,9 @@ class OutboundCallPage : Activity() {
     private var status: TextView? = null
     private var talk: TextView? = null
     private var saving = false
+    /** Not sent yet, so it outlives a page that is built anew. */
+    private var question = ""
+    private var wish = ""
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AlookLocale.wrap(newBase))
@@ -49,6 +61,7 @@ class OutboundCallPage : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         palette = alookPalette()
+        draftFor(intent)
         scope.launch { OutboundCallService.call.collect(::render) }
         // Opened from the list of recent apps, the page gets its old order again. That is no tap of the owner.
         if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) beginIfAsked()
@@ -57,12 +70,28 @@ class OutboundCallPage : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (draftFor(intent) && OutboundCallService.call.value == null) form()
         beginIfAsked()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
     }
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun draftFor(intent: Intent): Boolean {
+        draft = intent.getStringExtra(APP)?.let { CallApps.find(this, it) }?.task() ?: return false
+        return true
     }
 
     /** From the notification. A page that is only created again does not start anything. */
@@ -74,7 +103,8 @@ class OutboundCallPage : Activity() {
 
     private fun begin() {
         if (askForShizuku()) return
-        OutboundCallService.running?.begin()
+        // Offered on the strip, but not started yet.
+        OutboundCallService.running?.begin() ?: OutboundCallService.call.value?.let { OutboundCallService.start(this, it.task) }
     }
 
     /** True when the owner first has to allow Shizuku. */
@@ -127,7 +157,7 @@ class OutboundCallPage : Activity() {
 
     private fun render(call: OutboundCall?) {
         // Lines and lights change often. Only a new stage builds the page anew.
-        val stage = call?.copy(speaking = false, quiet = false, unheard = false, lines = emptyList())
+        val stage = call?.copy(speaking = false, quiet = false, unheard = false, sees = false, lines = emptyList())
         if (shown != (stage ?: Unit)) {
             shown = stage ?: Unit
             status = null
@@ -142,42 +172,50 @@ class OutboundCallPage : Activity() {
         if (call == null) return
         val now = when {
             call.phase == OutboundPhase.CONNECTING -> tr("AI 正在接入…", "The AI is joining…")
+            call.paused && call.task.listen -> tr("AI 已暂停，听不到也看不到", "The AI is paused. It neither hears nor sees")
             call.paused -> tr("AI 已暂停，你可以直接说", "The AI is paused. You can talk")
             call.unheard -> tr("对方一直没有回应，可能听不到 AI。你可以直接问一句", "No answer. They may not hear the AI, so ask them yourself")
             call.quiet -> tr("听不到对方。如果开着通话录音，请先关掉", "No sound from the other side. If call recording is on, turn it off")
             call.speaking -> tr("AI 正在说", "The AI is speaking")
+            call.sees -> tr("正在听和看", "Listening and looking")
+            call.task.look && call.looks && call.phase == OutboundPhase.TALKING -> tr("正在听，回到通话应用才看得到画面", "Listening. It sees the picture once you are back in the call")
             else -> tr("正在听", "Listening")
         }
         // Read aloud only when it changes.
         status?.let { if (it.text.toString() != now) it.text = now }
-        talk?.text = written(call.lines.takeLast(6))
+        talk?.text = written(call.lines.takeLast(6), call.task.listen)
             .ifBlank { tr("通话内容会显示在这里，不会保存。", "What is said shows up here and is not kept.") }
     }
 
-    private fun written(lines: List<OutboundLine>) = lines.joinToString("\n\n") {
+    private fun written(lines: List<OutboundLine>, listens: Boolean) = lines.joinToString("\n\n") {
         val by = when (it.by) {
             OutboundSpeaker.THEM -> tr("对方", "Them")
             OutboundSpeaker.OWNER -> tr("我", "Me")
-            OutboundSpeaker.AI -> "AI"
+            OutboundSpeaker.AI -> if (listens) tr("AI 提醒", "AI note") else "AI"
         }
         "$by${tr("：", ": ")}${it.text}"
     }
 
     private fun form() {
-        val column = AlookUi.page(this, tr("代我打电话", "Call for me"), tr("你来拨号，AI 替你和对方说", "You place the call, the AI does the talking")) { finish() }
+        val column = AlookUi.page(this, tr("通话助手", "Call assistant"), tr("AI 旁听提醒你，或替你和对方说", "The AI listens in for you, or does the talking")) { finish() }
+        val group = AlookUi.groupCard(this, palette)
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("通话时提示我", "Offer the AI on calls"),
+            tr("选好应用和默认设置，通话时点一下就开始旁听或代聊", "Choose apps and defaults. During a call, one tap starts the AI")) { startActivity(CallAppsPage.intent(this)) })
+        column.addView(group)
+        column.addView(AlookUi.sectionHeader(this, palette, tr("代我打电话", "Call for me"), topMarginDp = 4))
         val card = AlookUi.card(this, palette, paddingDp = 14)
         card.field(tr("电话号码", "Phone number"), tr("用微信、WhatsApp 等应用打就留空", "Leave empty to call in an app such as WhatsApp"), number, type = InputType.TYPE_CLASS_PHONE) { number = it }
         card.field(tr("要办的事", "What to ask"), tr("例如：问明天下午四点能不能修车，最晚几点到。只问，别预约。", "For example: Ask whether they can repair the car tomorrow at four. Only ask, do not book."), draft.goal, lines = 3) { draft = draft.copy(goal = it) }
         card.text(tr("通话语言", "Language"), muted = false)
         card.choices(listOf("中文", "English"), if (draft.english) 1 else 0) { draft = draft.copy(english = it == 1) }
         val facts = card.field(tr("可以告诉对方的信息", "What they may be told"), tr("可不填。没写的，AI 会说不知道", "Optional. The AI says it does not know the rest"), draft.facts, lines = 2) { draft = draft.copy(facts = it) }
-        val note = AlookUi.bodyText(this, palette, tr("助手从记忆和你们的聊天里找，只查不改。找到的会填在上面，由你看过再打。", "It looks in its memory and your chat, and changes nothing. What it finds goes above, for you to check before the call."))
+        val note = AlookUi.bodyText(this, palette, tr("助手在你们的聊天里找，能用它平时的全部工具，比如日历、邮箱和手机。找到的会填在上面，由你看过再打。", "Your bot looks in your chat, with all of its usual tools such as calendar, mail and the phone. What it finds goes above, for you to check before the call."))
         lateinit var button: TextView
         button = card.button(tr("让助手帮我备资料", "Have my bot gather this")) { gather(facts, button, note) }
         card.addView(note, gap())
         column.addView(card)
-        column.text(tr("对方同意并由你点「开始代聊」之后，通话声音（包括你说的话）才会发到云端。电话号码只留在这台手机上。AI 不能拨号、挂断或操作手机。",
-            "The sound of the call, your voice included, goes online only after they agree and you tap “Let the AI talk”. The number stays on this phone. The AI cannot dial, hang up or use the phone."))
+        column.text(tr("对方同意并由你点「开始」之后，通话声音（包括你说的话）才会发到云端。电话号码只留在这台手机上。AI 不能拨号、挂断或操作手机，要办的事由你点了才交给助手。",
+            "The sound of the call, your voice included, goes online only after they agree and you tap “Let the AI talk”. The number stays on this phone. The AI cannot dial, hang up or use the phone. Your bot does something only after you tap."))
         column.button(tr("下一步", "Next"), "primary") { prepare() }
     }
 
@@ -186,12 +224,12 @@ class OutboundCallPage : Activity() {
         if (task.goal.isBlank()) return Toast.makeText(this, tr("请先写要办的事", "Say what to ask first"), Toast.LENGTH_LONG).show()
         if (task.goal.trim().length > MAX_TASK_CHARS || task.facts.trim().length > MAX_TASK_CHARS) return Toast.makeText(this, tooLong(), Toast.LENGTH_LONG).show()
         AlookUi.styleButton(button, palette, "secondary", enabled = false)
-        note.text = tr("助手正在找，最多一分半钟…", "Your bot is looking. This takes up to a minute and a half…")
+        note.text = tr("助手正在找，最多等五分钟，进展看聊天…", "Your bot is looking, for up to five minutes. Your chat shows how it goes…")
         scope.launch {
             note.text = try {
-                val (found, missing) = gathered(withContext(Dispatchers.IO) { lookUp(this@OutboundCallPage, task) })
-                val (all, left) = withFacts(draft.facts, found)
-                facts.setText(all)
+                val (found, missing) = gathered(askInChat(this@OutboundCallPage, task, null))
+                val (filled, left) = withFacts(draft.facts, found)
+                facts.setText(filled)
                 listOfNotNull(
                     if (found.isEmpty()) tr("没有找到用得上的资料。", "Nothing useful was found.") else tr("已填在上面，请看一遍，不想说的删掉。", "Added above. Check it, and delete what should not be told."),
                     if (left > 0) tr("有 $left 条放不下，没有填。", "$left did not fit and were left out.") else null,
@@ -199,7 +237,7 @@ class OutboundCallPage : Activity() {
                 ).joinToString("\n")
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                outboundReason(this@OutboundCallPage, error.message ?: "lookup_failed")
+                outboundReason(this@OutboundCallPage, error.message ?: "errand_failed")
             }
             AlookUi.styleButton(button, palette, "secondary", enabled = true)
         }
@@ -230,25 +268,30 @@ class OutboundCallPage : Activity() {
     }
 
     private fun waiting(call: OutboundCall) {
-        val column = AlookUi.page(this, tr("代我打电话", "Call for me"), call.task.goal) { finish() }
+        val listens = call.task.listen
+        val column = AlookUi.page(this, tr("通话助手", "Call assistant"), call.task.goal) { finish() }
         call.reason?.let { column.text(outboundReason(this, it), muted = false).setTextColor(palette.danger) }
         if (!PhoneControlService.canNotify(this)) column.text(tr("Alook 的通知是关着的。代聊时只能回到这个页面接手。", "Notifications of Alook are off, so you can only take over on this page."), muted = false)
         val card = AlookUi.card(this, palette, paddingDp = 14)
         val dial = call.task.number
         card.text(if (dial != null) tr("1. 拨出 $dial，等对方接听", "1. Call $dial and wait for an answer")
+            else if (call.task.app != null) tr("1. 在「${ruleAppName(call.task.app)}」里保持通话", "1. Stay on the call in ${ruleAppName(call.task.app)}")
             else tr("1. 在微信、WhatsApp 等应用里打给对方，接通后回到这里", "1. Call them in WhatsApp or another app, then come back here"), muted = false)
         card.text(tr("2. 对对方说：", "2. Say to them:"), muted = false)
         card.text("“${call.task.consent}”", muted = false, size = 17f)
-        card.text(tr("3. 对方同意后，点「开始代聊」。对方不同意，就由你自己说。", "3. Once they agree, tap “Let the AI talk”. If they do not, talk yourself."), muted = false)
+        card.text(if (listens) tr("3. 对方同意后，点「开始旁听」，再回到通话。", "3. Once they agree, tap “Let the AI listen” and go back to the call.")
+            else tr("3. 对方同意后，点「开始代聊」。对方不同意，就由你自己说。", "3. Once they agree, tap “Let the AI talk”. If they do not, talk yourself."), muted = false)
         column.addView(card)
         val busy = call.check?.running == true
-        column.button(tr("开始代聊", "Let the AI talk"), "primary") { begin() }.also { AlookUi.styleButton(it, palette, "primary", enabled = !busy) }
+        column.button(if (listens) tr("开始旁听", "Let the AI listen") else tr("开始代聊", "Let the AI talk"), "primary") { begin() }.also { AlookUi.styleButton(it, palette, "primary", enabled = !busy) }
         if (dial != null) column.button(tr("打开拨号页", "Open the dialer")) { openDialer(dial) }
-        column.button(if (busy) tr("正在测试，请对方说句话…", "Testing. Ask them to say something…") else tr("测试通话声音", "Test the sound of the call")) {
+        // The test beeps into the call, which an AI that only listens never does.
+        if (!listens) column.button(if (busy) tr("正在测试，请对方说句话…", "Testing. Ask them to say something…") else tr("测试通话声音", "Test the sound of the call")) {
             if (!askForShizuku()) OutboundCallService.running?.check()
         }.also { AlookUi.styleButton(it, palette, "secondary", enabled = !busy) }
-        call.check?.takeUnless { it.running }?.let { column.addView(checkCard(it)) }
-            ?: column.text(tr("第一次用，建议先打给自己的另一部手机测试：会往电话里放三声提示音，不联网。", "The first time, test with another phone of yours. It plays three beeps into the call and stays offline."))
+        val checked = call.check?.takeUnless { it.running }
+        if (checked != null) column.addView(checkCard(checked))
+        else if (!listens) column.text(tr("第一次用，建议先打给自己的另一部手机测试：会往电话里放三声提示音，不联网。", "The first time, test with another phone of yours. It plays three beeps into the call and stays offline."))
         val group = AlookUi.groupCard(this, palette)
         withOwner(group, call)
         column.addView(group)
@@ -257,7 +300,7 @@ class OutboundCallPage : Activity() {
 
     private fun withOwner(group: LinearLayout, call: OutboundCall) = AlookUi.addGroupRow(group, palette, AlookUi.toggleRow(this, palette, tr("AI 听得到我", "The AI hears me"),
         if (call.microphoneSilenced) tr("麦克风被系统静音了，AI 现在听不到你", "The system silenced the microphone. The AI cannot hear you now")
-        else tr("你可以插话、补充，直接告诉 AI 怎么说，或说「查一下…」让助手去查。你的声音也会发到云端", "Cut in, tell the AI what to say, or say “look up…” to ask your bot. Your voice goes online too"), call.withOwner) { on, _ -> OutboundCallService.running?.withOwner(on) })
+        else tr("你可以插话、补充，直接告诉 AI 怎么说，或说「查一下…」「帮我把…发给…」让助手去做。你的声音也会发到云端", "Cut in, tell the AI what to say, or say “look up…” or “send them…” to put your bot to work. Your voice goes online too"), call.withOwner) { on, _ -> OutboundCallService.running?.withOwner(on) })
 
     private fun checkCard(check: OutboundCheck) = AlookUi.card(this, palette, paddingDp = 14).apply {
         text(if (check.heard) tr("✓ 收到了对方的声音", "✓ The other side was heard") else tr("✕ 没有收到对方的声音。请对方说话再测一次", "✕ Nothing was heard. Ask them to speak and test again"), muted = false)
@@ -268,7 +311,47 @@ class OutboundCallPage : Activity() {
             else tr("这是 SIM 卡电话。你说话对方也听得到。想让对方只听到 AI，可在通话界面按静音再测一次，看提示音还在不在。", "This is a call over the SIM card, and they hear you too. To let them hear only the AI, mute the call and test again to see whether the beeps still arrive."))
     }
 
+    private fun listening(call: OutboundCall) {
+        val column = AlookUi.page(this, tr("AI 旁听中", "The AI is listening"), call.task.goal, onBack = null)
+        status = column.text("", muted = false, size = 20f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        column.button(tr("结束旁听", "Stop listening"), "danger-solid") { OutboundCallService.running?.takeOver() }.minimumHeight = dp(56)
+        if (call.phase != OutboundPhase.TALKING) return
+        column.button(if (call.paused) tr("继续旁听", "Go on listening") else tr("先别听", "Pause")) { OutboundCallService.running?.pause(!call.paused) }
+        call.lookup?.let { column.addView(lookupCard(it, listens = true)) }
+        call.errand?.let { column.addView(errandCard(it, onCall = false)) }
+        val card = AlookUi.card(this, palette, paddingDp = 14)
+        val ask = card.field(tr("问 AI，只有你看得到", "Ask the AI. Only you see it"), tr("例如：他刚才说的是哪个型号？", "For example: which model did they just say?"), question) { question = it }
+        card.button(tr("问", "Ask")) {
+            OutboundCallService.running?.ask(question)
+            ask.setText("")
+        }
+        card.field(tr("改由 AI 替你说", "Let the AI talk instead"), tr("要办的事，例如：把取车改到周五下午", "What to do, such as: move the pick-up to Friday afternoon"), wish, lines = 2) { wish = it }
+        card.button(tr("对方同意了，让 AI 说", "They agree, let the AI talk")) {
+            when {
+                wish.isBlank() -> Toast.makeText(this, tr("请先写要办的事", "Say what to do first"), Toast.LENGTH_LONG).show()
+                wish.trim().length > MAX_TASK_CHARS -> Toast.makeText(this, tooLong(), Toast.LENGTH_LONG).show()
+                else -> {
+                    val goal = wish
+                    wish = ""
+                    OutboundCallService.running?.speakInstead(goal)
+                }
+            }
+        }
+        column.addView(card)
+        val group = AlookUi.groupCard(this, palette)
+        AlookUi.addGroupRow(group, palette, AlookUi.toggleRow(this, palette, tr("AI 听得到我", "The AI hears me"),
+            if (call.microphoneSilenced) tr("麦克风被系统静音了，AI 现在听不到你", "The system silenced the microphone. The AI cannot hear you now")
+            else tr("你的声音也会发到云端。你可以说「查一下…」「帮我把…发给…」让助手去做，对方也听得到", "Your voice goes online too. Say “look up…” or “send them…” to put your bot to work. They hear it as well"), call.withOwner) { on, _ -> OutboundCallService.running?.withOwner(on) })
+        if (call.task.look) AlookUi.addGroupRow(group, palette, AlookUi.toggleRow(this, palette, tr("AI 看画面", "The AI sees the call"),
+            if (call.cannotLook) tr("现在用的模型不支持看图，只能听", "The present model takes no pictures and can only listen") else tr("只发这个通话应用的窗口", "Only the window of the call is sent"), call.looks) { on, _ -> OutboundCallService.running?.looks(on) })
+        column.addView(group)
+        val said = AlookUi.card(this, palette, paddingDp = 14)
+        talk = said.text("", muted = false)
+        column.addView(said)
+    }
+
     private fun talking(call: OutboundCall) {
+        if (call.task.listen) return listening(call)
         val column = AlookUi.page(this, tr("AI 代聊中", "The AI is on the call"), call.task.goal, onBack = null)
         status = column.text("", muted = false, size = 20f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         column.button(tr("我来接", "Take over"), "danger-solid") { OutboundCallService.running?.takeOver() }.minimumHeight = dp(72)
@@ -276,6 +359,7 @@ class OutboundCallPage : Activity() {
         if (call.phase != OutboundPhase.TALKING) return
         column.button(if (call.paused) tr("让 AI 继续", "Let the AI go on") else tr("AI 先停一下", "Pause the AI")) { OutboundCallService.running?.pause(!call.paused) }
         call.lookup?.let { column.addView(lookupCard(it)) }
+        call.errand?.let { column.addView(errandCard(it, onCall = true)) }
         val group = AlookUi.groupCard(this, palette)
         withOwner(group, call)
         if (call.overApp) AlookUi.addGroupRow(group, palette, AlookUi.toggleRow(this, palette, tr("对方听得到我", "They hear me"),
@@ -289,17 +373,20 @@ class OutboundCallPage : Activity() {
         column.addView(card)
     }
 
-    private fun lookupCard(lookup: OutboundLookup) = AlookUi.card(this, palette, paddingDp = 14).apply {
+    private fun lookupCard(lookup: OutboundLookup, listens: Boolean = false) = AlookUi.card(this, palette, paddingDp = 14).apply {
         fun answer(tell: Boolean) { OutboundCallService.running?.answerLookup(tell) }
-        text(tr("你让助手查：", "You asked your bot: ") + lookup.question)
+        fun harder() = button(tr("用全部工具再查", "Look again with all tools")) { OutboundCallService.running?.lookWithAllTools() }
+        text((if (lookup.byOther) tr("对方问到，助手在查：", "They asked, so your bot looks up: ") else tr("你让助手查：", "You asked your bot: ")) + lookup.question)
         when {
             lookup.answer != null -> {
                 text(lookup.answer, muted = false, size = 17f)
-                button(tr("让 AI 告诉对方", "Let the AI tell them"), "primary") { answer(true) }
-                button(tr("先不说", "Not now")) { answer(false) }
+                if (!listens) button(tr("让 AI 告诉对方", "Let the AI tell them"), "primary") { answer(true) }
+                harder()
+                button(if (listens) tr("知道了", "OK") else tr("先不说", "Not now")) { answer(false) }
             }
             lookup.reason != null -> {
                 text(outboundReason(context, lookup.reason), muted = false)
+                harder()
                 button(tr("知道了", "OK")) { answer(false) }
             }
             else -> {
@@ -309,17 +396,51 @@ class OutboundCallPage : Activity() {
         }
     }
 
+    private fun errandCard(errand: OutboundErrand, onCall: Boolean) = AlookUi.card(this, palette, paddingDp = 14).apply {
+        fun close(tell: Boolean) { OutboundCallService.running?.answerErrand(tell) }
+        text(when {
+            !errand.started -> tr("要让助手去办吗？", "Shall your bot do this?")
+            errand.look -> tr("助手用全部工具查：", "Your bot looks up with all of its tools: ") + errand.text
+            else -> tr("你让助手办：", "You asked your bot to: ") + errand.text
+        })
+        when {
+            !errand.started -> {
+                text(errand.text, muted = false, size = 17f)
+                text(tr("会发到你和助手的聊天里，由它用平时的工具去办。", "This goes to your chat, and your bot does it with its usual tools."))
+                button(tr("去办", "Do it"), "primary") { OutboundCallService.running?.startErrand() }
+                button(tr("不用", "No")) { close(false) }
+            }
+            errand.answer != null -> {
+                text(errand.answer, muted = false, size = 17f)
+                if (onCall) button(tr("让 AI 告诉对方", "Let the AI tell them"), "primary") { close(true) }
+                button(if (onCall) tr("先不说", "Not now") else tr("知道了", "OK")) { close(false) }
+            }
+            errand.reason != null -> {
+                text(outboundReason(context, errand.reason), muted = false)
+                button(tr("知道了", "OK")) { close(false) }
+            }
+            else -> {
+                text(tr("正在办，最多等五分钟。结果也会发在聊天里。", "Working on it, for up to five minutes. The result is in your chat, too."), muted = false)
+                button(tr("不等了", "Stop waiting")) { close(false) }
+            }
+        }
+    }
+
     private fun result(call: OutboundCall) {
         val column = AlookUi.page(this, outboundReason(this, call.reason.orEmpty()), call.task.goal) { finish() }
-        val report = call.report
+        val listened = call.task.listen
+        val notes = if (listened) call.lines.filter { it.by == OutboundSpeaker.AI }.map { it.text } else emptyList()
+        // Hints and pictures are worth keeping even when the summary failed.
+        val report = call.report ?: OutboundReport(emptyList(), emptyList(), emptyList()).takeIf { call.phase == OutboundPhase.OVER && (notes.isNotEmpty() || call.kept > 0) }
         if (call.phase == OutboundPhase.SUMMING_UP) {
-            column.text(tr("AI 已经离开通话，你可以直接说。正在整理结果…", "The AI has left the call, so you can talk. Summing up…"), muted = false)
+            column.text(if (listened) tr("AI 已经不听了。正在整理要点…", "The AI no longer listens. Summing up…") else tr("AI 已经离开通话，你可以直接说。正在整理结果…", "The AI has left the call, so you can talk. Summing up…"), muted = false)
             return
         }
+        call.errand?.let { column.addView(errandCard(it, onCall = false)) }
         if (report == null) {
             column.text(tr("这次没有整理出结果。", "There is no result this time."), muted = false)
             if (call.lines.isNotEmpty()) column.addView(AlookUi.card(this, palette, paddingDp = 14).apply {
-                text(written(call.lines), muted = false)
+                text(written(call.lines, listened), muted = false)
             })
         } else {
             column.text(tr("由 AI 整理，可能听错。重要的事请再核对。", "Summed up by AI, which may have misheard. Check what matters."))
@@ -331,37 +452,57 @@ class OutboundCallPage : Activity() {
                 column.addView(group)
             }
             part(tr("已确认", "Confirmed"), report.confirmed.map { "${it.question}${tr("：", ": ")}${it.answer}" to tr("原话：“${it.quote}”", "In their words: “${it.quote}”") })
-            part(tr("没有问到", "Not answered"), report.open.map { it to null })
+            part(if (listened) tr("还不清楚", "Still unclear") else tr("没有问到", "Not answered"), report.open.map { it to null })
             part(tr("等你决定", "For you to decide"), report.owner.map { it to null })
-            column.button(tr("发给助手，存进聊天", "Send to my bot and keep it in the chat"), "primary") { save(call.task, report) }
+            part(tr("通话中的提醒", "Notes during the call"), notes.map { it to null })
+            pictures(column)
+            column.button(tr("让助手接着办", "Let my bot take it from here"), "primary") { save(call.task, report, notes, goOn = true) }
+            column.button(tr("只存进聊天", "Only keep it in the chat")) { save(call.task, report, notes, goOn = false) }
         }
         column.text(tr("关闭后结果就没有了，除非已经存进聊天。", "The result is gone after closing, unless it is in the chat."))
         column.button(tr("关闭", "Close")) {
-            OutboundCallService.running?.dismiss()
+            OutboundCallService.drop()
             finish()
         }
         column.button(tr("再打一通", "Another call"), "ghost") { again(call) }
     }
 
     private fun again(call: OutboundCall) {
-        draft = call.task.copy(number = null, id = UUID.randomUUID().toString())
+        draft = call.task.run { copy(number = null, id = UUID.randomUUID().toString(), listen = false, look = false, earlier = "", goal = if (listen) "" else goal) }
         number = call.task.number.orEmpty()
-        OutboundCallService.running?.dismiss()
+        OutboundCallService.drop()
     }
 
-    private fun save(task: OutboundTask, report: OutboundReport) {
+    /** What the owner kept from the call. */
+    private fun pictures(column: LinearLayout) {
+        val kept = OutboundCallService.running?.kept.orEmpty()
+        if (kept.isEmpty()) return
+        column.addView(AlookUi.sectionHeader(this, palette, tr("留下的画面，存的时候一起带上", "Pictures you kept. They are saved along"), topMarginDp = 4))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (bytes in kept) row.addView(ImageView(this).apply {
+            setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 2 }))
+            adjustViewBounds = true
+            contentDescription = tr("留下的画面", "A picture you kept")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(160)).apply { marginEnd = dp(8) })
+        column.addView(HorizontalScrollView(this).apply { addView(row) }, gap())
+    }
+
+    private fun save(task: OutboundTask, report: OutboundReport, notes: List<String>, goOn: Boolean) {
         if (saving) return
         saving = true
+        val pictures = OutboundCallService.running?.kept.orEmpty().toList()
         scope.launch {
             val sent = withContext(Dispatchers.IO) {
                 runCatching {
                     val api = checkNotNull(PersonalApi().bindSession())
                     val bot = ScreenBotPreference.id(this@OutboundCallPage) ?: ScreenChats.ownBots(api).first().getString("id")
-                    ScreenChats.send(api, bot, outboundReportText(AlookLocale.isChinese(this@OutboundCallPage), task, report))
+                    val channel = ScreenChats.conversation(api, bot)
+                    val files = JSONArray(pictures.mapIndexed { index, bytes -> ScreenChats.upload(api, channel, "call-${index + 1}.jpg", "image/jpeg", bytes) })
+                    ScreenChats.post(api, channel, outboundReportText(AlookLocale.isChinese(this@OutboundCallPage), task, report, goOn, notes), attachments = files)
                 }.isSuccess
             }
             saving = false
-            Toast.makeText(this@OutboundCallPage, if (sent) tr("已存进聊天", "Kept in the chat") else tr("没有确认发送，请到聊天里看一下", "Not confirmed. Check the chat"), Toast.LENGTH_LONG).show()
+            Toast.makeText(this@OutboundCallPage, if (sent && goOn) tr("已交给助手，结果会发在聊天里", "Your bot is on it. The result will be in the chat") else if (sent) tr("已存进聊天", "Kept in the chat") else tr("没有确认发送，请到聊天里看一下", "Not confirmed. Check the chat"), Toast.LENGTH_LONG).show()
         }
     }
 }

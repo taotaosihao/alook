@@ -3,10 +3,9 @@ import type { Logger } from "../logger.js";
 import { LookOnlySession, type LookOnlyRuntime } from "../look-only/look-only-session.js";
 import { LOOKUP_DUE, lookupInstructions, lookupPrompt } from "./lookup-prompt.js";
 
-/** Together with the last call they stay below the time the server waits. */
-const PREPARE_MS = 70_000;
-const QUESTION_MS = 40_000;
-const LAST_CALL_MS = 20_000;
+/** Together they stay below the time the server waits, and that below the minute after which a proxy gives up. */
+const QUESTION_MS = 35_000;
+const LAST_CALL_MS = 15_000;
 const IDLE_MS = 10 * 60_000;
 const MAX_CHARS = 4_000;
 const FAILED: LookupResult = { state: "failed", text: "" };
@@ -76,7 +75,7 @@ class CallLookup {
       const session = this.session ??= await this.open(command);
       let text = "";
       const keep = (written: string) => { text = written.trim(); };
-      const { cut } = await session.turn(lookupPrompt(command, fresh), command.question ? QUESTION_MS : PREPARE_MS, keep);
+      const { cut } = await session.turn(lookupPrompt(command, fresh), QUESTION_MS, keep);
       if (own !== this.newest) return FAILED;
       if (cut) {
         // What it wrote so far was on the way, not the answer.

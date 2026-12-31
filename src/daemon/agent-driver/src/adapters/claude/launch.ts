@@ -24,11 +24,12 @@ const CLAUDE_DISALLOWED_TOOLS = "EnterPlanMode,ExitPlanMode,ScheduleWakeup,CronC
 const PLAN_TOOLS = "Read,Grep,Glob,WebSearch,WebFetch";
 
 /**
- * In plan mode Claude still runs a command that the user's own settings allow, `git push` included,
- * so a plan session loads no settings files and gets `planSettings` instead.
+ * Claude's own plan mode would do, but it also tells the model to write a plan file instead of answering.
+ * Without asking, the same viewing commands run and everything else is refused. The user's own settings may
+ * allow more, `git push` included, so a plan session loads no settings files and gets `planSettings` instead.
  */
 const PLAN_ARGS = [
-  "--permission-mode", "plan",
+  "--permission-mode", "dontAsk",
   "--tools", `${PLAN_TOOLS},Bash`,
   "--allowed-tools", PLAN_TOOLS,
   "--strict-mcp-config",

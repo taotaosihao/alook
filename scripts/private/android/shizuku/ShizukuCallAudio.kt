@@ -48,14 +48,16 @@ internal class ShizukuCallAudio(context: Context) {
         service = withTimeoutOrNull(15_000) { ready.await() } ?: error("shizuku_service_timeout")
     }
 
-    /** Joins the call. True when it runs in an app and not over the SIM card. */
-    suspend fun open(simOnly: Boolean): Boolean = withContext(Dispatchers.IO) { checkNotNull(service).open(owner, simOnly) }
+    /** Joins the call, or only listens to it. True when it runs in an app and not over the SIM card. */
+    suspend fun open(simOnly: Boolean, listen: Boolean = false): Boolean = withContext(Dispatchers.IO) { checkNotNull(service).open(owner, simOnly, listen) }
 
     fun read(): ByteArray? = runCatching { service?.read() }.getOrNull()
     fun write(sound: ByteArray): Boolean = runCatching { service?.write(sound) }.getOrNull() == true
     fun problem(): String? = runCatching { service?.problem() }.getOrDefault("shizuku_unavailable")
 
     fun owner(toOther: Boolean, toAi: Boolean, hearsAi: Boolean) { runCatching { service?.owner(toOther, toAi, hearsAi) } }
+    /** Whether the owner hears the other person only when this app plays them. */
+    fun playsHere(): Boolean = runCatching { service?.playsHere() }.getOrNull() == true
     fun microphoneSilenced(): Boolean = runCatching { service?.microphoneSilenced() }.getOrNull() == true
 
     fun close() {

@@ -129,12 +129,39 @@ it("reads what to say next on a phone call and who goes on", async () => {
   await expect(turn("DONE")).resolves.toEqual({ state: "done", say: "" })
   await expect(turn("TALK")).resolves.toBeNull()
   await expect(turn("WAIT\n(they are talking)")).resolves.toEqual({ state: "wait", say: "" })
-  await expect(turn("LOOKUP Is the owner free on Thursday?")).resolves.toEqual({ state: "wait", say: "" })
+  await expect(turn("LOOKUP Is the owner free on Thursday?")).resolves.toEqual({ state: "lookup", say: "Is the owner free on Thursday?" })
+  await expect(turn("TASK Send them the address")).resolves.toEqual({ state: "wait", say: "" })
   await expect(turn("Wait, is that on Sunday too?")).resolves.toEqual({ state: "talk", say: "Wait, is that on Sunday too?" })
   await expect(turn("MORE")).resolves.toEqual({ state: "more", say: "" })
   await expect(turn("GO")).resolves.toEqual({ state: "wait", say: "" })
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
   await expect(decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: "start" })).resolves.toBeNull()
+})
+
+it("lets only the owner have something done, and only what was really said look something up", async () => {
+  const ask = async (answer: string, by: "user" | "owner", extra: { looking?: string; handedOver?: string[]; doubtful?: true } = {}) => {
+    const fetchModel = vi.fn<typeof fetch>().mockResolvedValue(new Response(events(answer)))
+    vi.stubGlobal("fetch", fetchModel)
+    const { doubtful, ...rest } = extra
+    const during = doubtful && { line: "Is four fine?", said: "Is four fine?", ended: true as const, doubtful }
+    const turn = await decidePhoneTurn(getQuickModel(env)!, phoneCall, { language: "en-US", history: [], moment: { by, words: "The address, please", during }, ...rest })
+    const [rules, question] = (JSON.parse(String(fetchModel.mock.calls[0]![1]!.body)) as { messages: { content: string }[] }).messages
+    return { state: turn?.state, rules: rules!.content, question: question!.content }
+  }
+  const task = await ask("TASK Send the address to Mr. Wang", "owner", { handedOver: ["Add Thursday"] })
+  expect(task.state).toBe("task")
+  expect(task.rules).toContain("TASK: only when the owner asks")
+  expect(task.question).toContain("Write one down again only when the owner asks for it once more:\nAdd Thursday")
+  const old = await ask("TASK Send the address to Mr. Wang", "owner")
+  expect(old.state).toBe("wait")
+  expect(old.rules).toContain("Nothing can be sent")
+  const other = await ask("TASK Send the address to Mr. Wang", "user", { handedOver: [] })
+  expect(other.state).toBe("wait")
+  expect(other.rules).not.toContain("TASK:")
+  expect(other.rules).toContain("Never look up passwords")
+  expect((await ask("LOOKUP Which year is it?", "user", { looking: "The price" })).state).toBe("wait")
+  expect((await ask("LOOKUP Which year is it?", "owner", { looking: "The price" })).state).toBe("lookup")
+  expect((await ask("LOOKUP Which year is it?", "user", { doubtful: true })).state).toBe("wait")
 })
 
 it("has a decision model only when one is set up", () => {
@@ -233,4 +260,19 @@ it("keeps the rest of a report when single entries are odd, and joins an answer 
   expect(report?.open).toHaveLength(11)
   expect(report?.open.at(-1)).toBe("Sunday")
   expect(report?.owner).toEqual([])
+})
+
+it("binds the AI to the owner's standing wishes, and tells it what was said before it spoke", async () => {
+  const fetchModel = vi.fn<typeof fetch>().mockImplementation(async () => new Response(events("TALK Hello")))
+  vi.stubGlobal("fetch", fetchModel)
+  const asked = async (more: object) => {
+    await decidePhoneTurn(getQuickModel(env)!, { ...phoneCall, ...more }, { language: "en-US", history: [], moment: "start" })
+    return String(fetchModel.mock.calls.at(-1)![1]!.body)
+  }
+  const plain = await asked({})
+  expect(plain).not.toContain("owner_rules")
+  expect(plain).not.toContain("said_before")
+  const full = await asked({ rules: "Ask me above 100 euros", earlier: "Them: Friday is fine" })
+  expect(full).toContain("Ask me above 100 euros")
+  expect(full).toContain("Them: Friday is fine")
 })

@@ -2,6 +2,7 @@ package ai.alook.android
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -11,6 +12,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Binder
 import android.os.IBinder
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.telephony.TelephonyManager
@@ -45,7 +47,7 @@ internal fun mixed(sound: ByteArray, other: ByteArray): ByteArray = sound.copyOf
  * Hears and speaks on a call that is already going on, which takes the rights of the ADB shell. It cannot dial or hang up.
  * On the SIM card the microphone and the speaker stay part of the call, and the microphone is only read along for the AI.
  * In an app such as WhatsApp this takes the place of both: the owner's microphone is mixed in here, and the app plays the
- * call to the owner.
+ * call to the owner. When it only listens, it takes a copy of the sound and leaves the call as it is.
  */
 @Keep
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "MissingPermission")
@@ -62,12 +64,12 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
     private inline fun <T> fromOwner(action: () -> T): T = shellCall(ownerUid, TAG, "call_sound_failed", action)
 
     @Synchronized
-    override fun open(owner: IBinder, simOnly: Boolean): Boolean = fromOwner {
+    override fun open(owner: IBinder, simOnly: Boolean, listen: Boolean): Boolean = fromOwner {
         demand(line == null, "call_sound_busy")
         problem = null
         val overApp = audio.mode == AudioManager.MODE_IN_COMMUNICATION
         demand(audio.mode == AudioManager.MODE_IN_CALL || (overApp && !simOnly), "no_call")
-        val next = Line(owner, overApp)
+        val next = Line(owner, overApp, listen)
         try {
             next.start()
             owner.linkToDeath(next, 0)
@@ -110,6 +112,8 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
 
     override fun microphoneSilenced(): Boolean = fromOwner { line?.ownerSilenced == true }
 
+    override fun playsHere(): Boolean = fromOwner { line?.playsHere == true }
+
     override fun destroy() {
         if (Binder.getCallingUid() != Process.myUid()) return
         line?.let(::close)
@@ -132,8 +136,54 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
         }
     }
 
-    private inner class Line(val owner: IBinder, private val overApp: Boolean) : IBinder.DeathRecipient {
+    /** What an app plays from the other person, once more. The app goes on with its own microphone and its own sound. */
+    private inner class Copy {
+        private val policy: Any
+        val record: AudioRecord
+
+        init {
+            val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(CALL_SOUND_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+            val sound = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).build()
+            fun type(name: String) = Class.forName("android.media.audiopolicy.$name")
+            fun Any.with(method: String, type: Class<*>, value: Any) = apply { javaClass.getMethod(method, type).invoke(this, value) }
+            fun Any.built(): Any = javaClass.getMethod("build").invoke(this)!!
+            val rules = type("AudioMixingRule\$Builder").getConstructor().newInstance()
+            rules.javaClass.getMethod("addRule", AudioAttributes::class.java, Int::class.java).invoke(rules, sound, RULE_MATCH_USAGE)
+            val rule = rules.with("voiceCommunicationCaptureAllowed", Boolean::class.java, true).built()
+            val mix = type("AudioMix\$Builder").getConstructor(type("AudioMixingRule")).newInstance(rule)
+                .with("setFormat", AudioFormat::class.java, format).with("setRouteFlags", Int::class.java, ROUTE_COPY).built()
+            policy = type("AudioPolicy\$Builder").getConstructor(Context::class.java).newInstance(shell)
+                .with("addMix", type("AudioMix"), mix).with("setLooper", Looper::class.java, Looper.getMainLooper()).built()
+            check(AudioManager::class.java.getMethod("registerAudioPolicy", type("AudioPolicy")).invoke(audio, policy) == 0) { "refused" }
+            var made: AudioRecord? = null
+            try {
+                made = policy.javaClass.getMethod("createAudioRecordSink", type("AudioMix")).invoke(policy, mix) as AudioRecord?
+                checkNotNull(made).startRecording()
+                check(made.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "silent" }
+            } catch (error: Exception) {
+                made?.release()
+                unregister()
+                throw error
+            }
+            record = made
+        }
+
+        private fun unregister() { runCatching { AudioManager::class.java.getMethod("unregisterAudioPolicy", policy.javaClass).invoke(audio, policy) } }
+
+        fun release() {
+            runCatching { record.stop() }
+            record.release()
+            unregister()
+        }
+    }
+
+    private inner class Line(val owner: IBinder, private val overApp: Boolean, private val listens: Boolean) : IBinder.DeathRecipient {
         private var record: AudioRecord? = null
+        private var copy: Copy? = null
+        /** How long not a single sound has come through the copy, counted in frames. */
+        private var emptyFrames = 0
+        @Volatile var playsHere = false
+            private set
         private var track: AudioTrack? = null
         private var checkedAt = 0L
         @Volatile private var microphone: AudioRecord? = null
@@ -150,8 +200,41 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
         @Volatile var ownerSilenced = false
             private set
 
+        private fun takeSound() = callSound<AudioRecord>("getCallDownlinkExtractionAudioRecord", AudioFormat.CHANNEL_IN_MONO)
+
+        /** Leaves the owner's microphone to the call. Not every phone hands out a copy, so the sound itself is the second choice. */
+        private fun listen() {
+            if (overApp) copy = try { Copy() } catch (error: Exception) {
+                Log.w(TAG, "no copy (${(error.cause ?: error).message})")
+                null
+            }
+            copy?.let {
+                record = it.record
+                return
+            }
+            val heard = takeSound().also { record = it }
+            heard.startRecording()
+            demand(heard.recordingState == AudioRecord.RECORDSTATE_RECORDING, "call_sound_busy")
+            playsHere = overApp
+        }
+
+        /** The phone takes the order for a copy, but nothing arrives. */
+        private fun giveUpOnCopy() {
+            emptyFrames = 0
+            val heard = runCatching { takeSound().apply { startRecording() } }.getOrNull() ?: return
+            if (heard.recordingState != AudioRecord.RECORDSTATE_RECORDING) return heard.release()
+            Log.w(TAG, "the copy stayed empty")
+            record = heard
+            playsHere = true
+            copy?.release()
+            copy = null
+            // The call may have ended in between.
+            if (closed) end(heard)
+        }
+
         fun start() {
-            val heard = callSound<AudioRecord>("getCallDownlinkExtractionAudioRecord", AudioFormat.CHANNEL_IN_MONO).also { record = it }
+            if (listens) return listen()
+            val heard = takeSound().also { record = it }
             val spoken = callSound<AudioTrack>("getCallUplinkInjectionAudioTrack", AudioFormat.CHANNEL_OUT_STEREO).also { track = it }
             if (!overApp) {
                 val port = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
@@ -185,7 +268,7 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
                 // Ringing changes the mode as well.
                 @Suppress("DEPRECATION") (runCatching { telephony.callState }.getOrNull() == TelephonyManager.CALL_STATE_RINGING) -> "second_call"
                 audio.mode != (if (overApp) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_IN_CALL) -> "call_ended"
-                !overApp && route() != AudioDeviceInfo.TYPE_TELEPHONY -> "call_sound_route"
+                !overApp && !listens && route() != AudioDeviceInfo.TYPE_TELEPHONY -> "call_sound_route"
                 record?.activeRecordingConfiguration?.isClientSilenced == true -> "call_sound_silenced"
                 else -> null
             }
@@ -198,6 +281,10 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
                 val got = runCatching { record?.read(frame, filled, frame.size - filled) }.getOrNull() ?: 0
                 if (got <= 0) return null
                 filled += got
+            }
+            if (copy != null && emptyFrames >= 0) {
+                if (frame.any { it.toInt() != 0 }) emptyFrames = -1
+                else if (++emptyFrames >= EMPTY_FRAMES) giveUpOnCopy()
             }
             noteLoud(frame)
             val owner = ownerSays() ?: silence
@@ -218,7 +305,7 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
 
         fun owner(toOther: Boolean, toAi: Boolean, hearsAi: Boolean) {
             ownerSilenced = false
-            this.toOther = toOther && overApp
+            this.toOther = toOther && overApp && !listens
             this.toAi = toAi
             this.hearsAi = hearsAi
         }
@@ -262,8 +349,8 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
                 noMicrophone()
                 return null
             }
-            // Over the SIM card the phone does this for the call itself, and must not be disturbed.
-            if (overApp) runCatching { AcousticEchoCanceler.create(source.audioSessionId)?.enabled = true }
+            // Otherwise the phone or the app does this for the call itself, and must not be disturbed.
+            if (overApp && !listens) runCatching { AcousticEchoCanceler.create(source.audioSessionId)?.enabled = true }
             microphone = source
             // The call may have ended in between. Then nobody else would close it.
             if (closed) {
@@ -284,7 +371,7 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
             runCatching { owner.unlinkToDeath(this, 0) }
             track?.let { runCatching { it.pause(); it.flush() } }
             closed = true
-            record?.let(::end)
+            copy?.release() ?: record?.let(::end)
             microphone?.let(::end)
             track?.release()
         }
@@ -298,6 +385,11 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
         const val ROUTE_TRIES = 15
         const val LOUD = 300.0
         const val ECHO_MS = 300L
+        const val EMPTY_FRAMES = 10_000 / CALL_FRAME_MS
+        /** `AudioMixingRule.RULE_MATCH_ATTRIBUTE_USAGE` */
+        const val RULE_MATCH_USAGE = 1
+        /** `AudioMix.ROUTE_FLAG_LOOP_BACK_RENDER` */
+        const val ROUTE_COPY = 3
         val silence = ByteArray(CALL_FRAME_BYTES)
     }
 }

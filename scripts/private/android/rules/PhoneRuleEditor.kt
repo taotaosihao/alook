@@ -17,10 +17,8 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.location.LocationManagerCompat
@@ -188,7 +186,12 @@ class PhoneRuleEditor : Activity() {
             RuleTrigger.NOTIFICATION, RuleTrigger.APP -> {
                 label(tr("应用", "App"), fields)
                 val app = form.app
-                fields.addView(AlookUi.button(this, palette, app?.let { ruleAppName(it) } ?: tr("选择应用", "Choose an app"), style = "secondary") { chooseApp() }, gap())
+                fields.addView(AlookUi.button(this, palette, app?.let { ruleAppName(it) } ?: tr("选择应用", "Choose an app"), style = "secondary") {
+                    chooseApp(this, palette) { chosen ->
+                        form = form.copy(app = chosen)
+                        showFields()
+                    }
+                }, gap())
                 if (form.trigger == RuleTrigger.NOTIFICATION) hint(tr("需要在手机权限中开启通知访问。", "Needs notification access in Phone permissions."))
                 else hint(tr("需要在手机权限中开启无障碍。", "Needs accessibility in Phone permissions."))
             }
@@ -304,58 +307,6 @@ class PhoneRuleEditor : Activity() {
                 showFields()
             }
             .show()
-    }
-
-    private fun chooseApp() {
-        val loading = AlertDialog.Builder(this).setMessage(tr("正在读取应用…", "Loading apps…")).show()
-        Thread {
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val apps = runCatching {
-                packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
-                    .distinctBy { it.first }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }
-            }.getOrDefault(emptyList())
-            runOnUiThread {
-                if (isFinishing || isDestroyed || !loading.isShowing) return@runOnUiThread
-                loading.dismiss()
-                pickApp(apps)
-            }
-        }.start()
-    }
-
-    private fun pickApp(apps: List<Pair<String, String>>) {
-        var shown = apps
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
-        fun filter(text: String) {
-            val query = text.trim()
-            shown = apps.filter { query.isEmpty() || it.second.contains(query, true) || it.first.contains(query, true) }
-            // Apps without a launcher icon can still post notifications, so a full package name works too.
-            if (shown.isEmpty() && query.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+"))) shown = listOf(query to query)
-            adapter.clear()
-            adapter.addAll(shown.map { if (it.first == it.second) it.first else "${it.second}\n${it.first}" })
-        }
-        val search = AlookUi.inputField(this, palette, tr("搜索应用名称或包名", "Search by name or package")).apply {
-            isSingleLine = true
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) = filter(s?.toString().orEmpty())
-            })
-        }
-        filter("")
-        val list = ListView(this).apply { this.adapter = adapter }
-        val view = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), 0)
-            addView(search)
-            addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360)))
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(tr("选择应用", "Choose an app")).setView(view)
-            .setNegativeButton(tr("取消", "Cancel"), null).show()
-        list.setOnItemClickListener { _, _, index, _ ->
-            form = form.copy(app = shown[index].first)
-            dialog.dismiss()
-            showFields()
-        }
     }
 
     private fun loadBots() {

@@ -577,7 +577,7 @@ internal class PhoneTools(private val display: PhoneDisplaySession) {
             "app_note" -> R.string.pc_extra_save_guide
             "file_write", "file_write_binary", "file_mkdir", "file_move", "file_delete",
             "archive_create", "archive_extract", "browser_click", "browser_type", "volume_set", "brightness_set",
-            "sound_mode", "dnd_set", "flashlight", "alarm_set", "alarm_show", "system_panel" -> R.string.pc_extra_confirm
+            "sound_mode", "dnd_set", "flashlight", "alarm_set", "alarm_show", "system_panel", "call_app_set" -> R.string.pc_extra_confirm
             else -> null
         }
 

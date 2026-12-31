@@ -20,9 +20,11 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +55,7 @@ internal fun outboundAddress(id: String): String? =
     if (id.matches(Regex("[0-9a-f-]{36}"))) "${PHONE_TOOLS_ORIGIN.replace("https://", "wss://")}/api/ws/call?id=$id" else null
 
 /** Asks the server with the owner's default bot. Throws a code for `outboundReason`. */
-private fun <T> askWithBot(context: Context, reasons: Map<Int, String>, otherwise: String, ask: (PersonalApi, String) -> T): T {
+internal fun <T> askWithBot(context: Context, reasons: Map<Int, String>, otherwise: String, ask: (PersonalApi, String) -> T): T {
     val api = PersonalApi().bindSession() ?: error("signed_out")
     try {
         val bot = ScreenBotPreference.id(context) ?: ScreenChats.ownBots(api).firstOrNull()?.getString("id") ?: error("no_bot")
@@ -65,33 +67,71 @@ private fun <T> askWithBot(context: Context, reasons: Map<Int, String>, otherwis
     }
 }
 
-/** The server waits 100 seconds for the bot. */
-private const val LOOKUP_WAIT_MS = 110_000
+/** The server waits a little less for the bot. */
+private const val LOOKUP_WAIT_MS = 60_000
 
 /** Has the bot look something up. It can only look, and the answer comes to this phone first. */
-internal fun lookUp(context: Context, task: OutboundTask, question: String? = null): String =
+internal fun lookUp(context: Context, task: OutboundTask, question: String, byOther: Boolean): String =
     askWithBot(context, mapOf(409 to "lookup_unsupported", 503 to "computer_offline"), "lookup_failed") { api, bot ->
-        api.request("calls/lookup", task.lookup(bot, question), waitMs = LOOKUP_WAIT_MS).getString("text").trim()
+        api.request("calls/lookup", task.lookup(bot, question, byOther), waitMs = LOOKUP_WAIT_MS).getString("text").trim()
     }
 
+private const val ERRAND_WAIT_MS = 5 * 60_000L
+private const val ERRAND_POLL_MS = 3_000L
+private val errands = AtomicInteger()
+
+/** What the bot begins an answer with, so that it is found among its other messages. */
+internal fun chatMark() = "【电话${errands.incrementAndGet()}】"
+
+/** Asks the bot in the chat, where it has all of its tools, and waits for the message that ends it. */
+internal suspend fun askInChat(context: Context, task: OutboundTask, errand: OutboundErrand?): String {
+    val mark = chatMark()
+    return askInChat(context, errandText(AlookLocale.isChinese(context), task, errand, mark), ERRAND_WAIT_MS) { lines, sent -> errandAnswer(lines, sent, mark) }
+}
+
+/** Looks at the newest messages again and again until `read` finds what it waits for. */
+internal suspend fun <T : Any> askInChat(context: Context, text: String, waitMs: Long, read: (List<ScreenLine>, Long) -> T?): T = withContext(Dispatchers.IO) {
+    val (owner, channel, sent) = askWithBot(context, emptyMap(), "errand_failed") { api, bot ->
+        val channel = ScreenChats.openChannel(api, bot)
+        Triple(ScreenChats.ownerId(api), channel, ScreenChats.post(api, channel, text).getLong("seq"))
+    }
+    withTimeoutOrNull(waitMs) {
+        var answer: T? = null
+        while (answer == null) {
+            delay(ERRAND_POLL_MS)
+            // The line may be gone for a moment.
+            answer = runCatching { askWithBot(context, emptyMap(), "errand_failed") { api, _ -> read(conversationLines(ScreenChats.messages(api, channel), owner), sent) } }.getOrNull()
+        }
+        answer
+    } ?: error("errand_slow")
+}
+
 /**
- * Lets the AI speak on a call that the owner placed. Only the owner starts it, on every call anew, and nothing of the
+ * Lets the AI speak on a call that the owner placed, or listen in and look on for them. Only the owner starts it, on every call anew, and nothing of the
  * call leaves the phone before. Taking over cuts the AI off here, without asking anybody.
  */
 class OutboundCallService : Service() {
     companion object {
         private const val CHANNEL = "outbound-call"
         private const val NOTIFICATION = 4106
+        private const val BEGIN = "begin"
         private const val TAKE_OVER = "take-over"
         private const val DISMISS = "dismiss"
         private const val TELL = "tell"
         private const val KEEP = "keep"
+        private const val START_ERRAND = "start-errand"
+        private const val TELL_ERRAND = "tell-errand"
+        private const val DROP_ERRAND = "drop-errand"
         private const val READY_MS = 15_000L
         private const val REPORT_MS = 16_000L
         private const val KEPT_MS = 60 * 60_000L
         private const val QUIET_MS = 8_000L
         /** About four seconds of sound that the network did not take. */
         private const val MAX_UNSENT = 256_000L
+        /** A picture is most of that alone. */
+        private const val MAX_UNSENT_WITH_PICTURES = 768_000L
+        private const val LOOK_MS = 3_000L
+        private const val MAX_KEPT = 6
         /** A gap this long means that the AI is not speaking. */
         private const val PAUSE_FRAMES = 8
         /** How loud the AI stays while it is not clear whether somebody cuts in. */
@@ -107,6 +147,25 @@ class OutboundCallService : Service() {
             state.value = OutboundCall(task)
             context.startForegroundService(Intent(context, OutboundCallService::class.java))
         }
+
+        /** With a tap of the owner on a call that is going on. The system may refuse this while no page of the app is open. */
+        internal fun start(context: Context, task: OutboundTask) {
+            state.value = OutboundCall(task)
+            context.startForegroundService(Intent(context, OutboundCallService::class.java).setAction(BEGIN))
+        }
+
+        /** Something has to be set right on the page first. */
+        internal fun offer(task: OutboundTask) {
+            current?.run {
+                // Otherwise the end of the last result would end this call as well.
+                work?.cancel()
+                kept.clear()
+            }
+            state.value = OutboundCall(task)
+        }
+
+        /** Forgets the call, also one that never got started. */
+        internal fun drop() { current?.dismiss() ?: run { state.value = null } }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -118,6 +177,11 @@ class OutboundCallService : Service() {
     private var work: Job? = null
     private var talk: Talk? = null
     private var looking: Job? = null
+    private var doing: Job? = null
+    private var eyes: Job? = null
+    private var view: ByteArray? = null
+    /** Pictures of the call that the owner keeps. They are gone with the result. */
+    internal val kept = mutableListOf<ByteArray>()
     private var awake: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?) = null
@@ -125,7 +189,7 @@ class OutboundCallService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         current = this
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, tr("代打电话", "Calls by the AI"), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL, tr("通话助手", "Call assistant"), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 enableVibration(true)
             },
@@ -133,11 +197,22 @@ class OutboundCallService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION, notification(false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(NOTIFICATION, notification(false))
         when (intent?.action) {
+            BEGIN -> {
+                work?.cancel()
+                kept.clear()
+                begin()
+            }
             TAKE_OVER -> takeOver()
             DISMISS -> dismiss()
             TELL -> answerLookup(tell = true)
             KEEP -> answerLookup(tell = false)
-            else -> if (state.value == null) dismiss() else work?.cancel()
+            START_ERRAND -> startErrand()
+            TELL_ERRAND -> answerErrand(tell = true)
+            DROP_ERRAND -> answerErrand(tell = false)
+            else -> if (state.value == null) dismiss() else {
+                work?.cancel()
+                kept.clear()
+            }
         }
         return START_NOT_STICKY
     }
@@ -146,8 +221,9 @@ class OutboundCallService : Service() {
         val before = state.value ?: return
         val after = before.change()
         state.value = after
-        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused || before.lookup != after.lookup || before.unheard != after.unheard) {
-            val found = after.lookup?.answer != null && before.lookup != after.lookup
+        if (before.phase != after.phase || before.reason != after.reason || before.paused != after.paused || before.lookup != after.lookup || before.errand != after.errand || before.unheard != after.unheard) {
+            val found = (after.lookup?.answer != null && before.lookup != after.lookup) ||
+                (before.errand != after.errand && after.errand?.run { !started || answer != null || reason != null } == true)
             val unheard = after.unheard && !before.unheard
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = found || unheard || (after.reason != null && after.reason != "taken")))
         }
@@ -158,16 +234,18 @@ class OutboundCallService : Service() {
         fun page(action: String?) = PendingIntent.getActivity(this, if (action == null) 0 else 1, OutboundCallPage.intent(this, action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun order(action: String, code: Int) = PendingIntent.getService(this, code, Intent(this, OutboundCallService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val reason = now?.reason?.let { outboundReason(this, it) }
+        val listens = now?.task?.listen == true
         val (title, text) = when (now?.phase) {
             null, OutboundPhase.WAITING -> (reason ?: tr("等你接通电话", "Waiting for your call")) to
-                tr("对方同意后，点「开始代聊」", "Once they agree, tap “Let the AI talk”")
+                if (listens) tr("对方同意后，点「开始旁听」", "Once they agree, tap “Let the AI listen”") else tr("对方同意后，点「开始代聊」", "Once they agree, tap “Let the AI talk”")
             OutboundPhase.CONNECTING -> tr("AI 正在接入", "The AI is joining") to tr("请等一下", "One moment")
-            OutboundPhase.TALKING -> now.lookup?.answer?.let { tr("查到了，要告诉对方吗？", "Found. May the AI tell them?") to it } ?: when {
+            OutboundPhase.TALKING -> now.lookup?.answer?.let { (if (listens) tr("查到了", "Found") else tr("查到了，要告诉对方吗？", "Found. May the AI tell them?")) to it } ?: now.errand?.let(::errandNotice) ?: when {
                 now.paused -> tr("AI 已暂停", "The AI is paused") to now.task.goal
                 now.unheard -> tr("对方可能听不到 AI", "They may not hear the AI") to tr("对方一直没有回应。你可以直接问一句，或者点「我来接」", "No answer so far. Ask them yourself, or take over")
+                listens -> tr("AI 正在旁听", "The AI is listening") to now.task.goal
                 else -> tr("AI 正在代聊", "The AI is on the call") to now.task.goal
             }
-            else -> reason.orEmpty() to tr("点开看结果", "Tap to see the result")
+            else -> now.errand?.let(::errandNotice) ?: (reason.orEmpty() to tr("点开看结果", "Tap to see the result"))
         }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.sym_action_call).setOngoing(true)
             .setOnlyAlertOnce(!alert).setContentTitle(title).setContentText(text).setContentIntent(page(null))
@@ -176,20 +254,36 @@ class OutboundCallService : Service() {
         }
         when (now?.phase) {
             null, OutboundPhase.WAITING -> {
-                add(tr("开始代聊", "Let the AI talk"), page(OutboundCallPage.BEGIN))
+                add(if (listens) tr("开始旁听", "Let the AI listen") else tr("开始代聊", "Let the AI talk"), page(OutboundCallPage.BEGIN))
                 add(tr("取消", "Cancel"), order(DISMISS, 2))
             }
             OutboundPhase.CONNECTING, OutboundPhase.TALKING -> {
                 if (now.lookup?.answer != null) {
                     builder.setStyle(Notification.BigTextStyle().bigText(text))
-                    add(tr("告诉对方", "Tell them"), order(TELL, 4), unlocked = true)
-                    add(tr("先不说", "Not now"), order(KEEP, 5))
+                    if (!listens) add(tr("告诉对方", "Tell them"), order(TELL, 4), unlocked = true)
+                    add(if (listens) tr("知道了", "OK") else tr("先不说", "Not now"), order(KEEP, 5))
+                } else if (now.errand?.started == false) {
+                    builder.setStyle(Notification.BigTextStyle().bigText(text))
+                    add(tr("去办", "Do it"), order(START_ERRAND, 6), unlocked = true)
+                    add(tr("不用", "No"), order(DROP_ERRAND, 7))
+                } else if (now.errand?.answer != null) {
+                    builder.setStyle(Notification.BigTextStyle().bigText(text))
+                    if (!listens) add(tr("告诉对方", "Tell them"), order(TELL_ERRAND, 8), unlocked = true)
+                    add(if (listens) tr("知道了", "OK") else tr("先不说", "Not now"), order(DROP_ERRAND, 7))
                 }
-                add(tr("我来接", "Take over"), order(TAKE_OVER, 3))
+                add(if (listens) tr("结束旁听", "Stop listening") else tr("我来接", "Take over"), order(TAKE_OVER, 3))
             }
             else -> add(tr("关闭", "Close"), order(DISMISS, 2))
         }
         return builder.build()
+    }
+
+    /** While the bot is at it there is nothing to say. */
+    private fun errandNotice(errand: OutboundErrand): Pair<String, String>? = when {
+        !errand.started -> tr("要让助手去办吗？", "Shall your bot do this?") to errand.text
+        errand.answer != null -> (if (errand.look) tr("助手查到了", "Your bot found this") else tr("助手办完了", "Your bot is done")) to errand.answer
+        errand.reason != null -> outboundReason(this, errand.reason) to errand.text
+        else -> null
     }
 
     /** Says why nothing can start now, or null. */
@@ -203,7 +297,7 @@ class OutboundCallService : Service() {
         val now = state.value ?: return
         if (now.phase != OutboundPhase.WAITING || now.check?.running == true) return
         obstacle(now.task)?.let { reason -> return update { copy(reason = reason) } }
-        update { OutboundCall(task, OutboundPhase.CONNECTING, withOwner = withOwner) }
+        update { OutboundCall(task, OutboundPhase.CONNECTING, withOwner = withOwner, looks = looks, lines = lines, kept = kept) }
         val next = Talk(ShizukuCallAudio(this))
         talk = next
         work = scope.launch {
@@ -217,13 +311,14 @@ class OutboundCallService : Service() {
                     voices.await()
                 }
                 // Until here the call was left alone.
-                val overApp = next.sound.open(simOnly = now.task.number != null)
+                val overApp = next.sound.open(simOnly = now.task.number != null, listen = now.task.listen)
                 awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "alook:call").apply { stayAwake() }
                 next.start(overApp)
                 // Over the SIM card the loudspeaker would carry the AI into the call a second time.
                 val onLoudspeaker = Build.VERSION.SDK_INT >= 31 && audio.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
                 update { copy(phase = OutboundPhase.TALKING, overApp = overApp, aloud = overApp || !onLoudspeaker) }
                 tellOwnerWishes()
+                if (now.task.look && overApp) now.task.app?.let { look(next, it) }
             } catch (error: Exception) {
                 next.cut()
                 next.drop()
@@ -250,7 +345,7 @@ class OutboundCallService : Service() {
                 rest()
                 update { copy(phase = OutboundPhase.WAITING, reason = null) }
             }
-            OutboundPhase.TALKING -> leave("taken")
+            OutboundPhase.TALKING -> leave(if (state.value?.task?.listen == true) "stopped" else "taken")
             else -> Unit
         }
     }
@@ -260,6 +355,56 @@ class OutboundCallService : Service() {
         if (state.value?.phase != OutboundPhase.TALKING) return
         active.pause(paused)
         update { copy(paused = paused, speaking = false) }
+    }
+
+    /** The AI has listened so far. Now it speaks for the owner, and knows what was said. */
+    internal fun speakInstead(goal: String) {
+        val now = state.value ?: return
+        val before = talk ?: return
+        if (now.phase != OutboundPhase.TALKING || !now.task.listen || goal.isBlank()) return
+        talk = null
+        looking?.cancel()
+        closeEyes()
+        before.cut()
+        before.drop()
+        rest()
+        update { copy(task = task.speaking(goal, lines), phase = OutboundPhase.WAITING, looks = false, lookup = null) }
+        begin()
+    }
+
+    /** Typed while the AI listens. Only the owner reads the answer. */
+    internal fun ask(question: String) { question.trim().take(500).takeIf { it.isNotEmpty() }?.let { talk?.ask(it) } }
+
+    internal fun looks(on: Boolean) = update { copy(looks = on && !cannotLook) }
+
+    internal fun keepView() {
+        val picture = view ?: return
+        if (kept.size >= MAX_KEPT) return
+        kept += picture
+        update { copy(kept = this@OutboundCallService.kept.size) }
+    }
+
+    /** Shows the AI the window of the call, and nothing else of the screen. */
+    private fun look(active: Talk, app: String) {
+        eyes?.cancel()
+        eyes = scope.launch {
+            var shown: ByteArray? = null
+            while (talk === active) {
+                val next = if (state.value?.run { looks && !paused } == true) callView(app) else null
+                if (next == null) {
+                    if (shown != null) active.blind()
+                    shown = null
+                } else if (looksNew(shown, next.grey) && active.see(next.jpeg)) shown = next.grey
+                view = next?.jpeg
+                update { copy(sees = next != null) }
+                delay(LOOK_MS)
+            }
+        }
+    }
+
+    private fun closeEyes() {
+        eyes?.cancel()
+        view = null
     }
 
     internal fun microphone(on: Boolean) = wish { copy(microphone = on) }
@@ -279,20 +424,22 @@ class OutboundCallService : Service() {
         scope.launch(orders) { active.sound.owner(toOther = now.microphone, toAi = now.withOwner, hearsAi = now.aloud) }
     }
 
-    /** The owner asked for it on the call. */
-    private fun look(question: String) {
+    /** The owner asked for it on the call, or the other person did. */
+    private fun look(question: String, byOther: Boolean) {
         val active = talk ?: return
         val task = state.value?.task ?: return
         looking?.cancel()
-        update { copy(lookup = OutboundLookup(question)) }
+        update { copy(lookup = OutboundLookup(question, byOther)) }
         looking = scope.launch {
             val found = try {
-                OutboundLookup(question, answer = withContext(Dispatchers.IO) { lookUp(this@OutboundCallService, task, question) }.ifEmpty { error("lookup_failed") })
+                OutboundLookup(question, byOther, answer = withContext(Dispatchers.IO) { lookUp(this@OutboundCallService, task, question, byOther) }.ifEmpty { error("lookup_failed") })
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 active.found("")
-                OutboundLookup(question, reason = error.message ?: "lookup_failed")
+                OutboundLookup(question, byOther, reason = error.message ?: "lookup_failed")
             }
+            // Only the owner reads it, so there is nothing to allow.
+            if (task.listen) found.answer?.let(active::found)
             update { copy(lookup = found) }
         }
     }
@@ -302,8 +449,45 @@ class OutboundCallService : Service() {
         val lookup = state.value?.lookup ?: return
         if (tell && lookup.answer == null) return
         looking?.cancel()
-        if (lookup.reason == null) talk?.found(if (tell) lookup.answer.orEmpty() else "")
+        if (lookup.reason == null && state.value?.task?.listen == false) talk?.found(if (tell) lookup.answer.orEmpty() else "")
         update { copy(lookup = null) }
+    }
+
+    /** Looking is safe but knows little. With the owner's tap the bot looks again with everything it has. */
+    internal fun lookWithAllTools() {
+        val lookup = state.value?.lookup ?: return
+        looking?.cancel()
+        update { copy(lookup = null, errand = OutboundErrand(lookup.question, look = true, byOther = lookup.byOther)) }
+        startErrand()
+    }
+
+    /** Only the owner's tap gets here. */
+    internal fun startErrand() {
+        val now = state.value ?: return
+        val errand = now.errand?.takeUnless { it.started }?.copy(started = true) ?: return
+        doing?.cancel()
+        update { copy(errand = errand) }
+        doing = scope.launch {
+            val done = try {
+                errand.copy(answer = askInChat(this@OutboundCallService, now.task, errand))
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                errand.copy(reason = error.message ?: "errand_failed")
+            }
+            if (state.value?.task?.listen == true) done.answer?.let { talk?.found(it) }
+            update { copy(errand = done) }
+        }
+    }
+
+    /** What has started goes on in the chat. Here the owner only stops waiting for it. */
+    internal fun answerErrand(tell: Boolean) {
+        val now = state.value ?: return
+        val errand = now.errand ?: return
+        if (tell && errand.answer == null) return
+        doing?.cancel()
+        if (tell) talk?.found(errand.answer.orEmpty())
+        else if (errand.look && now.lookup == null && !now.task.listen) talk?.found("")
+        update { copy(errand = null) }
     }
 
     /** The AI is off the call from the first line on. What follows is only the result. */
@@ -311,8 +495,9 @@ class OutboundCallService : Service() {
         val ended = talk ?: return
         talk = null
         looking?.cancel()
+        closeEyes()
         ended.cut()
-        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, unheard = false, lookup = null) }
+        update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, unheard = false, sees = false, lookup = null) }
         work = scope.launch {
             val report = try {
                 withTimeoutOrNull(REPORT_MS) {
@@ -400,6 +585,8 @@ class OutboundCallService : Service() {
             it.drop()
         }
         talk = null
+        closeEyes()
+        kept.clear()
         rest()
         state.value = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -454,9 +641,15 @@ class OutboundCallService : Service() {
 
         fun start(overApp: Boolean) {
             open = true
-            player = if (Build.VERSION.SDK_INT >= 31) CallPlayer(this@OutboundCallService, audio, playsOther = overApp) else null
+            if (!task.listen) play(playsOther = overApp)
             Thread(::hear, "call-hear").start()
-            Thread(::speak, "call-speak").start()
+            if (!task.listen) Thread(::speak, "call-speak").start()
+        }
+
+        private fun play(playsOther: Boolean) {
+            if (Build.VERSION.SDK_INT < 31) return
+            player = CallPlayer(this@OutboundCallService, audio, playsOther)
+            if (!open) player?.close()
         }
 
         private fun hear() {
@@ -476,6 +669,7 @@ class OutboundCallService : Service() {
                     checkedAt = now
                     val quiet = now - soundAt > QUIET_MS
                     val silenced = sound.microphoneSilenced()
+                    if (task.listen && player == null && sound.playsHere()) play(playsOther = true)
                     main.post { if (talk === this && state.value?.let { it.quiet != quiet || it.microphoneSilenced != silenced } == true) update { copy(quiet = quiet, microphoneSilenced = silenced) } }
                 }
                 if (last != null) continue
@@ -489,7 +683,7 @@ class OutboundCallService : Service() {
                     }
                 }
                 val line = socket ?: return
-                if (line.queueSize() > MAX_UNSENT || !line.send((if (paused) silence else frame).toByteString())) return lose("network")
+                if (line.queueSize() > (if (task.look) MAX_UNSENT_WITH_PICTURES else MAX_UNSENT) || !line.send((if (paused) silence else frame).toByteString())) return lose("network")
             }
         }
 
@@ -531,6 +725,18 @@ class OutboundCallService : Service() {
             socket?.send(JSONObject().put("type", "pause").put("on", on).toString())
         }
 
+        fun ask(question: String) {
+            if (socket?.send(JSONObject().put("type", "say").put("text", question).toString()) == true) show(OutboundLine(OutboundSpeaker.OWNER, question))
+        }
+
+        /** Sound comes first. False when there is still too much of it waiting. */
+        fun see(picture: ByteArray): Boolean {
+            val line = socket?.takeIf { it.queueSize() < MAX_UNSENT / 4 } ?: return false
+            return line.send(JSONObject().put("type", "frame").put("picture", Base64.encodeToString(picture, Base64.NO_WRAP)).toString())
+        }
+
+        fun blind() { socket?.send(JSONObject().put("type", "blind").toString()) }
+
         fun found(text: String) { socket?.send(JSONObject().put("type", "found").put("text", text.take(2_000)).toString()) }
 
         private fun lose(reason: String) { main.post { if (talk === this) leave(reason) } }
@@ -552,7 +758,7 @@ class OutboundCallService : Service() {
         fun drop() { socket?.close(1000, null) }
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            webSocket.send(JSONObject().put("type", "start").put("language", if (task.english) "en-US" else "zh-CN").put("history", org.json.JSONArray()).put("voices", true).toString())
+            webSocket.send(JSONObject().put("type", "start").put("language", if (task.english) "en-US" else "zh-CN").put("history", org.json.JSONArray()).put("voices", true).put("tasks", true).toString())
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -565,7 +771,7 @@ class OutboundCallService : Service() {
             val message = runCatching { JSONObject(text) }.getOrNull() ?: return
             when (message.optString("type")) {
                 // A server that does not know phone calls would let the ordinary chat voice speak to a stranger.
-                "ready" -> if (message.optBoolean("phone")) ready.complete(Unit) else ready.completeExceptionally(IllegalStateException("server_old"))
+                "ready" -> if (message.optBoolean("phone") && (!task.listen || message.optBoolean("listens"))) ready.complete(Unit) else ready.completeExceptionally(IllegalStateException("server_old"))
                 "hold" -> courtesy.hold()
                 "go_on" -> courtesy.goOn()
                 "clear" -> {
@@ -575,12 +781,20 @@ class OutboundCallService : Service() {
                 }
                 "asked" -> show(OutboundLine(if (message.optBoolean("owner")) OutboundSpeaker.OWNER else OutboundSpeaker.THEM, message.optString("text")))
                 "quick" -> show(OutboundLine(OutboundSpeaker.AI, message.optString("text")))
+                "note" -> show(OutboundLine(OutboundSpeaker.AI, message.optString("text")))
+                "unseen" -> main.post { if (talk === this) update { copy(looks = false, cannotLook = true) } }
                 "unheard" -> main.post { if (talk === this) update { copy(unheard = true) } }
-                "lookup" -> message.optString("text").takeIf { it.isNotBlank() }?.let { question -> main.post { if (talk === this) look(question) } }
+                "lookup" -> message.optString("text").takeIf { it.isNotBlank() }?.let { question ->
+                    val byOther = message.optBoolean("other")
+                    main.post { if (talk === this) look(question, byOther) }
+                }
+                "task" -> message.optString("text").takeIf { it.isNotBlank() }?.let { text -> main.post { if (talk === this) update { copy(errand = errand.plusTask(text)) } } }
                 "over" -> {
                     val reason = message.optString("reason", "lost")
                     if (!ready.isCompleted) ready.completeExceptionally(IllegalStateException("lost"))
                     last = reason
+                    // Otherwise the last line is played first.
+                    if (task.listen) lose(reason)
                 }
                 "report" -> report.complete(message.optJSONObject("report")?.let { runCatching { OutboundReport.from(it) }.getOrNull() })
             }
