@@ -2,6 +2,19 @@ import { CALL_SAMPLE_RATE } from "@alook/shared/call-live"
 
 const START_DELAY_S = 0.06
 const REPORT_INTERVAL_MS = 200
+/** Louder than a quiet room, as the mean of 16-bit samples. */
+const VOICE_LEVEL = 500
+/** So many of the last pieces of the microphone's sound, 80 ms each, make a voice; after so many quiet ones it is over. */
+const VOICED_OF = [3, 4] as const
+const QUIET_AFTER = 5
+/** By then the model has stopped if it was spoken to. What is still heard is a television or the street, and stays unheeded until it is over. */
+const LOWERED_AT_MOST = 25
+/** How loud the call stays while the caller speaks. Not silent: a “嗯” does not end a line, and the model needs a second to tell. */
+const LOWERED = 0.2
+const TURN_DOWN_S = 0.03
+const TURN_UP_S = 0.15
+
+const isVoice = (sound: Int16Array) => sound.reduce((sum, sample) => sum + Math.abs(sample), 0) > VOICE_LEVEL * sound.length
 
 export type CallAudioEvents = {
   onSound: (sound: ArrayBuffer) => void
@@ -29,6 +42,8 @@ type Piece = { parts: Part[]; finished: boolean }
 /** The microphone and the loudspeaker of a call, in one place so the browser can cancel the echo between them. */
 export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio> {
   const context = new AudioContext({ latencyHint: "interactive" })
+  const loudness = new GainNode(context)
+  loudness.connect(context.destination)
   let recorder: AudioWorkletNode
   try {
     await context.audioWorklet.addModule("/call-microphone.js")
@@ -45,7 +60,23 @@ export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio>
   let nextAt = 0
   let playing = false
   const pieces = new Map<number, Piece>()
-  recorder.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => { events.onSound(muted ? new ArrayBuffer(data.byteLength) : data) }
+  let heard: boolean[] = []
+  let lowered = false
+  /** For how many pieces there has been a voice. */
+  let voicedFor = 0
+  /** The caller is never talked over, even before the model has noticed that they speak. */
+  function lower(voiced: boolean) {
+    heard = [...heard, voiced].slice(-QUIET_AFTER)
+    voicedFor = heard.includes(true) ? voicedFor + 1 : 0
+    const next = voicedFor <= LOWERED_AT_MOST && (lowered ? voicedFor > 0 : playing && heard.slice(-VOICED_OF[1]).filter(Boolean).length >= VOICED_OF[0])
+    if (next === lowered) return
+    lowered = next
+    loudness.gain.setTargetAtTime(next ? LOWERED : 1, context.currentTime, next ? TURN_DOWN_S : TURN_UP_S)
+  }
+  recorder.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+    lower(!muted && isVoice(new Int16Array(data)))
+    events.onSound(muted ? new ArrayBuffer(data.byteLength) : data)
+  }
 
   const playedMs = ({ parts }: Piece) => 1_000 * parts.reduce((total, { startsAt, seconds }) => total + Math.max(0, Math.min(seconds, context.currentTime - startsAt)), 0)
 
@@ -85,7 +116,7 @@ export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio>
       const channel = buffer.getChannelData(0)
       for (let index = 0; index < samples.length; index += 1) channel[index] = samples[index]! / 32_768
       const source = new AudioBufferSourceNode(context, { buffer })
-      source.connect(context.destination)
+      source.connect(loudness)
       source.onended = check
       const startsAt = nextAt > context.currentTime ? nextAt : context.currentTime + START_DELAY_S
       source.start(startsAt)

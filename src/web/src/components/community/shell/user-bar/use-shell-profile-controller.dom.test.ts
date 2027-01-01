@@ -213,6 +213,23 @@ describe("useShellProfileController", () => {
     expect(hook.current.editingProfile).toBe(false)
   })
 
+  it("keeps the bot while its activity log slides out and drops it only once closed", async () => {
+    const hook = await renderController()
+    const bot = { id: "bot1", name: "Ren", image: null }
+    expect(hook.current.botActivity).toBeNull()
+    await act(async () => hook.current.openBotActivity(bot))
+    expect(hook.current.botActivity).toEqual({ bot, open: true })
+    await act(async () => hook.current.closeBotActivity())
+    expect(hook.current.botActivity).toEqual({ bot, open: false })
+    await act(async () => hook.current.openBotActivity(bot))
+    await act(async () => hook.current.clearClosedBotActivity())
+    expect(hook.current.botActivity).toEqual({ bot, open: true })
+    await act(async () => hook.current.closeBotActivity())
+    await act(async () => hook.current.clearClosedBotActivity())
+    expect(hook.current.botActivity).toBeNull()
+    expect(hook.router.push).not.toHaveBeenCalled()
+  })
+
   it("ignores arbitrary billing return values", async () => {
     mocks.search = "billing=success"
     const hook = await renderController()

@@ -7,6 +7,7 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.Surface
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,8 @@ internal class ShizukuCallAudio(context: Context) {
     /** Whether the owner hears the other person only when this app plays them. */
     fun playsHere(): Boolean = runCatching { service?.playsHere() }.getOrNull() == true
     fun microphoneSilenced(): Boolean = runCatching { service?.microphoneSilenced() }.getOrNull() == true
+
+    suspend fun copyScreen(surface: Surface, width: Int, height: Int) = withContext(Dispatchers.IO) { checkNotNull(service).copyScreen(owner, surface, width, height) }
 
     fun close() {
         runCatching { service?.close() }

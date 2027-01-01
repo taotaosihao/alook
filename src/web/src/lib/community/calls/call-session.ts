@@ -1,3 +1,4 @@
+import { CallLines, type CallLine } from "./call-lines"
 import type { CallSpeech, CallSpeechError, CallSpeechEvents } from "./call-speech"
 import type { CallTurn } from "@alook/shared/call-quick"
 import { speechLanguage, splitSpeech, takeSentences, toSpokenText, type CallLanguage } from "@alook/shared/call-text"
@@ -33,9 +34,11 @@ export type CallState = {
   seconds: number
   hearing: string
   said: string
-  /** The instant answer. The bot may add to it or correct it in `reply`. */
+  /** The instant answer. The bot may add to it or correct it. */
   quick: string
-  reply: string
+  lines: readonly CallLine[]
+  /** No Alook in this call: what is heard are the words of the bot itself. */
+  direct: boolean
   error: CallSpeechError | null
   sendFailed: boolean
   /** The caller can talk over the bot. */
@@ -45,7 +48,7 @@ export type CallState = {
 }
 
 export const initialCallState: CallState = {
-  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false, duplex: false, tasks: null,
+  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", lines: [], direct: false, error: null, sendFailed: false, duplex: false, tasks: null,
 }
 
 type CallOptions = {
@@ -62,6 +65,7 @@ type CallOptions = {
   heardReplies?: readonly string[]
   seconds?: number
   muted?: boolean
+  lines?: readonly CallLine[]
 }
 
 /** One thing the caller said, while its instant answer is being written. */
@@ -78,6 +82,7 @@ export class CallSession {
   /** Whether the last thing said got an instant answer. */
   private quickAnswers: boolean
   private moreWritten: (() => void) | null = null
+  private readonly lines: CallLines
   private readonly speech: CallSpeech
   private readonly clock: ReturnType<typeof setInterval>
   private buffer = ""
@@ -92,7 +97,8 @@ export class CallSession {
   constructor(private readonly options: CallOptions) {
     this.history = [...options.history ?? []]
     this.heardReplies = new Set(options.heardReplies)
-    this.state = { ...initialCallState, seconds: options.seconds ?? 0, muted: options.muted ?? false }
+    this.lines = new CallLines(options.lines)
+    this.state = { ...initialCallState, seconds: options.seconds ?? 0, muted: options.muted ?? false, lines: options.lines ?? [], direct: true }
     this.quickAnswers = options.quick !== undefined
     this.speech = options.createSpeech({
       onListening: () => {
@@ -164,7 +170,7 @@ export class CallSession {
   say(text: string) {
     const said = text.trim()
     if (!said || this.ended) return
-    this.update({ said, quick: "", reply: "", waiting: true, sendFailed: false })
+    this.update({ said, quick: "", lines: this.lines.asked(said), waiting: true, sendFailed: false })
     if (this.options.quick) void this.answerQuickly(said, this.options.quick)
     else this.deliver(said, "")
   }
@@ -193,7 +199,7 @@ export class CallSession {
         if (turn.stop.signal.aborted) break
         turn.answer += text
         turn.unread += text
-        if (this.state.said === said) this.update({ quick: turn.answer })
+        if (this.state.said === said) this.update({ quick: turn.answer, lines: this.lines.saying(turn.answer) })
         this.moreWritten?.()
         void this.read()
       }
@@ -203,6 +209,7 @@ export class CallSession {
     clearTimeout(limit)
     turn.writing = false
     if (turn.takenBack) return
+    this.lines.said()
     this.quickAnswers = turn.answer !== ""
     this.deliver(said, turn.answer.trim())
     if (this.turn !== turn) return
@@ -218,7 +225,7 @@ export class CallSession {
       this.heardReplies.add(id)
       this.replies.push(text)
       this.remember("assistant", text)
-      this.update({ waiting: this.turn?.writing === true, reply: text })
+      this.update({ waiting: this.turn?.writing === true, lines: this.lines.said(text) })
     }
     void this.read()
   }
@@ -280,7 +287,7 @@ export class CallSession {
     turn.takenBack = true
     turn.stop.abort()
     this.buffer = `${turn.said} ${this.buffer}`.trim()
-    this.update({ said: "", quick: "", waiting: false })
+    this.update({ said: "", quick: "", lines: this.lines.takeBack(), waiting: false })
   }
 
   private hasUnread() {

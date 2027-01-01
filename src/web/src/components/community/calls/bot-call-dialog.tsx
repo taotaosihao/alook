@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState, type SubmitEvent } from "react"
 import { Hand, Maximize2, Mic, MicOff, Minimize2, MonitorUp, PhoneOff, SwitchCamera, Video, VideoOff } from "lucide-react"
+import { AlookLogoMark } from "@/components/brand/alook-logo-mark"
 import { ArrowUp } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
@@ -21,6 +22,7 @@ import { getNativeDesktopPlatform } from "@/lib/desktop-chrome/tauri-chrome-adap
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Avatar } from "../community-avatar"
+import { CallTranscript } from "./call-transcript"
 
 function formatDuration(seconds: number) {
   const pad = (value: number) => String(value).padStart(2, "0")
@@ -31,11 +33,11 @@ function formatDuration(seconds: number) {
 
 const noChats: readonly CallChat[] = []
 const errorKeys = { denied: "call.micDenied", network: "call.speechNetwork", unavailable: "call.speechUnavailable" } as const
-const controlSize = "size-11 rounded-full sm:size-14 [&_svg]:size-5"
+const controlSize = "size-11 shrink-0 rounded-full [&_svg]:size-5"
 const smallControl = "size-11 shrink-0 rounded-full sm:size-8"
 
-/** A window over the pages. They stay usable, and it can be moved or made small. */
-export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChats, small, onSmall, onSend, onEnd }: {
+/** A window over the pages. They stay usable, and it can be moved or made small. Alook speaks in it, and the bot of the call gets what Alook passes on. Without Alook it is the bot that speaks. */
+export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChats, small, onSmall, onSend, onOpenChat, onEnd }: {
   dm: DM
   mode: CallMode
   messages: readonly CallMessage[]
@@ -46,6 +48,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
   small: boolean
   onSmall: (small: boolean) => void
   onSend: (bot: string, content: string, attachments: SendAttachment[] | undefined) => Promise<{ id: string; seq: number } | null>
+  onOpenChat: (bot: string) => void
   onEnd: () => void
 }) {
   const t = useT()
@@ -67,15 +70,15 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
   const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, botName: dm.name, history, replies, chats, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage: onSend })
   const speaking = state.phase === "speaking"
   const working = (state.tasks ?? []).filter(({ done }) => !done)
-  const caller = state.tasks ? t("call.assistant") : dm.name
+  const voice = state.direct ? dm.name : t("call.assistant")
   const speechError = state.error === "unavailable" && getNativeDesktopPlatform() === "macos"
     ? t("call.checkDictation")
     : state.error && t(errorKeys[state.error])
   const canShareScreen = hoverCapable && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia)
   const cameraOn = source === "camera" || waitingForCamera
   const status = waitingForCamera ? t("call.startingCamera")
-    : speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: caller })
-    : state.waiting && !state.quick ? t("call.waiting", { name: caller })
+    : speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: voice })
+    : state.waiting && !state.quick ? t("call.waiting", { name: voice })
     : state.phase === "typing" ? t("call.typing")
     : state.muted ? t("call.muted")
     : state.waiting && isWorking ? t("call.thinkingOn", { name: dm.name })
@@ -88,8 +91,11 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
     setDraft("")
   }
 
-  const timer = <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-label={t("call.duration")} role="timer">{formatDuration(state.seconds)}</span>
-  const problem = speechError || (state.sendFailed && t("call.sendFailed")) || (failed && t(failed === "screen" ? "call.screenFailed" : "call.cameraFailed"))
+  const shareFailed = failed && t(failed === "screen" ? "call.screenFailed" : "call.cameraFailed")
+  const notSent = state.sendFailed && t("call.sendFailed")
+  const problem = small && (speechError || notSent || shareFailed)
+  const took = (since: number) => formatDuration(state.seconds - since)
+  const second = problem || (small && state.phase === "listening" && working[0] ? t("call.taskOpen", { name: working[0].bot.name, time: took(working[0].since) }) : status)
   const microphone = (
     <IconButton
       type="button"
@@ -112,8 +118,8 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          "pointer-events-auto flex max-h-full max-w-full flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
-          small ? "w-80 gap-2 p-2" : "h-144 w-md p-2",
+          "pointer-events-auto flex max-h-full max-w-full flex-col gap-2 overflow-hidden rounded-xl bg-popover p-2 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+          small ? "w-80" : "h-144 w-96 max-sm:size-full",
         )}
         data-testid="bot-call"
         data-phase={state.phase}
@@ -123,14 +129,16 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
           onSmall(true)
         }}
       >
-        <header {...handle} className={cn("flex min-w-0 shrink-0 cursor-grab touch-none items-center gap-2 select-none active:cursor-grabbing", !small && "py-1 pl-2")}>
-          {small && <Avatar label={dm.avatar} seed={dm.userId} size={32} ringColor="var(--popover)" />}
-          <div className={cn("flex min-w-0 flex-1", small ? "flex-col" : "items-center justify-between gap-2")}>
+        <header {...handle} className="flex min-w-0 shrink-0 cursor-grab touch-none items-center gap-2 select-none active:cursor-grabbing">
+          <span className={cn("shrink-0", state.direct ? "rounded-full" : "rounded-lg", speaking && "ring-2 ring-ring/50 motion-safe:animate-pulse")}>
+            {state.direct ? <Avatar label={dm.avatar} seed={dm.userId} size={32} ringColor="var(--popover)" /> : <AlookLogoMark className="size-8" />}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 id={titleId} className="truncate font-heading text-base leading-snug font-medium">{dm.name}</h2>
-              {small && timer}
+              <h2 id={titleId} className="truncate font-heading text-base leading-snug font-medium">{voice}</h2>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-label={t("call.duration")} role="timer">{formatDuration(state.seconds)}</span>
             </div>
-            {small ? <p role={problem ? "alert" : "status"} className={cn("truncate text-xs", problem ? "text-destructive" : "text-muted-foreground")}>{problem || (state.phase === "listening" && working.length > 0 ? t("call.taskOpen", { name: working[0]!.bot.name, time: formatDuration(state.seconds - working[0]!.since) }) : status)}</p> : timer}
+            <p role={problem ? "alert" : "status"} className={cn("truncate text-xs", problem ? "text-destructive" : "text-muted-foreground")}>{second}</p>
           </div>
           {small && microphone}
           <IconButton type="button" variant="ghost" className={smallControl} tooltip={t(small ? "call.expand" : "call.shrink")} onClick={() => { onSmall(!small) }}>
@@ -143,57 +151,57 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
           )}
         </header>
 
-        <div className={cn("relative min-h-0 overflow-hidden rounded-xl @container-size", small ? (source ? "h-32 bg-muted" : "hidden") : "mx-2 flex-1", !small && source && "min-h-[min(6rem,20%)] bg-muted")}>
+        <div className={cn("relative shrink-0 overflow-hidden rounded-lg bg-muted", !source ? "hidden" : small ? "h-32" : "h-2/5")}>
           <video
             ref={attach}
             autoPlay
             muted
             playsInline
             aria-label={t(source === "screen" ? "call.screenPreview" : "call.cameraPreview")}
-            className={cn("absolute inset-0 size-full object-contain", !source && "hidden", source === "camera" && facing === "user" && "-scale-x-100")}
+            className={cn("absolute inset-0 size-full object-contain", source === "camera" && facing === "user" && "-scale-x-100")}
           />
-          <div className={small ? "hidden" : source ? "absolute right-2 bottom-2" : "flex size-full items-center justify-center bg-muted [@container(height<3rem)]:hidden"}>
-            <div className={cn("rounded-full", !source && "size-[min(6rem,90cqh)] *:size-full!", speaking && "ring-4 ring-ring/50 motion-safe:animate-pulse")}>
-              <Avatar label={dm.avatar} seed={dm.userId} size={source ? 48 : 96} ringColor="var(--muted)" />
-            </div>
-          </div>
         </div>
 
         {!small && <>
-          <ScrollArea className="mx-2 min-h-0" contentClassName="flex flex-col gap-2 py-2">
-            <p role="status" className={cn("text-center text-sm font-medium", state.phase === "typing" && !state.waiting && "sr-only")}>{status}</p>
-            {(state.hearing || state.said) && (
-              <p className="line-clamp-2 text-center text-sm text-muted-foreground" data-testid="bot-call-said">{state.hearing || state.said}</p>
-            )}
-            {(state.quick || state.reply) && (
-              <div className="flex flex-col gap-2 rounded-lg bg-muted p-3 text-sm wrap-anywhere whitespace-pre-wrap">
-                {state.quick && <p className={cn(state.reply && "text-muted-foreground")} data-testid="bot-call-quick">{state.quick}</p>}
-                {state.reply && <p data-testid="bot-call-reply">{state.reply}</p>}
-              </div>
-            )}
-            {working.length > 0 && (
-              <ul className="flex flex-col gap-1" aria-label={t("call.tasks")}>
-                {working.map(({ id, bot, text, since }) => (
-                  <li key={id} className="flex min-w-0 gap-2 text-xs text-muted-foreground">
-                    <span className="shrink-0 tabular-nums">{t("call.taskOpen", { name: bot.name, time: formatDuration(state.seconds - since) })}</span>
-                    <span className="truncate">{text}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {source && <p className="text-center text-xs text-muted-foreground">{t("call.pictureHint")}</p>}
-            {failed && <p role="alert" className="text-center text-sm text-destructive">{t(failed === "screen" ? "call.screenFailed" : "call.cameraFailed")}</p>}
-            {state.sendFailed && <p role="alert" className="text-center text-sm text-destructive">{t("call.sendFailed")}</p>}
-            {speechError && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <p role="alert" className="text-center text-sm text-destructive">{speechError}</p>
-                <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={retryListening}>{t("call.retryMic")}</Button>
-              </div>
-            )}
-          </ScrollArea>
+          {source && <p className="shrink-0 px-2 text-xs text-muted-foreground">{t("call.pictureHint")}</p>}
+          {state.lines.length > 0 || state.hearing ? (
+            <CallTranscript lines={state.lines} hearing={state.hearing} voice={voice} onOpenChat={onOpenChat} />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-hidden p-4 text-center text-pretty">
+              {state.phase !== "connecting" && state.phase !== "typing" && <>
+                <p className="text-base">{t("call.hint")}</p>
+                <p className="text-muted-foreground">{t(state.direct ? "call.hintDirect" : "call.hintAlook", { name: dm.name })}</p>
+              </>}
+            </div>
+          )}
+
+          {working.length > 0 && (
+            <div className="shrink-0 border-t pt-2">
+              <ScrollArea viewportClassName="max-h-24" contentClassName="px-2">
+                <ul className="flex flex-col gap-2" aria-label={t("call.tasks")}>
+                  {working.map(({ id, bot, text, since }) => (
+                    <li key={id} className="flex min-w-0 items-center gap-2 text-xs">
+                      <Avatar label={bot.name.slice(0, 1)} seed={bot.id} size={20} ringColor="var(--popover)" />
+                      <span className="max-w-24 shrink-0 truncate font-medium">{bot.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground">{text}</span>
+                      <span className="shrink-0 text-muted-foreground tabular-nums">{took(since)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
+            </div>
+          )}
+          {shareFailed && <p role="alert" className="shrink-0 px-2 text-destructive">{shareFailed}</p>}
+          {notSent && <p role="alert" className="shrink-0 px-2 text-destructive">{notSent}</p>}
+          {speechError && (
+            <div className="flex shrink-0 items-center gap-2 px-2">
+              <p role="alert" className="min-w-0 flex-1 text-destructive">{speechError}</p>
+              <Button type="button" variant="outline" className="max-sm:min-h-11" onClick={retryListening}>{t("call.retryMic")}</Button>
+            </div>
+          )}
 
           {state.phase === "typing" && (
-            <form className="flex shrink-0 items-center gap-2 px-2 pb-2" onSubmit={submit}>
+            <form className="flex shrink-0 items-center gap-2" onSubmit={submit}>
               <Input
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -208,15 +216,11 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
             </form>
           )}
 
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-2 pb-2 sm:gap-4">
-            {speaking ? (
-              <IconButton type="button" variant="secondary" className={controlSize} tooltip={t("call.interrupt")} onClick={interrupt}>
-                <Hand aria-hidden="true" />
-              </IconButton>
-            ) : microphone}
+          <div className="flex shrink-0 items-center gap-2">
+            {microphone}
             <IconButton
               type="button"
-              variant="secondary"
+              variant={cameraOn ? "default" : "secondary"}
               className={controlSize}
               tooltip={t(cameraOn ? "call.cameraOff" : "call.cameraOn")}
               onClick={() => { if (cameraOn) stop(); else void start("camera") }}
@@ -239,7 +243,12 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
                 <MonitorUp aria-hidden="true" />
               </IconButton>
             )}
-            <Button type="button" variant="destructive" className="h-11 rounded-full sm:h-14 sm:px-4" onClick={onEnd}>
+            {speaking && (
+              <IconButton type="button" variant="outline" className={controlSize} tooltip={t("call.interrupt")} onClick={interrupt}>
+                <Hand aria-hidden="true" />
+              </IconButton>
+            )}
+            <Button type="button" variant="destructive" className="ml-auto h-11 rounded-full px-4" onClick={onEnd}>
               <PhoneOff aria-hidden="true" />
               {t("call.end")}
             </Button>

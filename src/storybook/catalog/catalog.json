@@ -2924,6 +2924,7 @@
       "candidates": [
         "CallMenu",
         "ChooseBot",
+        "Explained",
         "Meeting",
         "MenuItems"
       ],
@@ -2935,6 +2936,21 @@
         }
       ],
       "reason": "The signed-in module fixture renders the sidebar that holds this menu. Starting a call needs a microphone and a server."
+    },
+    {
+      "source": "src/web/src/components/community/calls/call-transcript.tsx",
+      "application": "Web",
+      "candidates": [
+        "CallTranscript"
+      ],
+      "kind": "direct",
+      "examples": [
+        {
+          "story": "web-business-bot-call--what-was-said",
+          "region": "What was said, a long result of a bot, and words still being heard"
+        }
+      ],
+      "reason": "The story mounts the component with every kind of line it can show."
     },
     {
       "source": "src/web/src/components/community/calls/choose-bot-dialog.tsx",
@@ -7651,6 +7667,7 @@
       "application": "Web",
       "candidates": [
         "AttachmentPreviewSheet",
+        "BotActivityModal",
         "DesktopLocalDaemonAutoRestart",
         "DesktopLocalDaemonAutoRestartLive",
         "ForwardedMessagesSheet",
@@ -12702,6 +12719,12 @@
       "id": "web-business-bot-call--video-call",
       "title": "Web/Business/Bot Call",
       "name": "Video Call",
+      "source": "src/storybook/stories/business/bot-call.stories.tsx"
+    },
+    {
+      "id": "web-business-bot-call--what-was-said",
+      "title": "Web/Business/Bot Call",
+      "name": "What Was Said",
       "source": "src/storybook/stories/business/bot-call.stories.tsx"
     },
     {

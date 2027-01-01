@@ -211,6 +211,7 @@ function ProfileCardShowcase({
             canMessage
             onMessage={fn()}
             onOpenOwnerProfile={fn()}
+            onViewBotActivity={fn()}
             secondaryCard={null}
             hiddenInServer
             maskedStatus={{ emoji: "🦥", text: "Chillin'" }}

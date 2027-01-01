@@ -14,7 +14,7 @@ class CallAppsTest {
     private val wechat = CallApp("com.tencent.mm")
 
     @Test fun keepsWhatTheOwnerChose() {
-        val apps = listOf(whatsapp, CallApp("com.android.contacts", on = false, talks = true, looks = false, facts = "车是蓝色"))
+        val apps = listOf(whatsapp, CallApp("com.android.contacts", on = false, talks = true, looks = false, facts = "车是蓝色", tape = CallTape.SCREEN))
         assertEquals(apps, CallApps.read(CallApps.write(apps)))
     }
 
@@ -30,7 +30,9 @@ class CallAppsTest {
     @Test fun changesOnlyWhatIsNamed() {
         assertEquals(whatsapp.copy(english = false), whatsapp.changed(JSONObject("""{"language":"zh"}""")))
         assertEquals(whatsapp.copy(talks = true, looks = false), whatsapp.changed(JSONObject("""{"mode":"talk","look":false}""")))
-        for (wrong in listOf("""{"mode":"hang up"}""", """{"language":"de"}""", """{"goal":"${"a".repeat(1_001)}"}"""))
+        assertEquals(whatsapp.copy(tape = CallTape.SOUND), whatsapp.changed(JSONObject("""{"record":"sound"}""")))
+        assertEquals(CallTape.SCREEN, whatsapp.copy(tape = CallTape.SCREEN).changed(JSONObject("""{"language":"zh"}""")).task().tape)
+        for (wrong in listOf("""{"mode":"hang up"}""", """{"language":"de"}""", """{"record":"always"}""", """{"goal":"${"a".repeat(1_001)}"}"""))
             assertThrows(IllegalArgumentException::class.java) { whatsapp.changed(JSONObject(wrong)) }
     }
 
@@ -48,7 +50,7 @@ class CallAppsTest {
     @Test fun takesProposalsFromTheBotAndNothingElse() {
         val current = listOf(whatsapp, wechat)
         val mark = "【电话7】"
-        val first = line(3, "$mark\n```json\n{\"app\":\"com.whatsapp\",\"on\":false,\"mode\":\"listen\",\"goal\":\"留意报价\",\"why\":\"你常和修车店视频\"}\n```")
+        val first = line(3, "$mark\n```json\n{\"app\":\"com.whatsapp\",\"on\":false,\"record\":\"screen\",\"mode\":\"listen\",\"goal\":\"留意报价\",\"why\":\"你常和修车店视频\"}\n```")
         val (one, done) = setupAnswer(listOf(line(1, "$mark {\"app\":\"com.tencent.mm\"}"), line(2, "$mark {\"app\":\"com.tencent.mm\"}", ScreenSpeaker.ME), first), 1, mark, current)
         assertEquals(listOf(CallProposal(whatsapp.copy(goal = "留意报价"), "你常和修车店视频")), one)
         assertFalse(done)
@@ -79,7 +81,7 @@ class CallAppsTest {
     }
 
     private val listening = OutboundCall(whatsapp.task(), OutboundPhase.TALKING, sees = true)
-    private fun strip(call: OutboundCall, note: String? = null, open: Boolean = false) = callStrip(chinese = true, call, note, open) { "原因 $it" }
+    private fun strip(call: OutboundCall, note: String? = null, open: Boolean = false, taping: Boolean = false) = callStrip(chinese = true, call, note, open, taping) { "原因 $it" }
 
     @Test fun showsOneThingAtATimeAndTroubleFirst() {
         val busy = listening.copy(lookup = OutboundLookup("上次多少钱", answer = "80 欧"), errand = OutboundErrand("加到日程"))
@@ -100,7 +102,31 @@ class CallAppsTest {
         assertEquals(listOf(StripAct.OK), strip(listening.copy(lookup = found)).acts)
         val talking = OutboundCall(OutboundTask(goal = "问修车"), OutboundPhase.TALKING, lookup = found)
         assertEquals(listOf(StripAct.TELL, StripAct.KEEP, StripAct.TAKE_OVER), strip(talking).acts)
+        assertEquals(listOf(StripAct.RETRY, StripAct.CLOSE, StripAct.STOP_TAPE), strip(listening.copy(phase = OutboundPhase.WAITING, reason = "lost"), taping = true).acts)
+        // The recording can be stopped on its own, and does not crowd the closed strip.
+        assertFalse(StripAct.STOP_TAPE in strip(listening, taping = true).acts)
+        assertEquals(listOf(StripAct.STOP_TAPE, StripAct.STOP), strip(listening, open = true, taping = true).acts.takeLast(2))
+        assertEquals(listOf(StripAct.TAKE_OVER, StripAct.STOP_TAPE), strip(talking.copy(lookup = null), open = true, taping = true).acts)
     }
+
+    @Test fun letsTheCallShowThroughUntilThereIsSomethingToRead() {
+        assertTrue(stripOpacity(reads = false) < stripOpacity(reads = true))
+        assertTrue(strip(listening).calm)
+        for (reads in listOf(strip(listening, note = "型号是 A12"), strip(listening.copy(quiet = true)), strip(listening.copy(lookup = OutboundLookup("多少钱", answer = "80 欧"))))) assertFalse(reads.text, reads.calm)
+        for (dark in listOf(true, false)) for (behind in listOf(0x000000, 0xffffff)) for (reads in listOf(true, false)) {
+            val palette = alookPaletteFor(dark)
+            val text = contrast(palette.foreground, over(palette.card, behind, stripOpacity(reads)))
+            assertTrue("dark=$dark behind=$behind reads=$reads: $text", text >= 4.5)
+        }
+    }
+
+    private fun part(color: Int, shift: Int) = color shr shift and 0xff
+    private fun over(top: Int, below: Int, opacity: Float) = listOf(16, 8, 0).fold(0) { all, shift -> all or ((part(top, shift) * opacity + part(below, shift) * (1 - opacity)).toInt() shl shift) }
+    private fun light(color: Int) = listOf(16 to 0.2126, 8 to 0.7152, 0 to 0.0722).sumOf { (shift, weight) ->
+        val value = part(color, shift) / 255.0
+        weight * if (value <= 0.03928) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
+    }
+    private fun contrast(one: Int, other: Int) = (maxOf(light(one), light(other)) + 0.05) / (minOf(light(one), light(other)) + 0.05)
 
     @Test fun tellsTheServerThatItOnlyListensAndLaterWhatWasSaid() {
         val listens = whatsapp.task()

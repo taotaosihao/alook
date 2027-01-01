@@ -4,7 +4,8 @@ import { z } from "zod"
 export const CALL_QUICK_MAX_PICTURES = 3
 export const CALL_QUICK_MAX_TURNS = 16
 export const CALL_QUICK_MAX_TEXT = 1_000
-const MAX_PICTURE_BASE64 = 200_000
+/** A sharp picture with much detail has about 250 KB. */
+const MAX_PICTURE_BASE64 = 400_000
 
 export const CallPictureSchema = z.string().max(MAX_PICTURE_BASE64).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/)
 

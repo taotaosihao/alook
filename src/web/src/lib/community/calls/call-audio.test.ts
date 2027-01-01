@@ -5,6 +5,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 it("closes the audio context when the microphone module fails to load", async () => {
   const close = vi.fn()
+  vi.stubGlobal("GainNode", class { connect = vi.fn() })
   vi.stubGlobal("AudioContext", class {
     audioWorklet = { addModule: () => Promise.reject(new Error("Module unavailable")) }
     close = close
@@ -12,4 +13,56 @@ it("closes the audio context when the microphone module fails to load", async ()
   await expect(openCallAudio({ onSound: vi.fn(), onPlaying: vi.fn(), onPlayed: vi.fn(), onSpoken: vi.fn() }))
     .rejects.toThrow("Module unavailable")
   expect(close).toHaveBeenCalledOnce()
+})
+
+it("turns the call down while the caller speaks, and up again when it was only a word", async ({ onTestFinished }) => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const gain = { setTargetAtTime: vi.fn() }
+  const port: { onmessage?: (event: { data: ArrayBuffer }) => void } = {}
+  vi.stubGlobal("GainNode", class { gain = gain; connect = vi.fn((to) => to) })
+  vi.stubGlobal("AudioWorkletNode", class { port = port; connect = vi.fn((to) => to) })
+  vi.stubGlobal("AudioBufferSourceNode", class { connect = vi.fn(); start = vi.fn(); stop = vi.fn() })
+  vi.stubGlobal("AudioContext", class {
+    audioWorklet = { addModule: () => Promise.resolve() }
+    currentTime = 0
+    destination = {}
+    resume = () => Promise.resolve()
+    close = () => Promise.resolve()
+    createBuffer = (_: number, length: number, rate: number) => ({ duration: length / rate, getChannelData: () => new Float32Array(length) })
+  })
+  const onSound = vi.fn()
+  const audio = await openCallAudio({ onSound, onPlaying: vi.fn(), onPlayed: vi.fn(), onSpoken: vi.fn() })
+  const say = (level: number, times: number) => { for (let i = 0; i < times; i++) port.onmessage!({ data: new Int16Array(1_920).fill(level).buffer }) }
+  // Nothing is playing, so there is nothing to turn down.
+  say(3_000, 6)
+  expect(gain.setTargetAtTime).not.toHaveBeenCalled()
+  say(20, 6)
+  audio.play(1, new Int16Array(48_000).buffer)
+  say(3_000, 2)
+  expect(gain.setTargetAtTime).not.toHaveBeenCalled()
+  say(3_000, 1)
+  expect(gain.setTargetAtTime.mock.calls.map(([value]) => value)).toEqual([0.2])
+  // The pause between two words is not the end.
+  say(20, 4)
+  say(3_000, 1)
+  say(20, 4)
+  expect(gain.setTargetAtTime).toHaveBeenCalledOnce()
+  say(20, 1)
+  expect(gain.setTargetAtTime.mock.calls.map(([value]) => value)).toEqual([0.2, 1])
+  // A television goes on and on. The call is not kept down by it, and not again before there was a pause.
+  say(3_000, 60)
+  expect(gain.setTargetAtTime.mock.calls.map(([value]) => value)).toEqual([0.2, 1, 0.2, 1])
+  say(20, 5)
+  say(3_000, 4)
+  say(20, 5)
+  expect(gain.setTargetAtTime.mock.calls.map(([value]) => value).slice(4)).toEqual([0.2, 1])
+  gain.setTargetAtTime.mockClear()
+  // A knock on the table is not a voice, and neither is what a muted microphone hears.
+  say(9_000, 1)
+  audio.setMuted(true)
+  say(3_000, 6)
+  expect(gain.setTargetAtTime).not.toHaveBeenCalled()
+  expect(onSound.mock.lastCall![0]).toEqual(new ArrayBuffer(3_840))
+  audio.close()
 })

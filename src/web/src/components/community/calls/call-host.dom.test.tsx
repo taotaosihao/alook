@@ -9,11 +9,12 @@ import { CallHost } from "./call-host"
 const empty = vi.hoisted(() => [] as object[])
 const parts = vi.hoisted(() => ({
   feeds: {} as Record<string, object[]>, feed: { hasMoreNewer: false, isLoading: false, isError: false, jumpToPresent: vi.fn() },
-  accept: vi.fn(), setCallConversations: vi.fn(), openChat: vi.fn(), props: vi.fn(), error: vi.fn(),
+  accept: vi.fn(), setCallConversations: vi.fn(), openChat: vi.fn(), props: vi.fn(), error: vi.fn(), push: vi.fn(),
 }))
 const runtime = vi.hoisted(() => ({ ui: { actions: { setCallConversations: (ids: readonly string[]) => { parts.setCallConversations(ids) } } } }))
 vi.mock("sonner", () => ({ toast: { error: parts.error } }))
 vi.mock("@/contexts/community/current-user", () => ({ useCurrentUser: () => ({ id: "owner", name: "Owner", avatar: "O" }) }))
+vi.mock("@/contexts/community/module-route", () => ({ useCommunityRouter: () => ({ push: parts.push }) }))
 vi.mock("@/hooks/community/use-messages", () => ({ useDmMessages: (id: string) => ({ ...parts.feed, messages: parts.feeds[id] ?? empty }) }))
 vi.mock("@/hooks/community/use-bot-clones", () => ({ useBotWorkingBadgeState: () => ({ isWorking: false }) }))
 vi.mock("@/lib/community/calls/call-connection", () => ({ openCallChat: parts.openChat }))
@@ -26,7 +27,7 @@ vi.mock("./bot-call-dialog", () => ({ BotCallDialog: (props: { dm: DM; onEnd: ()
 
 const bot = (id: string, name: string): DM => ({ id, userId: `${id}-bot`, name, discriminator: "0001", avatar: name[0]!, avatarVersion: 0, status: "online", preview: "", peerKind: "bot" })
 const call: OpenCall = { dm: bot("dm1", "Fern"), mode: "voice" }
-const shown = () => parts.props.mock.lastCall![0] as { messages: { id: string }[]; startSeq: number; sideChats: { bot: string; messages: { id: string }[] }[]; small: boolean; onSend: (bot: string, content: string, attachments: undefined) => Promise<{ id: string; seq: number } | null> }
+const shown = () => parts.props.mock.lastCall![0] as { messages: { id: string }[]; startSeq: number; sideChats: { bot: string; messages: { id: string }[] }[]; small: boolean; onOpenChat: (bot: string) => void; onSend: (bot: string, content: string, attachments: undefined) => Promise<{ id: string; seq: number } | null> }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -63,6 +64,16 @@ it("goes on beside the pages with the chat of the call, and lets go of it at the
   expect(parts.accept).toHaveBeenCalledWith(expect.objectContaining({ dmId: "dm9", content: "Find it" }))
   await waitFor(() => expect(shown().sideChats).toMatchObject([{ bot: "lin", messages: [{ id: "found" }], working: false }]))
   expect(parts.setCallConversations).toHaveBeenLastCalledWith(["dm1", "dm9"])
+
+  // The chat of a bot opens beside the call, which gets out of the way.
+  act(() => callStore.shrink(false))
+  act(() => { shown().onOpenChat("lin") })
+  expect(parts.push).toHaveBeenLastCalledWith("/c/me/dm9")
+  expect(shown().small).toBe(true)
+  act(() => { shown().onOpenChat("dm1-bot") })
+  expect(parts.push).toHaveBeenLastCalledWith("/c/me/dm1")
+  shown().onOpenChat("nobody")
+  expect(parts.push).toHaveBeenCalledTimes(2)
 
   fireEvent.click(screen.getByRole("button", { name: "End" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())

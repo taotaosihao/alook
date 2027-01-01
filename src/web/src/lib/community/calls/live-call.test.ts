@@ -71,7 +71,7 @@ afterEach(() => {
 
 it("streams the microphone, plays the answer and posts the talk to the chat", async () => {
   const { call, socket, heard, audio, options } = await ready()
-  expect(socket.sent[0]).toEqual({ type: "start", language: "zh-CN", history: [{ role: "user", text: "早" }], passes: true })
+  expect(socket.sent[0]).toEqual({ type: "start", language: "zh-CN", history: [{ role: "user", text: "早" }], passes: true, zone: expect.any(String) })
   const sound = new ArrayBuffer(8)
   heard().onSound(sound)
   expect(socket.sent.at(-1)).toBe(sound)
@@ -98,7 +98,7 @@ it("streams the microphone, plays the answer and posts the talk to the chat", as
   call.receive([{ id: "m1", text: "是周四。" }])
   call.receive([{ id: "m1", text: "是周四。" }])
   expect(socket.sent.filter((message) => "type" in message && message.type === "reply")).toEqual([{ type: "reply", id: "m1", text: "是周四。" }])
-  expect(call.getState()).toMatchObject({ waiting: false, reply: "是周四。" })
+  expect(call.getState()).toMatchObject({ waiting: false, direct: true, lines: [{ by: "caller", text: "会议哪天" }, { by: "voice", text: "周三。" }, { by: "voice", text: "是周四。" }] })
 })
 
 it("stops at once when asked to, and drops sound that was already on its way", async () => {
@@ -135,6 +135,31 @@ it("sends the view only when it changes", async () => {
   expect(socket.sent.at(-1)).toEqual({ type: "blind" })
   await vi.advanceTimersByTimeAsync(2_000)
   expect(socket.sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/a" }, { type: "blind" }])
+})
+
+it("tells a new session what the last one was watching for", async () => {
+  const { sockets, socket } = await ready()
+  socket.say({ type: "watching", what: "水开了" })
+  socket.close()
+  await vi.advanceTimersByTimeAsync(3_000)
+  const next = sockets[1]!
+  next.open()
+  expect(next.sent[0]).toMatchObject({ type: "start", watch: "水开了" })
+  next.say({ type: "ready", duplex: true })
+  next.say({ type: "watching", what: null })
+  next.close()
+  await vi.advanceTimersByTimeAsync(5_000)
+  sockets[2]!.open()
+  expect(sockets[2]!.sent[0]).not.toHaveProperty("watch")
+})
+
+it("sends a sharp picture only of a view that is shown", async () => {
+  const { call, socket, show } = await ready()
+  call.showView("/9j/sharp", true)
+  show("/9j/a")
+  call.showView("/9j/sharp", true)
+  show("/9j/a")
+  expect(socket.sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/a" }, { type: "frame", picture: "/9j/sharp", sharp: true }])
 })
 
 it("sends only the still authorized view on ready and never restores it after withdrawal", async () => {
@@ -309,7 +334,8 @@ const replies = (socket: Socket) => socket.sent.filter((message) => "type" in me
 it("gives a result to the next session until one began to tell it", async () => {
   const { call, sockets, socket, options } = await ready()
   socket.say({ type: "ready", duplex: true, passes: true })
-  socket.say({ type: "asked", id: "t1", text: "查节目" })
+  socket.say({ type: "quick", text: "我请小林查。" })
+  socket.say({ type: "asked", id: "t1", text: "查节目", late: true })
   expect(options.look).toHaveBeenLastCalledWith("t1")
   socket.say({ type: "passed", task: "t1", bot: { id: "lin", name: "小林" }, text: "查画面里的节目", words: "查节目", quick: "我请小林查。" })
   socket.say({ type: "passed", task: "t2", text: "改标题", quick: "" })
@@ -323,6 +349,7 @@ it("gives a result to the next session until one began to tell it", async () => 
   expect(call.getState().tasks).toMatchObject([{ id: "t1", message: { id: "m0", seq: 5 } }, { id: "t2" }])
 
   call.receive([{ id: "r1", text: "叫《秧BOT》", tasks: ["t1"] }])
+  expect(call.getState()).toMatchObject({ direct: false, lines: [{ by: "caller", text: "查节目" }, { by: "voice", text: "我请小林查。" }, { by: { id: "lin", name: "小林" }, text: "叫《秧BOT》" }] })
   const result = { type: "reply", id: "r1", text: "叫《秧BOT》", tasks: ["t1"] }
   expect(replies(socket)).toEqual([result])
   socket.say({ type: "dropped", tasks: ["t2"] })
@@ -346,6 +373,20 @@ it("gives a result to the next session until one began to tell it", async () => 
   expect(options.record.mock.lastCall![0]).toEqual([{ role: "assistant", text: "小林: 叫《秧BOT》" }])
 })
 
+it("tells another bot what was said before when the request alone does not say what it is about", async () => {
+  const { call, socket, options } = await ready()
+  socket.say({ type: "ready", duplex: true, passes: true })
+  const lin = { id: "lin", name: "小林" }
+  socket.say({ type: "settled", text: "标题是什么颜色", quick: "是红色。" })
+  socket.say({ type: "passed", task: "t1", bot: lin, text: "你让小林去改一下", quick: "" })
+  socket.say({ type: "passed", task: "t2", bot: lin, text: "让小林查一下明天上海的天气", quick: "" })
+  socket.say({ type: "passed", task: "t3", text: "把它改成蓝色", quick: "" })
+  await vi.advanceTimersByTimeAsync(2_000)
+  // Not what was in the chat before the call, and nothing for the bot of the call, which has the record.
+  expect(options.send.mock.calls.map(([{ before }]) => before)).toEqual([[{ role: "user", text: "标题是什么颜色" }, { role: "assistant", text: "是红色。" }], undefined, undefined])
+  call.end()
+})
+
 it("says so when a request did not reach the bot", async () => {
   const { call, socket, options } = await ready()
   socket.say({ type: "ready", duplex: true, passes: true })
@@ -353,7 +394,7 @@ it("says so when a request did not reach the bot", async () => {
   socket.say({ type: "asked", id: "t1", text: "查节目" })
   socket.say({ type: "passed", task: "t1", text: "查节目", quick: "" })
   await vi.advanceTimersByTimeAsync(0)
-  expect(call.getState()).toMatchObject({ sendFailed: true, tasks: [{ id: "t1", done: true }] })
+  expect(call.getState()).toMatchObject({ sendFailed: true, tasks: [{ id: "t1", done: true }], lines: [{ by: "caller" }] })
   expect(replies(socket)).toEqual([{ type: "reply", id: "unsent-t1", text: "没有送到", tasks: ["t1"] }])
 })
 

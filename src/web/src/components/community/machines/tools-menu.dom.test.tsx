@@ -15,7 +15,6 @@ describe("Machine tools", () => {
   })
 
   it.each([
-    [/Call for me/, "call"],
     [/Phone control/, "control"],
     [/Linux on this phone/, "desktop"],
     [/Phone rules/, "rules"],

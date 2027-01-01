@@ -34,6 +34,9 @@ vi.mock("./shell-overlays-bundle", () => ({
 vi.mock("../social/profile-card", () => ({
   ProfileCard: host("profile-card"),
 }))
+vi.mock("../bots/bot-activity-dialog", () => ({
+  BotActivityModal: host("bot-activity"),
+}))
 vi.mock("../messages/media/open-artifact-sheet", () => ({
   OpenArtifactSheet: host("open-artifact-sheet"),
 }))
@@ -53,6 +56,10 @@ const controller = {
   canMessage: true,
   updateOwnStatus: vi.fn(),
   openOwnerProfile: vi.fn(),
+  botActivity: null,
+  openBotActivity: vi.fn(),
+  closeBotActivity: vi.fn(),
+  clearClosedBotActivity: vi.fn(),
   preview: { url: "/image.png", alt: "image" },
   closePreview: vi.fn(),
   attachmentPreview: { id: "a1", filename: "notes.txt" },
@@ -224,6 +231,20 @@ describe("ShellFrameOverlays", () => {
       open: false,
     })
     expect(hostProps.get("dialog-root")?.open).toBe(false)
+  })
+
+  it("opens a bot's activity log over the current page from its profile card", async () => {
+    const bot = { id: "bot1", name: "Ren", image: null }
+    const view = render(createElement(ShellFrameOverlays, { controller, breakpoint: "desktop" }))
+    await waitFor(() => expect(hostProps.get("profile-card")?.onViewBotActivity).toBe(controller.openBotActivity))
+    expect(view.container.querySelectorAll("bot-activity")).toHaveLength(0)
+    view.rerender(createElement(ShellFrameOverlays, { controller: { ...controller, botActivity: { bot, open: true } } as never, breakpoint: "desktop" }))
+    await waitFor(() => expect(hostProps.get("bot-activity")).toMatchObject({ bot, open: true }))
+    ;(hostProps.get("bot-activity")?.onOpenChange as (open: boolean) => void)(false)
+    expect(controller.closeBotActivity).toHaveBeenCalledOnce()
+    expect(controller.clearClosedBotActivity).not.toHaveBeenCalled()
+    ;(hostProps.get("bot-activity")?.onOpenChangeComplete as (open: boolean) => void)(false)
+    expect(controller.clearClosedBotActivity).toHaveBeenCalledOnce()
   })
 
   it("suppresses only the profile shell when its content is in the User Bar extension", () => {

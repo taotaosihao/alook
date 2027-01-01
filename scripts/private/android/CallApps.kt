@@ -25,9 +25,12 @@ internal data class CallApp(
     val goal: String = "",
     val facts: String = "",
     val rules: String = "",
+    /** Recorded from the moment the owner says that the other person agreed. */
+    val tape: CallTape = CallTape.NONE,
 ) {
     fun toJson(): JSONObject = JSONObject().put("app", app).put("on", on).put("mode", if (talks) "talk" else "listen").put("look", looks)
         .put("language", if (english) "en" else "zh").put("goal", goal).put("facts", facts).put("rules", rules)
+        .put("record", tape.code)
 
     /** What is left out stays as it is. */
     fun changed(json: JSONObject): CallApp {
@@ -41,12 +44,13 @@ internal data class CallApp(
         return copy(
             on = json.optBoolean("on", on), talks = choice("mode", "talk", "listen", talks), looks = json.optBoolean("look", looks),
             english = choice("language", "en", "zh", english), goal = text("goal", goal), facts = text("facts", facts), rules = text("rules", rules),
+            tape = json.optString("record").ifEmpty { null }?.let(CallTape::of) ?: tape,
         )
     }
 
     /** Without a goal the AI cannot talk, but it can always listen. */
     fun task(): OutboundTask = OutboundTask(
-        app = app, listen = !talks, look = looks && !talks, english = english, facts = facts, rules = rules,
+        app = app, listen = !talks, look = looks && !talks, english = english, facts = facts, rules = rules, tape = tape,
         goal = goal.ifBlank { if (talks) "" else watchFor(!english) },
     )
 }
@@ -61,6 +65,11 @@ internal fun callAppText(chinese: Boolean, settings: CallApp): String {
         listOfNotNull(
             if (settings.talks) say("AI 代聊", "The AI talks") else if (settings.looks) say("AI 旁听并看画面", "The AI listens and looks") else say("AI 旁听", "The AI listens"),
             if (settings.english) "English" else "中文",
+            when (settings.tape) {
+                CallTape.NONE -> null
+                CallTape.SOUND -> say("自动录音", "Records the sound")
+                CallTape.SCREEN -> say("自动录音录屏", "Records sound and screen")
+            },
             if (settings.on) null else say("不提示", "No prompt"),
         ).joinToString(" · "),
         (if (settings.talks) say("要办的事：", "Task: ") else say("留意：", "Looks out for: ")) + settings.goal.ifBlank { if (settings.talks) say("还没写", "not written yet") else watchFor(chinese) },
@@ -95,6 +104,11 @@ internal object CallApps {
         val next = if (all.any { it.app == settings.app }) all.map { if (it.app == settings.app) settings else it } else all + settings
         prefs(context).edit { putString("apps", write(next)) }
     }
+
+    /** What the owner chose last for a call that belongs to no app. */
+    fun orderTape(context: Context): CallTape = runCatching { CallTape.of(prefs(context).getString("order_tape", null).orEmpty()) }.getOrDefault(CallTape.NONE)
+
+    fun orderTape(context: Context, tape: CallTape) = prefs(context).edit { putString("order_tape", tape.code) }
 
     @Synchronized
     fun remove(context: Context, app: String) = prefs(context).edit { putString("apps", write(all(context).filter { it.app != app })) }
@@ -145,8 +159,9 @@ internal fun setupAnswer(lines: List<ScreenLine>, after: Long, mark: String, cur
     val proposals = answers.mapNotNull { text ->
         runCatching {
             val json = JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1))
-            // Whether to offer this at all is the owner's own switch.
+            // Whether to offer this at all, and whether to record, are the owner's own switches.
             json.remove("on")
+            json.remove("record")
             CallProposal(current.first { it.app == json.getString("app") }.changed(json), json.optString("why").trim().take(200))
         }.getOrNull()
     }.associateBy { it.settings.app }.values.toList()
@@ -187,7 +202,7 @@ internal object CallSetups {
 
     fun answer(context: Context, proposal: CallProposal, take: Boolean) {
         // The owner may have changed the switch or removed the app meanwhile.
-        if (take) CallApps.find(context, proposal.settings.app)?.let { CallApps.save(context, proposal.settings.copy(on = it.on)) }
+        if (take) CallApps.find(context, proposal.settings.app)?.let { CallApps.save(context, proposal.settings.copy(on = it.on, tape = it.tape)) }
         val left = state.value?.proposals.orEmpty() - proposal
         state.value = if (left.isEmpty()) null else state.value?.copy(proposals = left)
     }

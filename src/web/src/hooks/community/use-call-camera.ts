@@ -7,13 +7,16 @@ import { renderCommunityThumbnail, requiresCommunityThumbnail } from "@/lib/comm
 
 type CallPictureSource = "camera" | "screen"
 type Facing = "user" | "environment"
+/** Gets each new view, and now and then a `sharp` one of what it has seen last. */
+type ViewListener = (picture: string | null, sharp?: boolean) => void
 
 const MAX_PICTURE_SIDE = 1_280
 const PICTURE_TIMEOUT_MS = 5_000
-/** Small stills for the instant answer: enough to see what is going on and what moves. */
-const FRAME_WIDTH = 640
-const FRAME_HEIGHT = 360
+/** Small stills, whole and in their own shape: enough to see what is going on and what moves. */
+const FRAME_SIDE = 640
 const FRAME_INTERVAL_MS = 1_000
+/** A view that keeps moving, as from a hand, is still sent this often in a size in which writing can be read. */
+const SHARP_EVERY = 3
 const SKETCH_SIDE = 32
 /** How much one spot has to change, out of 255, before it counts as another view. */
 const NEW_VIEW_DIFFERENCE = 12
@@ -40,18 +43,18 @@ function encodeJpeg(canvas: HTMLCanvasElement, quality: number, signal: AbortSig
   })
 }
 
-function drawFrame(element: HTMLVideoElement) {
-  const scale = Math.min(FRAME_WIDTH / element.videoWidth, FRAME_HEIGHT / element.videoHeight)
-  const width = element.videoWidth * scale
-  const height = element.videoHeight * scale
-  const canvas = document.createElement("canvas")
-  canvas.width = FRAME_WIDTH
-  canvas.height = FRAME_HEIGHT
-  const context = canvas.getContext("2d")
-  if (!context) return null
-  context.fillRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
-  context.drawImage(element, (FRAME_WIDTH - width) / 2, (FRAME_HEIGHT - height) / 2, width, height)
-  return canvas
+function drawFrame(element: HTMLVideoElement, side: number) {
+  const scale = Math.min(1, side / Math.max(element.videoWidth, element.videoHeight))
+  return draw(element, Math.round(element.videoWidth * scale), Math.round(element.videoHeight * scale))
+}
+
+/** Null when not even the coarsest one is small enough to send. */
+function toPicture(canvas: HTMLCanvasElement | null, ...qualities: number[]) {
+  for (const quality of qualities) {
+    const picture = CallPictureSchema.safeParse(canvas?.toDataURL("image/jpeg", quality).split(",")[1])
+    if (picture.success) return picture.data
+  }
+  return null
 }
 
 function canSee(stream: MediaStream | null, element: HTMLVideoElement | null): element is HTMLVideoElement {
@@ -79,15 +82,17 @@ export function useCallCamera(startWithCamera: boolean) {
   const captures = useRef(new Set<AbortController>())
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const frames = useRef<string[]>([])
-  const notify = useRef<((picture: string | null) => void) | null>(null)
+  const notify = useRef<ViewListener | null>(null)
   const lastSketch = useRef<Uint8ClampedArray | null>(null)
+  /** How many small stills were sent since the last sharp one. */
+  const sinceSharp = useRef(0)
   const request = useRef(0)
   const [waitingForCamera, setWaitingForCamera] = useState(() => startWithCamera && typeof window !== "undefined" && "alookCallSpeech" in window)
   const [source, setSource] = useState<CallPictureSource | null>(null)
   const [facing, setFacing] = useState<Facing>("user")
   const [failed, setFailed] = useState<CallPictureSource | null>(null)
 
-  const subscribeView = useCallback((listener: (picture: string | null) => void) => {
+  const subscribeView = useCallback((listener: ViewListener) => {
     notify.current = listener
     return () => { notify.current = null }
   }, [])
@@ -96,6 +101,7 @@ export function useCallCamera(startWithCamera: boolean) {
     for (const capture of captures.current) capture.abort()
     frames.current = []
     lastSketch.current = null
+    sinceSharp.current = 0
     notify.current?.(null)
   }, [])
 
@@ -110,15 +116,22 @@ export function useCallCamera(startWithCamera: boolean) {
       if (frames.current.length) clearView()
       return
     }
-    const canvas = drawFrame(element)
+    const canvas = drawFrame(element, FRAME_SIDE)
     if (!canvas) return clearView()
     const next = sketch(canvas)
-    if (next && lastSketch.current && looksTheSame(lastSketch.current, next)) return
-    const frame = CallPictureSchema.safeParse(canvas.toDataURL("image/jpeg", 0.6).split(",")[1])
-    if (!frame.success) return clearView()
-    lastSketch.current = next
-    frames.current = [...frames.current, frame.data].slice(-CALL_QUICK_MAX_PICTURES)
-    notify.current?.(frame.data)
+    const still = Boolean(next && lastSketch.current && looksTheSame(lastSketch.current, next))
+    if (!still) {
+      const frame = toPicture(canvas, 0.6)
+      if (!frame) return clearView()
+      lastSketch.current = next
+      sinceSharp.current += 1
+      frames.current = [...frames.current, frame].slice(-CALL_QUICK_MAX_PICTURES)
+      notify.current?.(frame)
+    }
+    if (sinceSharp.current < (still ? 1 : SHARP_EVERY)) return
+    sinceSharp.current = 0
+    const sharp = toPicture(drawFrame(element, MAX_PICTURE_SIDE), 0.75, 0.5)
+    if (sharp) notify.current?.(sharp, true)
   }, [clearView, currentVideo])
 
   const scheduleFrames = useCallback(() => {
@@ -212,8 +225,7 @@ export function useCallCamera(startWithCamera: boolean) {
     captures.current.add(controller)
     const timeout = setTimeout(() => controller.abort(), PICTURE_TIMEOUT_MS)
     try {
-      const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(element.videoWidth, element.videoHeight))
-      const canvas = draw(element, Math.round(element.videoWidth * scale), Math.round(element.videoHeight * scale))
+      const canvas = drawFrame(element, MAX_PICTURE_SIDE)
       if (!canvas) return null
       const { width, height } = canvas
       const blob = await encodeJpeg(canvas, 0.8, signal)
@@ -239,7 +251,12 @@ export function useCallCamera(startWithCamera: boolean) {
     return frames.current
   }, [grabFrame])
 
-  const view = useCallback(() => currentVideo() ? frames.current.at(-1) ?? null : null, [currentVideo])
+  /** The view for somebody who has seen none yet. A sharp one follows. */
+  const view = useCallback(() => {
+    if (!currentVideo()) return null
+    sinceSharp.current = Math.max(1, sinceSharp.current)
+    return frames.current.at(-1) ?? null
+  }, [currentVideo])
 
   const flip = useCallback(() => start("camera", facing === "user" ? "environment" : "user"), [facing, start])
 

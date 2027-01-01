@@ -1,5 +1,7 @@
 package ai.alook.android;
 
+import android.view.Surface;
+
 interface IShizukuCallAudio {
     void destroy() = 16777114;
     /** Joins the call that is going on, or only listens to it. True when it runs in an app and not over the SIM card. */
@@ -17,4 +19,6 @@ interface IShizukuCallAudio {
     boolean microphoneSilenced() = 7;
     /** Whether the app has to play the other person to the owner. */
     boolean playsHere() = 8;
+    /** Shows the whole screen on a surface of this app as well, until `close`. Protected windows stay black. */
+    void copyScreen(IBinder owner, in Surface surface, int width, int height) = 9;
 }

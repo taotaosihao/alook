@@ -61,6 +61,7 @@ import {
   useUploadUserAvatar,
   } from "@/hooks/community/mutations"
 import type { ProfileFriendAction } from "@/components/community/social/profile-card"
+import type { BotActivityTarget } from "@/components/community/bots/bot-activity-dialog"
 import { useDmMessageSender } from "@/hooks/community/use-dm-message-sender"
 import type { UserSettings } from "@/components/community/settings/user-settings"
 import type { ImageCropDialog } from "@/components/community/image-crop-dialog"
@@ -163,6 +164,7 @@ export function useShellProfileController({
   const [attachmentPreview, setAttachmentPreview] = useAtom(useCreateAtom<FileAttachment | null>(null))
   const [forwardedPreview, setForwardedPreview] = useAtom(useCreateAtom<ForwardedMessagesPreviewTarget | null>(null))
   const [activePage, setActivePage] = useAtom(useCreateAtom<AlookPageOpenTarget | null>(null))
+  const [botActivity, setBotActivity] = useAtom(useCreateAtom<{ bot: BotActivityTarget; open: boolean } | null>(null))
   const avatarCropTask = useCreateAtom<(IconCropSource & {
     assertActive: ReturnType<typeof source.capture>
   }) | null>(null)
@@ -384,6 +386,11 @@ export function useShellProfileController({
     [setActivePage],
   )
 
+  const openBotActivity = useCallback(
+    (bot: BotActivityTarget) => setBotActivity({ bot, open: true }),
+    [setBotActivity],
+  )
+
   const updateOwnStatus = async (statusEmoji: string | null, statusText: string | null) => {
     const assert = source.capture()
     try {
@@ -574,6 +581,15 @@ export function useShellProfileController({
   const onActivePageOpenChange = useCallback((open: boolean) => {
     if (!open) setActivePage(null)
   }, [setActivePage])
+  // Closing keeps the bot until the sheet has slid out, so its content does not vanish first.
+  const closeBotActivity = useCallback(
+    () => setBotActivity((current) => (current ? { ...current, open: false } : null)),
+    [setBotActivity],
+  )
+  const clearClosedBotActivity = useCallback(
+    () => setBotActivity((current) => (current?.open ? current : null)),
+    [setBotActivity],
+  )
   const openUserSettings = useCallback(() => setEditingProfile(true), [setEditingProfile])
   const onUserSettingsOpenChange = userSettingsCloseGuard.onOpenChange
   const userSettingsDiscardDialog = userSettingsDirty || userSettingsCloseGuard.confirmOpen
@@ -610,6 +626,10 @@ export function useShellProfileController({
     onForwardedPreviewOpenChange,
     activePage,
     onActivePageOpenChange,
+    botActivity,
+    openBotActivity,
+    closeBotActivity,
+    clearClosedBotActivity,
     editingProfile: userSettingsOpen,
     openUserSettings,
     onUserSettingsOpenChange,

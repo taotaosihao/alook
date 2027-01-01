@@ -48,6 +48,10 @@ const ImageCropDialog = createPreloadableLazy(
   () => loadShellOverlaysBundle().then((m) => m.ImageCropDialog),
 ).Component
 
+const BotActivityModal = createPreloadableLazy(
+  () => import("../bots/bot-activity-dialog").then((m) => m.BotActivityModal),
+).Component
+
 type ProfileController = ReturnType<typeof useShellProfileController>
 
 function DesktopLocalDaemonAutoRestartLive({ accountId }: { accountId: string }) {
@@ -80,7 +84,7 @@ export function ShellFrameOverlays({
   const settingsTitleId = useId()
   const { profile, currentUser } = controller
   const pendingAvatarCrop = controller.pendingAvatarCrop
-  const { preview, closePreview } = controller
+  const { preview, closePreview, botActivity } = controller
   const handlePreviewError = useCallback(() => {
     if (hasAvailableDocumentUpdate()) return
     closePreview()
@@ -97,6 +101,7 @@ export function ShellFrameOverlays({
     || controller.attachmentPreview
     || controller.forwardedPreview
     || controller.activePage
+    || botActivity
     || pendingAvatarCrop
     || controller.userSettingsDiscardDialog
     || (profile && !suppressProfileCard)
@@ -127,6 +132,7 @@ export function ShellFrameOverlays({
               isSelf={!!profile.data.userId && profile.data.userId === currentUser.id}
               onUpdateStatus={controller.updateOwnStatus}
               onOpenOwnerProfile={controller.openOwnerProfile}
+              onViewBotActivity={controller.openBotActivity}
               hiddenInServer={controller.profileHiddenInServer}
               maskedStatus={controller.profileMaskedStatus}
             />
@@ -159,6 +165,16 @@ export function ShellFrameOverlays({
           open={!!controller.activePage}
           onOpenChange={controller.onActivePageOpenChange}
         />
+        {botActivity && (
+          <BotActivityModal
+            loadControl={overlayLoad(() => { controller.closeBotActivity(); controller.clearClosedBotActivity() })}
+            key={botActivity.bot.id}
+            bot={botActivity.bot}
+            open={botActivity.open}
+            onOpenChange={(open) => { if (!open) controller.closeBotActivity() }}
+            onOpenChangeComplete={(open) => { if (!open) controller.clearClosedBotActivity() }}
+          />
+        )}
       </ThemeScopeProvider>
       <Dialog
         open={controller.editingProfile}

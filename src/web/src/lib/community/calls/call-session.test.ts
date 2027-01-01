@@ -65,7 +65,7 @@ describe("CallSession", () => {
     log.length = 0
     call.receive([{ id: "1", text: "好的" }])
     call.receive([{ id: "1", text: "好的" }])
-    expect(call.getState()).toMatchObject({ phase: "speaking", waiting: false, reply: "好的" })
+    expect(call.getState()).toMatchObject({ phase: "speaking", waiting: false, direct: true, lines: [{ by: "voice", text: "好的" }] })
     events.onFinal("好的")
     await finishSpeaking()
     expect(log).toEqual(["pause", "speak 好的", "listen"])
@@ -182,7 +182,7 @@ describe("CallSession with quick answers", () => {
     await finishSpeaking()
     await finishSpeaking()
     expect(log.slice(2)).toEqual(["speak 我再确认一下。", "speak 等等，刚才说得不对，是 M5。", "listen"])
-    expect(call.getState()).toMatchObject({ quick: "看着像 M4 的，我再确认一下。", reply: "等等，刚才说得不对，是 M5。", waiting: false })
+    expect(call.getState()).toMatchObject({ waiting: false, lines: [{ by: "caller" }, { by: "voice", text: "看着像 M4 的，我再确认一下。" }, { by: "voice", text: "等等，刚才说得不对，是 M5。" }] })
 
     events.onFinal("那买哪个")
     await vi.advanceTimersByTimeAsync(700)
@@ -207,6 +207,7 @@ describe("CallSession with quick answers", () => {
     await turns[1]!.write("好的。")
     await turns[1]!.finish()
     expect(send.mock.calls).toEqual([["帮我看看这个 红色的那个", "好的。"]])
+    expect(call.getState().lines.map(({ text }) => text)).toEqual(["帮我看看这个 红色的那个", "好的。"])
     expect(log.filter((line) => line.startsWith("speak"))).toEqual(["speak 好的。"])
     call.end()
   })

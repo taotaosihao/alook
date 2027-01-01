@@ -7590,6 +7590,16 @@
     ],
     "reason": "The signed-in module fixture renders the sidebar that holds this menu. Starting a call needs a microphone and a server."
   },
+  "src/web/src/components/community/calls/call-transcript.tsx": {
+    "kind": "direct",
+    "examples": [
+      {
+        "story": "web-business-bot-call--what-was-said",
+        "region": "What was said, a long result of a bot, and words still being heard"
+      }
+    ],
+    "reason": "The story mounts the component with every kind of line it can show."
+  },
   "src/web/src/components/community/calls/choose-bot-dialog.tsx": {
     "kind": "composition",
     "examples": [

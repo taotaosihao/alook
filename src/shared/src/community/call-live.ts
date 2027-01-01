@@ -21,13 +21,14 @@ export const CallPreparationSchema = z.object({ botName: z.string().min(1).max(2
 export type CallPreparation = z.infer<typeof CallPreparationSchema>
 
 export const CallClientMessageSchema = z.discriminatedUnion("type", [
-  /** With `voices` it will tell when somebody may be speaking on a phone call. With `tasks` it can pass a `task` on to the bot. With `passes` it understands `passed`, and `open` is what the bots are still working on after a lost connection. */
-  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema, passes: z.literal(true).optional(), open: z.array(CallTaskSchema).max(CALL_MAX_TASKS).optional(), voices: z.literal(true).optional(), tasks: z.literal(true).optional() }),
+  /** With `voices` it will tell when somebody may be speaking on a phone call. With `tasks` it can pass a `task` on to the bot. With `passes` it understands `passed`, and `open` is what the bots are still working on after a lost connection. `zone` is the caller's time zone, and `watch` what the last session said with `watching`. */
+  z.object({ type: z.literal("start"), language: z.enum(["zh-CN", "en-US"]), history: CallTurnsSchema, passes: z.literal(true).optional(), open: z.array(CallTaskSchema).max(CALL_MAX_TASKS).optional(), voices: z.literal(true).optional(), tasks: z.literal(true).optional(), zone: z.string().max(60).optional(), watch: z.string().min(1).max(CALL_QUICK_MAX_TEXT).optional() }),
   /** Typed instead of spoken. While the AI only listens to a phone call, it is a question of the owner. */
   z.object({ type: z.literal("say"), text: z.string().trim().min(1).max(CALL_QUICK_MAX_TEXT) }),
   /** What a bot answered, and which `tasks` that settles, as many as a page keeps. It counts as heard once `told` comes back with its `id`. */
   z.object({ type: z.literal("reply"), text: z.string().trim().min(1).max(CALL_MAX_REPLY), id: z.string().min(1).max(100).optional(), tasks: z.array(z.string().min(1).max(100)).max(2 * CALL_MAX_TASKS).optional() }),
-  z.object({ type: z.literal("frame"), picture: CallPictureSchema }),
+  /** What the caller shows now. A `sharp` one is the same once more, large enough to read what is written there. */
+  z.object({ type: z.literal("frame"), picture: CallPictureSchema, sharp: z.literal(true).optional() }),
   z.object({ type: z.literal("blind") }),
   z.object({ type: z.literal("interrupt") }),
   /** How much of a piece of speech was played, and that it was played to its end. */
@@ -53,8 +54,8 @@ export type CallServerMessage =
   /** With `duplex` the caller may talk over the bot. `phone` promises that the AI speaks as an assistant on a phone call. Without it an app must not put the AI on one. `listens` promises that it says nothing at all. With `passes` it sends requests as `passed` and wants only their results as `reply`. */
   | { type: "ready"; duplex: boolean; phone?: true; listens?: true; passes?: true }
   | { type: "hearing"; text: string }
-  /** The caller finished saying something. On a phone call it is the other person, or the owner. */
-  | { type: "asked"; text: string; id?: string; owner?: true }
+  /** The caller finished saying something. On a phone call it is the other person, or the owner. `late` when the voice has begun to answer before. */
+  | { type: "asked"; text: string; id?: string; owner?: true; late?: true }
   /** The owner wants this looked up, or the `other` person asked for it. The answer goes to the owner first, and comes back as `found`. */
   | { type: "lookup"; text: string; other?: true }
   /** The owner wants their bot to do this. It starts only after they have confirmed it on the phone. */
@@ -72,6 +73,8 @@ export type CallServerMessage =
   | { type: "passed"; task: string; bot?: Pick<CallBot, "id" | "name">; text: string; words?: string; quick: string }
   /** The caller begins to hear this reply, or does not want to hear it. */
   | { type: "told"; id: string }
+  /** The model keeps looking or listening for this, or for nothing any more. */
+  | { type: "watching"; what: string | null }
   /** These results are only shown when they come. */
   | { type: "dropped"; tasks: string[] }
   /** Answered within the call, so nothing is posted to the chat. */

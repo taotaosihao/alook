@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { useAtom, useCreateAtom } from "@tanstack/react-store";
 import { useEffect, useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react"
-import { Bot, Check, Eye, EyeOff, LoaderCircle, MessagesSquare, Shield, UserPlus, UserRound } from "@/components/icons/lucide";
+import { Activity, Bot, Check, Eye, EyeOff, LoaderCircle, MessagesSquare, Shield, UserPlus, UserRound } from "@/components/icons/lucide";
 import { pickMaskedBotStatus } from "@alook/shared"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
@@ -22,6 +22,7 @@ import type {
   OwnerProfileRef,
   Profile,
 } from "@/components/community/social/profile-types"
+import type { BotActivityTarget } from "@/components/community/bots/bot-activity-dialog"
 import type { Breakpoint } from "@/hooks/use-mobile"
 import { useOptionalCommunityDbRegistry, useCanonicalCommunityProfile } from "@/lib/community-db/projections"
 import { avatarInitial } from "@/lib/community/media/avatar"
@@ -93,6 +94,7 @@ type ProfileCardProps = {
 
   onUpdateStatus?: (emoji: string | null, text: string | null) => void
   onOpenOwnerProfile?: (owner: OwnerProfileRef) => void
+  onViewBotActivity?: (bot: BotActivityTarget) => void
   initialStatusEmoji?: string | null
   initialStatusText?: string | null
   activityStatusEmoji?: string | null
@@ -123,7 +125,7 @@ function OwnedBotMarkSticker(props: ComponentProps<typeof BotMarkSticker>) {
 // Profile card — popover anchored at the click point on desktop, bottom sheet on mobile.
 // Identity, about, status, and presence are read from the global profile map
 // whenever a userId is present. Static cards use their supplied display data.
-function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = false, friendAction = null, onAddFriend, onAcceptFriend, isSelf, onUpdateStatus, onOpenOwnerProfile, initialStatusEmoji, initialStatusText, activityStatusEmoji, activityStatusText, secondaryCard, embedded, extension, hiddenInServer = false, maskedStatus = null, defaultPreviewAsOthers = false }: ProfileCardProps) {
+function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = false, friendAction = null, onAddFriend, onAcceptFriend, isSelf, onUpdateStatus, onOpenOwnerProfile, onViewBotActivity, initialStatusEmoji, initialStatusText, activityStatusEmoji, activityStatusText, secondaryCard, embedded, extension, hiddenInServer = false, maskedStatus = null, defaultPreviewAsOthers = false }: ProfileCardProps) {
   const t = useT()
   const registry = useOptionalCommunityDbRegistry()
   const [msg, setMsg] = useAtom(useCreateAtom(""))
@@ -238,6 +240,10 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
     setCloakState({ preview: false, generation: 0 })
     setOpen(false)
   }
+  const dismissCard = () => {
+    if (mobile && (embedded || extension)) onClose()
+    else close()
+  }
   const resolvedMaskedStatus = previewingAsOthers
     ? maskedStatus
       ?? (data.userId
@@ -252,20 +258,25 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
   const shownStatusText = previewingAsOthers ? (resolvedMaskedStatus?.text ?? null) : statusText
   const displayAbout = previewingAsOthers ? "" : about
   const canSendMessage = !previewingAsOthers && !isSelf && canMessage && !!data.userId && !!onMessage
+  // The activity log is private to the owner, so other viewers never see the entry.
+  const canViewActivity = Boolean(displayBotIdentity?.ownedByViewer && data.userId && onViewBotActivity)
   const canShowFriendAction = !previewingAsOthers && !isSelf && !canSendMessage && !!data.userId && !!friendAction
   const send = () => {
     const text = msg.trim()
     if (!canSendMessage || !text || !data.userId) return
     onMessage?.(data.userId, text)
     setMsg("")
-    if (mobile && (embedded || extension)) onClose()
-    else close()
+    dismissCard()
   }
   const openDm = () => {
     if (!canSendMessage || !data.userId) return
     onMessage?.(data.userId, "")
-    if (mobile && (embedded || extension)) onClose()
-    else close()
+    dismissCard()
+  }
+  const viewActivity = () => {
+    if (!canViewActivity || !data.userId) return
+    onViewBotActivity?.({ id: data.userId, name, image: globalProfile?.avatar ?? null })
+    dismissCard()
   }
   const interruptAgent = () => {
     if (!registry?.runtime.lifecycle.get().active || !data.userId || interruptPending) return
@@ -567,6 +578,22 @@ function ProfileCardContent({ data, x, y, bp, onClose, onMessage, canMessage = f
                 </Tooltip>
               </div>
             </TooltipProvider>
+          )}
+          {canViewActivity && (
+            <Button
+              type="button"
+              variant="outline"
+              data-testid={tid.profileViewActivity}
+              onClick={viewActivity}
+              className={cn(
+                "h-11 w-full gap-2 sm:h-9",
+                canSendMessage ? "mt-2" : "mt-4",
+                cloakPhase !== "idle" && styles.cloakBodyMorph,
+              )}
+            >
+              <Activity className="size-4" aria-hidden="true" />
+              <span>{t("people.bots.viewActivity")}</span>
+            </Button>
           )}
           {canShowFriendAction && (
             <div className="mt-4">

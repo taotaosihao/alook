@@ -260,7 +260,7 @@ it("answers a MiniCPM question with the quick model and wakes the bot only when 
   })
   await ask("q1", "水几度开")
   await sees(got, { type: "settled", text: "水几度开", quick: "水在100度沸腾。" })
-  await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("水在100度沸腾。") })
+  await sees(live.got, { type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("水在100度沸腾。") })
   await ask("q2", "查版本")
   await sees(got, { type: "passed", text: "查版本" })
   expect(got.filter((message) => message.type === "passed")).toHaveLength(1)

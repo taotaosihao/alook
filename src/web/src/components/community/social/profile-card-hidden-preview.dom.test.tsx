@@ -75,6 +75,7 @@ function renderCard(props: {
         onClose={vi.fn()}
         canMessage={props.canMessage ?? true}
         onMessage={vi.fn()}
+        onViewBotActivity={vi.fn()}
         isSelf={props.isSelf}
         hiddenInServer={props.hiddenInServer}
         maskedStatus={props.maskedStatus}
@@ -89,6 +90,17 @@ afterEach(() => {
 })
 
 describe("ProfileCard hidden-server owner preview toggle", () => {
+  it("hides the activity entry while viewing as others", () => {
+    const view = renderCard({ hiddenInServer: true })
+    const entry = () => view.container.querySelector(`[data-testid="${tid.profileViewActivity}"]`)
+    const toggle = view.container.querySelector(`[data-testid="${tid.profileHiddenPreviewToggle}"]`) as HTMLButtonElement
+    expect(entry()).not.toBeNull()
+    fireEvent.click(toggle)
+    expect(entry()).toBeNull()
+    fireEvent.click(toggle)
+    expect(entry()).not.toBeNull()
+  })
+
   it("renders floating View as others pill for owner in a hidden server and toggles in-place with shadow cloak", () => {
     const view = renderCard({
       hiddenInServer: true,

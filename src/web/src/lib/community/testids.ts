@@ -259,6 +259,7 @@ export const tid = {
   profileBotBadge: "community-profile-bot-badge",
   profileHiddenPreviewToggle: "community-profile-hidden-preview-toggle",
   profileOwnerLink: "community-profile-owner-link",
+  profileViewActivity: "community-profile-view-activity",
   botAuditPreview: "community-bot-audit-preview",
   botAuditPreviewDock: "community-bot-audit-preview-dock",
   botAuditPreviewActive: "community-bot-audit-preview-active",

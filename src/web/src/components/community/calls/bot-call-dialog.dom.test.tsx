@@ -4,13 +4,15 @@ import * as callAudio from "@/lib/community/calls/call-audio"
 import { buildAttachmentUploadFormData } from "@/lib/community/media/attachment-upload"
 import type { SendAttachment } from "@/lib/community/models/message"
 import type { DM } from "@/lib/community/models/people"
-import { act, fireEvent, render, screen, waitFor } from "@/test/react-dom-harness"
+import { act, fireEvent, render, screen, waitFor, within } from "@/test/react-dom-harness"
 import { useState, type ComponentProps } from "react"
 import { BotCallDialog } from "./bot-call-dialog"
 
-function Call(props: Omit<ComponentProps<typeof BotCallDialog>, "small" | "onSmall">) {
+const openChat = vi.fn()
+
+function Call(props: Omit<ComponentProps<typeof BotCallDialog>, "small" | "onSmall" | "onOpenChat">) {
   const [small, setSmall] = useState(false)
-  return <BotCallDialog {...props} small={small} onSmall={setSmall} />
+  return <BotCallDialog {...props} small={small} onSmall={setSmall} onOpenChat={openChat} />
 }
 
 const dm: DM = { id: "dm", userId: "bot", name: "Coder", discriminator: "0042", avatar: "C", avatarVersion: 0, status: "online", preview: "", peerKind: "bot" }
@@ -105,7 +107,7 @@ it("answers at once and hands the bot what was already said", async () => {
   await screen.findByText("Listening")
   act(() => recognizers.at(-1)!.hear("Is the build ok?"))
   await waitFor(() => expect(spoken.join(" ")).toBe("Looks fine. Let me check."), { timeout: 3_000 })
-  expect(screen.getByTestId("bot-call-quick")).toHaveTextContent("Looks fine. Let me check.")
+  expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual(["YouIs the build ok?", "CoderLooks fine. Let me check."])
   expect(JSON.parse(String(fetchQuick.mock.calls[0]![1]!.body))).toEqual({
     botUserId: "bot", text: "Is the build ok?", pictures: [], history: [{ role: "assistant", text: "Earlier reply" }],
   })
@@ -369,12 +371,13 @@ it("shares only granted video, clears the view before switching and stops immedi
   tick()
   expect(getUserMedia).not.toHaveBeenCalled()
   expect(getDisplayMedia).not.toHaveBeenCalled()
-  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }], passes: true }])
+  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }], passes: true, zone: expect.any(String) }])
 
   await act(async () => { click("Turn on camera") })
   tick()
-  expect(draw).toHaveBeenCalledWith(video, 218.75, 0, 202.5, 360)
-  expect(encode.mock.contexts[0]).toMatchObject({ width: 640, height: 360 })
+  // Whole and in its own shape.
+  expect(draw).toHaveBeenCalledWith(video, 0, 0, 360, 640)
+  expect(encode.mock.contexts[0]).toMatchObject({ width: 360, height: 640 })
   expect(encode).toHaveBeenCalledWith("image/jpeg", 0.6)
   expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA" })
   act(() => socket.say({ type: "asked", text: "Read this" }))
@@ -384,7 +387,9 @@ it("shares only granted video, clears the view before switching and stops immedi
   expect(camera.track.stop).not.toHaveBeenCalled()
   expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false })
   tick()
-  expect(encode).toHaveBeenCalledOnce()
+  // The camera stays on until a screen is chosen, and its view rests.
+  expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/AAAA", sharp: true })
+  expect(encode).toHaveBeenCalledTimes(2)
 
   encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
   await act(async () => { picker.resolve(display.stream) })
@@ -400,14 +405,14 @@ it("shares only granted video, clears the view before switching and stops immedi
   act(() => { display.track.dispatchEvent(new Event("mute")) })
   expect(sent.at(-1)).toEqual({ type: "blind" })
   tick()
-  expect(encode).toHaveBeenCalledTimes(2)
+  expect(encode).toHaveBeenCalledTimes(3)
   display.track.muted = false
   tick()
   expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/BBBB" })
   act(() => { display.track.dispatchEvent(new Event("ended")) })
   expect(sent.at(-1)).toEqual({ type: "blind" })
   tick()
-  expect(encode).toHaveBeenCalledTimes(3)
+  expect(encode).toHaveBeenCalledTimes(4)
   expect(socket.readyState).toBe(WebSocket.OPEN)
   dialog.unmount()
   expect(socket.readyState).toBe(3)
@@ -463,7 +468,7 @@ it("keeps the authorized camera and call uninterrupted when the screen picker is
   pixels.fill(160)
   encode.mockReturnValue("data:image/jpeg;base64,/9j/CCCC")
   tick()
-  expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "frame", picture: "/9j/BBBB" }, { type: "frame", picture: "/9j/CCCC" }])
+  expect(sent.slice(1)).toEqual([{ type: "frame", picture: "/9j/AAAA" }, { type: "frame", picture: "/9j/BBBB" }, { type: "frame", picture: "/9j/CCCC" }, { type: "frame", picture: "/9j/CCCC", sharp: true }])
   expect(clearAudio).not.toHaveBeenCalled()
   expect(socket.readyState).toBe(WebSocket.OPEN)
   dialog.unmount()
@@ -492,6 +497,36 @@ it.each(["camera off", "permission revoked", "hangup"])("discards screen grants 
   } finally {
     restoreVideo()
   }
+})
+
+it("sends a sharp picture once the view rests, now and then while it moves, and again after a lost connection", async ({ onTestFinished }) => {
+  onTestFinished(restoreVideo)
+  const { dialog, socket, sent, encode, pixels, click, tick } = await liveVideo(1080, 1920)
+  await act(async () => { click("Turn on camera") })
+  const frames = () => sent.splice(0).flatMap((message) => message.type === "frame" ? [[message.picture, message.sharp] as const] : [])
+  let views = 0
+  /** Another view, and one second. */
+  const move = () => {
+    pixels.fill(views++ % 2 ? 80 : 160)
+    tick()
+  }
+  encode.mockImplementation(function (this: HTMLCanvasElement, _type, quality) { return `data:image/jpeg;base64,/9j/${this.width}q${String(quality).replace(".", "")}` })
+  move()
+  expect(frames()).toEqual([["/9j/360q06", undefined]])
+  tick()
+  tick()
+  expect(frames()).toEqual([["/9j/720q075", true]])
+  for (let i = 0; i < 4; i++) move()
+  // The mock writes the same for every view, and only what is new is sent again.
+  expect(frames().filter(([, sharp]) => sharp)).toEqual([["/9j/720q075", true]])
+  encode.mockImplementation((_type, quality) => `data:image/jpeg;base64,/9j/${quality === 0.75 ? "A".repeat(400_000) : "small"}`)
+  move()
+  tick()
+  expect(frames()).toEqual([["/9j/small", undefined], ["/9j/small", true]])
+  act(() => socket.say({ type: "ready", duplex: true }))
+  tick()
+  expect(frames().at(-1)).toEqual(["/9j/small", true])
+  dialog.unmount()
 })
 
 it("samples the first loaded frame once per granted source without waiting for a timer", async ({ onTestFinished }) => {
@@ -578,8 +613,10 @@ it("gives each bot its request with the picture it was about, and tells what com
   const props = { dm, mode: "voice" as const, startSeq: 4, onEnd: vi.fn() }
   const { dialog, socket, sent, send, click, pixels, tick, encode } = await liveVideo()
   try {
+    expect(screen.getByRole("dialog", { name: "Coder" })).toHaveTextContent("What you say goes to Coder")
     act(() => socket.say({ type: "ready", duplex: true, passes: true }))
     expect(screen.getByText("Listening")).toBeVisible()
+    expect(screen.getByRole("dialog", { name: "Alook" })).toHaveTextContent("hands the rest to Coder")
     click("Turn on camera")
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     act(() => socket.say({ type: "asked", id: "t1", text: "What show is this" }))
@@ -608,7 +645,13 @@ it("gives each bot its request with the picture it was about, and tells what com
       { id: "r0", authorId: "lin", content: "Got it, let me look.", seq: 2, replyTo: { id: "sent" } }, { id: "r1", authorId: "lin", content: "Yang Bot", seq: 3, replyTo: { id: "sent" } },
     ] }]} />)
     expect(sent.filter(({ type }) => type === "reply")).toEqual([{ type: "reply", id: "r1", text: "Yang Bot", tasks: ["t1"] }])
-    expect(screen.getByTestId("bot-call-reply")).toHaveTextContent("Yang Bot")
+    const said = within(screen.getByRole("list", { name: "What was said" }))
+    expect(said.getAllByRole("listitem")[0]).toHaveTextContent("YouWhat show is this")
+    expect(said.getAllByRole("listitem").at(-1)).toHaveTextContent("Yang Bot")
+    act(() => socket.say({ type: "hearing", text: "And" }))
+    expect(said.getAllByRole("listitem").at(-1)).toHaveTextContent("YouAnd")
+    fireEvent.click(said.getByRole("button", { name: "Open in chat" }))
+    expect(openChat).toHaveBeenCalledExactlyOnceWith("lin")
     expect(screen.getByRole("list", { name: "Being worked on" })).not.toHaveTextContent("Lin")
     // All is done, and the bot adds something without a quote.
     dialog.rerender(<Call {...props} onSend={send} messages={[old]} sideChats={[{ bot: "lin", working: false, messages: [

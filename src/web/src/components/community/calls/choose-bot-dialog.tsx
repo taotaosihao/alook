@@ -2,12 +2,12 @@
 
 import { useState } from "react"
 import { Check } from "@/components/icons/lucide"
-import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useT } from "@/lib/i18n"
+import { Avatar } from "../community-avatar"
 
-type Helper = { id: string; name: string }
+type Helper = { id: string; name: string; image?: string | null }
 
 export function ChooseBotDialog({ bots, chosen, onChoose, onClose }: {
   bots: readonly Helper[]
@@ -33,12 +33,20 @@ export function ChooseBotDialog({ bots, chosen, onChoose, onClose }: {
       <DialogContent>
         <DialogTitle>{t("call.chooseBot")}</DialogTitle>
         <DialogDescription>{t("call.chooseBotDesc")}</DialogDescription>
-        <ScrollArea className="max-h-80" contentClassName="flex flex-col gap-1">
+        <ScrollArea viewportClassName="max-h-80" contentClassName="flex flex-col gap-1">
           {bots.map((bot) => (
-            <Button key={bot.id} variant={bot.id === chosen ? "secondary" : "ghost"} className="min-h-11 justify-between sm:min-h-9" aria-pressed={bot.id === chosen} disabled={busy} onClick={() => { void pick(bot) }}>
-              <span className="truncate">{bot.name}</span>
-              {bot.id === chosen && <Check aria-hidden="true" />}
-            </Button>
+            <button
+              key={bot.id}
+              type="button"
+              className="flex min-h-11 w-full items-center gap-2 rounded-md p-2 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 aria-pressed:bg-accent aria-pressed:font-medium"
+              aria-pressed={bot.id === chosen}
+              disabled={busy}
+              onClick={() => { void pick(bot) }}
+            >
+              <Avatar label={bot.name.slice(0, 1)} seed={bot.id} src={bot.image} size={32} ringColor="var(--popover)" />
+              <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+              {bot.id === chosen && <Check aria-hidden="true" className="size-4 shrink-0" />}
+            </button>
           ))}
         </ScrollArea>
         {failed && <p role="alert" className="text-sm text-destructive">{t("call.chooseBotFailed")}</p>}

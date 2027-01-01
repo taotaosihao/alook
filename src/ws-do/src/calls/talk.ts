@@ -9,6 +9,8 @@ export type TalkMessage = Exclude<CallClientMessage, { type: "start" | "finish" 
 export type CallTalk = {
   hear: (sound: Uint8Array) => void
   receive: (message: TalkMessage) => void
+  /** Somebody waits to be told of something, so silence does not mean that they have left. */
+  isWatching?: () => boolean
   close: () => void
 }
 
@@ -19,6 +21,10 @@ export type TalkOptions = {
   history: CallTurn[]
   /** What the owner lets calls know about them. */
   memory?: string
+  /** The caller's time zone. */
+  zone?: string
+  /** What the session before was watching for. */
+  watch?: string
   /** Who can get a request, the bot of this call first. */
   bots?: CallBot[]
   /** Whether requests can go out as `passed`. An older page only knows its own bot and `answered`. */

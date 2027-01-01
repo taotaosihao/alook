@@ -1,6 +1,6 @@
 import { createLogger } from "@alook/shared"
 import type { PhoneCallTask } from "@alook/shared/call-phone"
-import { decideReply, getDecisionModel, getQuickModel, judgePhoneWords, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
+import { decideReply, getDecisionModel, getQuickModel, getSearch, judgePhoneWords, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
 import { openMiniCPMTalk } from "./minicpm-talk"
@@ -79,9 +79,11 @@ export async function openTalk(env: CallEnv, botName: string, call: CallOptions,
   const mayAsk = modelLimit()
 
   if (env.CALL_LIVE_MODELBEST_API_KEY) {
+    const search = getSearch(env)
     const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, {
       ...call,
-      solve: model && ((question, stop) => mayAsk() ? solveQuestion(model, { ...question, memory: call.memory }, stop) : Promise.resolve({ act: "pass" })),
+      searches: Boolean(search),
+      solve: model && ((question, stop, onSearch) => mayAsk() ? solveQuestion(model, { ...question, memory: call.memory, zone: call.zone }, stop, search, onSearch) : Promise.resolve({ act: "pass" })),
     }, signal)
     return { talk, duplex: true, ...(call.passes ? { passes: true as const } : {}) }
   }

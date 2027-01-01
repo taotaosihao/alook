@@ -4,7 +4,7 @@ import { useState, type ReactElement } from "react"
 import { AudioLines, Phone, PhoneForwarded, Video } from "lucide-react"
 import { toast } from "sonner"
 import { Bot } from "@/components/icons/lucide"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useBots } from "@/hooks/community/use-bots"
 import { useDefaultBot } from "@/hooks/community/use-default-bot"
 import { useDms } from "@/hooks/community/use-dms"
@@ -25,22 +25,36 @@ const ChooseBot = createPreloadableLazy(() => import("./choose-bot-dialog").then
 type Wish = CallMode | "meeting"
 type Helper = { id: string; name: string }
 
+const item = "min-h-11 sm:min-h-8"
+
+function Explained({ title, detail }: { title: string; detail: string }) {
+  return <span className="flex min-w-0 flex-col"><span>{title}</span>{" "}<span className="text-xs text-muted-foreground">{detail}</span></span>
+}
+
 function MenuItems({ bot, loading, onWish, onChoose }: { bot: Helper | null; loading: boolean; onWish: (wish: Wish) => void; onChoose?: () => void }) {
   const t = useT()
   const onPhone = usePhoneTools()
   const openPhone = useOpenPhoneTool()
   const capable = useMeetingBots().some(({ id }) => id === bot?.id)
   const listens = Boolean(useMeetingSetup(capable).data?.transcribers.length)
-  const item = "min-h-11 sm:min-h-8"
   return <>
-    <DropdownMenuItem className={item} disabled={loading} onClick={() => onWish("voice")}><Phone aria-hidden="true" />{t("call.voice")}</DropdownMenuItem>
-    <DropdownMenuItem className={item} disabled={loading} onClick={() => onWish("video")}><Video aria-hidden="true" />{t("call.video")}</DropdownMenuItem>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{t("call.withAlook")}</DropdownMenuLabel>
+      <DropdownMenuItem className={item} disabled={loading} onClick={() => onWish("voice")}><Phone aria-hidden="true" />{t("call.voice")}</DropdownMenuItem>
+      <DropdownMenuItem className={item} disabled={loading} onClick={() => onWish("video")}><Video aria-hidden="true" />{t("call.video")}</DropdownMenuItem>
+    </DropdownMenuGroup>
     <DropdownMenuSeparator />
-    <DropdownMenuItem className={item} onClick={() => { if (onPhone) openPhone("call"); else toast.info(t("call.helperOnPhone")) }}><PhoneForwarded aria-hidden="true" />{t("call.helper")}</DropdownMenuItem>
-    {listens && <DropdownMenuItem className={item} onClick={() => onWish("meeting")}><AudioLines aria-hidden="true" />{t("meetings.startTitle")}</DropdownMenuItem>}
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{t("call.withOthers")}</DropdownMenuLabel>
+      {/* The reason why it cannot be used here stays readable. */}
+      <DropdownMenuItem className="min-h-11 data-disabled:text-muted-foreground data-disabled:opacity-100" disabled={!onPhone} onClick={() => openPhone("call")}>
+        <PhoneForwarded aria-hidden="true" /><Explained title={t("call.helper")} detail={t(onPhone ? "call.helperDesc" : "call.helperOnPhone")} />
+      </DropdownMenuItem>
+      {listens && <DropdownMenuItem className="min-h-11" onClick={() => onWish("meeting")}><AudioLines aria-hidden="true" /><Explained title={t("meetings.startTitle")} detail={t("meetings.startShort")} /></DropdownMenuItem>}
+    </DropdownMenuGroup>
     {onChoose && <>
       <DropdownMenuSeparator />
-      <DropdownMenuItem className={item} onClick={onChoose}><Bot aria-hidden="true" /><span className="truncate">{t("call.defaultBot", { name: bot?.name ?? t("call.noDefaultBot") })}</span></DropdownMenuItem>
+      <DropdownMenuItem className={item} onClick={onChoose}><Bot aria-hidden="true" /><span className="shrink-0">{t("call.defaultBot")}</span>{" "}<span className="ml-auto truncate text-muted-foreground">{bot?.name ?? t("call.noDefaultBot")}</span></DropdownMenuItem>
     </>}
   </>
 }
@@ -81,7 +95,7 @@ export function CallMenu({ dm, trigger, align = "end" }: { dm?: DM; trigger: Rea
   return <>
     <DropdownMenu onOpenChange={(open) => { if (open) setOpened(true) }}>
       <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent align={align} className="w-56">
+      <DropdownMenuContent align={align} className="w-64">
         <MenuItems bot={bot} loading={!dm && (botsPending || isPending)} onWish={(wish) => { if (bot) void go(wish, bot); else setChoosing({ wish }) }} onChoose={dm || bots.length < 2 ? undefined : () => setChoosing({})} />
       </DropdownMenuContent>
     </DropdownMenu>

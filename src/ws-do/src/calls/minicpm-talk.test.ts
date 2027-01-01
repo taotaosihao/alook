@@ -301,7 +301,7 @@ it("keeps the end of the sound that comes after a turn, and does not take it for
     first.emit("response.spoken.end", { reason: "turn_eos", full_text: "一百度。", unit_index: unit })
     question(first, `q${index}`, { words: "盐水呢", task: "盐水几度沸腾" })
     await answer("稍高一点。")
-    first.emit("response.unit.started", { standalone_events: [{ event_id: events(first).at(-1)!.event_id }] })
+    arrives(first, events(first).at(-1)!)
     options.send.mockClear()
     tail(unit)
     expect(options.sendSound).toHaveBeenCalledTimes(2)
@@ -334,9 +334,38 @@ it("asks the original chat for verification once and returns its reply separatel
   talk.close()
 })
 
+it("marks a question that came while it was answering already, or right after", async () => {
+  const { first, talk } = await call()
+  const asked = () => options.send.mock.calls.flatMap(([message]) => message.type === "asked" ? [message.late ?? false] : [])
+  const ask = (id: string) => first.emit("response.tool_call.done", { tool_call_id: id, call: { name: "ask_chat", arguments: { task: `做第${id}件事` } } })
+  const speak = (text: string) => {
+    first.emit("response.unit.started", {})
+    first.emit("response.spoken.delta", { steps: [{ kind: "text", text }], audio: "AAAAPw==" })
+  }
+  ask("一")
+  speak("好的")
+  ask("二")
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "好的" })
+  expect(asked()).toEqual([false, false])
+  // What it says now is no longer about the last request.
+  speak("好，我这就去办")
+  ask("三")
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "好，我这就去办" })
+  speak("好的")
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "好的" })
+  speak("来了")
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "来了" })
+  await vi.advanceTimersByTimeAsync(1_000)
+  ask("四")
+  await vi.advanceTimersByTimeAsync(1_000)
+  ask("五")
+  expect(asked()).toEqual([false, false, true, true, false])
+  talk.close()
+})
+
 function thinking() {
   const answers: ((solution: CallSolution) => void)[] = []
-  const solve = vi.fn((_question: object, _signal: AbortSignal) => new Promise<CallSolution>((resolve) => { answers.push(resolve) }))
+  const solve = vi.fn((_question: object, _signal: AbortSignal, _onSearch: () => void) => new Promise<CallSolution>((resolve) => { answers.push(resolve) }))
   /** Null when a bot has to take over. */
   const answer = async (solution: string | CallSolution | null) => {
     answers.shift()!(solution === null ? { act: "pass" } : typeof solution === "string" ? { act: "answer", text: solution } : solution)
@@ -346,19 +375,26 @@ function thinking() {
 }
 const question = (session: Session, id: string, args: object) => session.emit("response.tool_call.done", { tool_call_id: id, call: { name: "ask_chat", arguments: args } })
 const messages = () => options.send.mock.calls.map(([message]) => message as { type: string; text?: string })
-const events = (session: Session) => session.sent.filter(({ type }) => type === "input.standalone_event") as { event_id: string; content: string }[]
+type Given = { type: string; event_id: string; content: string }
+/** What the model was given to say: as an event, or as the result of its own call. */
+const events = (session: Session) => (session.sent as (Given & { tool_call_id: string })[]).flatMap((one): Given[] =>
+  one.type === "input.standalone_event" ? [one] : one.type === "input.tool_result" && !one.content.startsWith("Received.") ? [{ ...one, event_id: one.tool_call_id }] : [])
+/** The second in which the model gets it. */
+const arrives = (session: Session, { type, event_id }: Given) => session.emit("response.unit.started", type === "input.tool_result" ? { tool_events: [{ tool_call_id: event_id }] } : { standalone_events: [{ event_id }] })
 
 it("lets the quick mind answer in the caller's words, keeps its text on screen and does not wake the bot", async () => {
   const { solve, answer } = thinking()
   const { first, talk } = await call({ solve, history: [{ role: "user", text: "说说水" }] })
   question(first, "q1", { words: "它几度开", task: "水几度沸腾" })
-  expect(solve).toHaveBeenCalledWith({ words: "它几度开", task: "水几度沸腾", history: [{ role: "user", text: "说说水" }], pictures: [], bots: [{ id: "", name: "Case" }], open: [] }, expect.any(AbortSignal))
-  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1" })
+  expect(solve).toHaveBeenCalledWith({ words: "它几度开", task: "水几度沸腾", history: [{ role: "user", text: "说说水" }], pictures: [], bots: [{ id: "", name: "Case" }], open: [], named: false }, expect.any(AbortSignal), expect.any(Function))
+  // The answer is the result of its call, so there is none before.
+  expect(first.sent).toHaveLength(1)
   await answer("水在100度沸腾。")
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("水在100度沸腾。") })
   expect(messages()).toEqual([{ type: "asked", id: expect.any(String), text: "它几度开" }, { type: "settled", text: "它几度开", quick: "水在100度沸腾。" }])
   const [event] = events(first)
   expect(event!.content).toContain("水在100度沸腾。")
-  first.emit("response.unit.started", { standalone_events: [{ event_id: event!.event_id }] })
+  arrives(first, event!)
   first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "水大概100度开" }], audio: "AAAAPw==" })
   first.emit("response.spoken.end", { reason: "turn_eos", full_text: "水大概100度开" })
   expect(messages().slice(2)).toEqual([{ type: "quick", text: "水在100度沸腾。" }])
@@ -393,6 +429,8 @@ it("does not speak an answer after an interrupt, but shows it and still hands wo
   await answer("因为。")
   await answer(null)
   expect(events(first)).toHaveLength(1)
+  // The model does not wait for them any longer.
+  expect(first.sent.slice(-2)).toMatchObject(["q1", "q2"].map((id) => ({ type: "input.tool_result", tool_call_id: id, content: expect.stringContaining("Say nothing") })))
   expect(messages().map(({ type }) => type)).toEqual(["asked", "asked", "clear", "settled", "passed"])
   talk.close()
 })
@@ -424,6 +462,22 @@ it("sends typed words to the quick mind, speaks the answer after a mode change a
   options.send.mockClear()
   await answer("晚了")
   expect(options.send).not.toHaveBeenCalled()
+})
+
+it("takes the words for the request when they say it all, and gives the answer of an earlier session as an event", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve, bots })
+  expect(first.sent[0]).toMatchObject({ payload: { system: { tools: [{ function: { parameters: { properties: { words: {}, task: {} }, required: ["words"] } } }] } } })
+  question(first, "q1", { words: "水几度沸腾", task: " " })
+  expect(solve.mock.lastCall![0]).toMatchObject({ words: "水几度沸腾", task: "水几度沸腾" })
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  sessions[1]!.emit("session.created")
+  await answer("一百度。")
+  expect(sessions[1]!.sent.at(-1)).toMatchObject({ type: "input.standalone_event", content: expect.stringContaining("一百度。") })
+  question(sessions[1]!, "q2", { words: "帮我查一下票价" })
+  expect(passed()).toEqual([{ type: "passed", task: expect.any(String), bot: { id: "main", name: "Fern" }, text: "帮我查一下票价", quick: "" }])
+  talk.close()
 })
 
 const promptOf = (session: Session) => (session.sent[0] as { payload: { system: { segments: { text: string }[] } } }).payload.system.segments[0]!.text
@@ -477,7 +531,7 @@ const passed = () => options.send.mock.calls.flatMap(([message]: [CallServerMess
 const told = () => options.send.mock.calls.flatMap(([message]: [CallServerMessage]) => message.type === "told" ? [message.id] : [])
 /** The model begins to say what came with this event. */
 const begins = (session: Session, event = events(session).at(-1)!, text = "好") => {
-  session.emit("response.unit.started", { standalone_events: [{ event_id: event.event_id }] })
+  arrives(session, event)
   session.emit("response.spoken.delta", { steps: [{ kind: "text", text }], audio: "AAAAPw==" })
 }
 
@@ -487,7 +541,7 @@ it("passes a plain order on without thinking, to the bot that was named, and say
   question(first, "q1", { words: "让小林查一下这个节目", task: "查画面里节目的名字" })
   expect(solve).not.toHaveBeenCalled()
   expect(passed()).toEqual([{ type: "passed", task: expect.any(String), bot: { id: "lin", name: "小林" }, text: "查画面里节目的名字", words: "让小林查一下这个节目", quick: "" }])
-  expect(events(first).at(-1)!.content).toContain("小林 is on it")
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("小林 is on it") })
   expect(options.send.mock.calls[0]![0]).toEqual({ type: "asked", id: passed()[0]!.task, text: "让小林查一下这个节目" })
 
   // Asked again meanwhile, it is only told how far it is.
@@ -706,5 +760,275 @@ it("keeps a promise that the model made without passing anything on", async () =
   promise("好的，那就不查了。")
   await vi.advanceTimersByTimeAsync(9_000)
   expect(passed()).toHaveLength(2)
+  talk.close()
+})
+
+it("gives the model a sharp picture once, and the quick mind only when the words are about the view", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  // Nothing is shown yet.
+  talk.receive({ type: "frame", picture: "SHARP", sharp: true })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(first.inputs().at(-1)).not.toHaveProperty("video_frames")
+  talk.receive({ type: "frame", picture: "small" })
+  await vi.advanceTimersByTimeAsync(300)
+  talk.receive({ type: "frame", picture: "SHARP", sharp: true })
+  const video = sessions[1]!
+  video.emit("session.created")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(video.inputs()).toMatchObject([{ video_frames: ["SHARP"], max_slice_nums: 4 }, { video_frames: ["small"] }])
+  expect(video.inputs()[1]).not.toHaveProperty("max_slice_nums")
+  const seen = async (words: string) => {
+    talk.receive({ type: "say", text: words })
+    await answer({ act: "silent" })
+    return (solve.mock.lastCall![0] as { pictures: string[] }).pictures
+  }
+  expect(await seen("上面写的几点")).toEqual(["SHARP"])
+  expect(await seen("一年有几周")).toEqual(["small"])
+  talk.receive({ type: "frame", picture: "moved" })
+  expect(await seen("上面写的几点")).toEqual(["moved"])
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(video.inputs().at(-1)).toMatchObject({ video_frames: ["moved"] })
+  talk.close()
+})
+
+it("says that it is looking something up, and then the answer", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve, searches: true, bots })
+  question(first, "q1", { words: "帮我查一下明天的天气" })
+  expect(passed()).toEqual([])
+  solve.mock.lastCall![2]()
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("looked up") })
+  await answer("明天有雨。")
+  expect(events(first).at(-1)).toMatchObject({ type: "input.standalone_event", content: expect.stringContaining("明天有雨。") })
+  // Nobody wants to hear it any more.
+  question(first, "q2", { words: "那后天的呢" })
+  talk.receive({ type: "interrupt" })
+  const before = events(first).length
+  solve.mock.lastCall![2]()
+  expect(events(first)).toHaveLength(before)
+  talk.close()
+})
+
+it("keeps watching for something in the next session, and knows what it has said about it", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  question(first, "q1", { words: "看到红色的杯子就告诉我" })
+  await answer({ act: "watch", what: "红色的杯子出现" })
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringMatching(/红色的杯子出现[^]*turn on the camera/) })
+  expect(messages().slice(-2)).toMatchObject([{ type: "watching", what: "红色的杯子出现" }, { type: "settled", quick: "" }])
+  expect(talk.isWatching!()).toBe(true)
+  const own = (session: Session, text: string) => {
+    session.emit("response.unit.started")
+    session.emit("response.spoken.delta", { steps: [{ kind: "text", text }], audio: "AAAAPw==" })
+    session.emit("response.spoken.end", { reason: "turn_eos" })
+  }
+  own(first, "好，我帮你看着桌子。")
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(promptOf(sessions[1]!)).toContain("红色的杯子出现")
+  expect(promptOf(sessions[1]!)).not.toContain("Since then")
+  sessions[1]!.emit("session.created")
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(talk.isWatching!()).toBe(true)
+  own(sessions[1]!, "红杯子来了。")
+  // Told. Silence may end the call again.
+  expect(talk.isWatching!()).toBe(false)
+  talk.receive({ type: "blind" })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(promptOf(sessions[2]!)).toContain("Since then you have said \"红杯子来了。\"")
+  sessions[2]!.emit("session.created")
+  question(sessions[2]!, "q2", { words: "不用盯了" })
+  expect(solve.mock.lastCall![0]).toMatchObject({ watching: "红色的杯子出现" })
+  await answer({ act: "watch", what: "" })
+  expect(sessions[2]!.sent.at(-1)).toMatchObject({ content: expect.stringContaining("no longer watch") })
+  own(sessions[2]!, "好，不盯了。")
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(promptOf(sessions[3]!)).not.toContain("红色的杯子出现\".")
+  sessions[3]!.emit("session.created")
+  // Mostly it agrees without passing it on.
+  own(sessions[3]!, "好的，水开了我就告诉你，我先听着，一有声音就叫你。")
+  talk.receive({ type: "blind" })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(promptOf(sessions[4]!)).toContain("watching and listening for this: \"好的，水开了")
+  sessions[4]!.emit("session.created")
+  // What it promises about the work of a bot is something else, and nobody has to be reminded of a watch.
+  own(sessions[4]!, "已经交给 Fern 了，一有结果就告诉你。")
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(events(sessions[4]!)).toEqual([])
+  expect(messages().filter(({ type }) => type === "watching").at(-1)).toMatchObject({ what: expect.stringContaining("水开了") })
+  own(sessions[4]!, "好的，不盯了。")
+  expect(messages().filter(({ type }) => type === "watching").at(-1)).toEqual({ type: "watching", what: null })
+  expect(talk.isWatching!()).toBe(false)
+  talk.close()
+  sessions.length = 0
+  const next = await call({ solve, watch: "水开了" })
+  expect(promptOf(next.first)).toContain("watching and listening for this: \"水开了\"")
+  next.talk.close()
+})
+
+it("moves to a new session before the service ends the old one, in a quiet moment", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve })
+  const voice = new Uint8Array(new Int16Array(1_920).fill(3_000).buffer)
+  await vi.advanceTimersByTimeAsync(8 * 60_000 - 2_000)
+  question(first, "q1", { words: "一年有几周" })
+  await vi.advanceTimersByTimeAsync(5_000)
+  // Somebody waits for an answer.
+  expect(sessions).toHaveLength(1)
+  await answer("五十二周。")
+  arrives(first, events(first)[0]!)
+  first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "五十二周。" }], audio: "AAAAPw==" })
+  first.emit("response.spoken.end", { reason: "turn_eos" })
+  talk.hear(voice)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(sessions).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(sessions).toHaveLength(2)
+  expect(promptOf(sessions[1]!)).toContain("五十二周。")
+  sessions[1]!.emit("session.created")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(sessions[1]!.inputs().length).toBeGreaterThan(0)
+  expect(options.onLost).not.toHaveBeenCalled()
+  expect(messages().map(({ type }) => type)).not.toContain("clear")
+  // At the latest after nine and a half minutes, whatever goes on.
+  for (let at = 0; at < 9.6 * 60; at++) {
+    talk.hear(voice)
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(sessions).toHaveLength(3)
+  // A result is told to its end.
+  sessions[2]!.emit("session.created")
+  for (let at = 0; at < 9.5 * 60 - 3; at++) {
+    talk.hear(voice)
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  talk.receive({ type: "reply", id: "r1", text: "一共三场。" })
+  arrives(sessions[2]!, events(sessions[2]!).at(-1)!)
+  sessions[2]!.emit("response.spoken.delta", { steps: [{ kind: "text", text: "一共" }], audio: "AAAAPw==" })
+  for (let at = 0; at < 10; at++) {
+    talk.hear(voice)
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(sessions).toHaveLength(3)
+  sessions[2]!.emit("response.spoken.end", { reason: "turn_eos" })
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(sessions).toHaveLength(4)
+  talk.close()
+})
+
+it("wakes no bot for what the model has read from the picture itself", async () => {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve, bots })
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  const video = sessions[1]!
+  video.emit("session.created")
+  expect(first.close).toHaveBeenCalledOnce()
+  const own = async (id: string, words: string, text: string, solution: CallSolution) => {
+    options.send.mockClear()
+    video.emit("response.unit.started")
+    video.emit("response.spoken.delta", { audio: "AAAAPw==" })
+    question(video, id, { words })
+    await answer(solution)
+    const early = messages().map(({ type }) => type)
+    video.emit("response.spoken.delta", { steps: [{ kind: "text", text }] })
+    video.emit("response.spoken.end", { reason: "turn_eos" })
+    await vi.advanceTimersByTimeAsync(0)
+    return { early, last: messages().filter(({ type }) => type === "settled" || type === "passed"), spoke: messages().filter(({ type }) => type === "spoke").map(({ text: said }) => said) }
+  }
+  const pass: CallSolution = { act: "pass" }
+  const read = await own("q1", "这张通知写的几点", "上面写着八点四十。", pass)
+  expect(read.early).toEqual(["asked"])
+  expect(read.last).toEqual([{ type: "settled", text: "这张通知写的几点", quick: "" }])
+  expect(read.spoke).toEqual(["上面写着八点四十。"])
+  expect(video.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("Say nothing") })
+  // It could not, or only promised, or it was not about the picture.
+  for (const [id, words, text] of [["q2", "这张通知写的几点", "有点看不清，请拿近一点。"], ["q3", "看看这是哪里", "好的，我这就帮你查。"], ["q4", "我的包裹到了没", "这个我也想知道呢。"]] as const) {
+    expect((await own(id, words, text, pass)).last).toMatchObject([{ type: "passed", text: words }])
+  }
+  // The quick mind may know better.
+  await own("q5", "这张通知写的几点", "上面写着八点半。", { act: "answer", text: "八点四十。" })
+  expect(events(video).at(-1)!.content).toMatch(/correct what was wrong[^]*八点四十/)
+  talk.close()
+})
+
+it("reads a picture itself that the quick mind may not see", async () => {
+  const { solve, answer } = thinking()
+  const { talk } = await call({ solve, bots })
+  talk.receive({ type: "frame", picture: "A" })
+  await vi.advanceTimersByTimeAsync(300)
+  const video = sessions[1]!
+  video.emit("session.created")
+  const unseen: CallSolution = { act: "pass", unseen: true }
+  const last = () => messages().filter(({ type }) => type === "settled" || type === "passed")
+  const say = (text: string) => {
+    video.emit("response.unit.started")
+    video.emit("response.spoken.delta", { steps: [{ kind: "text", text }] })
+    video.emit("response.spoken.end", { reason: "turn_eos" })
+  }
+  question(video, "q1", { words: "这张通知写的几点" })
+  await answer(unseen)
+  expect(video.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("Nobody but you can see this") })
+  // It listens for a second before it begins.
+  video.emit("response.unit.started")
+  video.emit("response.spoken.end", { reason: "listen" })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(last()).toEqual([])
+  say("上面写着八点四十。")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(last()).toEqual([{ type: "settled", text: "这张通知写的几点", quick: "" }])
+  // It says nothing, or cannot read it either.
+  options.send.mockClear()
+  question(video, "q2", { words: "这上面的电话是多少" })
+  await answer(unseen)
+  await vi.advanceTimersByTimeAsync(4_100)
+  expect(last()).toMatchObject([{ type: "passed", text: "这上面的电话是多少" }])
+  say("Fern 在看了。")
+  options.send.mockClear()
+  question(video, "q3", { words: "这张单子多少钱" })
+  await answer(unseen)
+  say("有点看不清，请拿近一点。")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(last()).toMatchObject([{ type: "passed", text: "这张单子多少钱" }])
+  say("Fern 在看了。")
+  // What has nothing to do with the picture is asked again without it.
+  options.send.mockClear()
+  question(video, "q4", { words: "法国的首都是哪里" })
+  await answer(unseen)
+  expect(solve.mock.lastCall![0]).toMatchObject({ words: "法国的首都是哪里", pictures: [] })
+  await answer({ act: "answer", text: "巴黎。" })
+  expect(last()).toEqual([{ type: "settled", text: "法国的首都是哪里", quick: "巴黎。" }])
+  arrives(video, events(video).at(-1)!)
+  say("巴黎。")
+  const asked = () => video.sent.filter((message) => JSON.stringify(message).includes("Nobody but you can see this")).length
+  // It was through with it before the quick mind gave up.
+  options.send.mockClear()
+  const before = asked()
+  question(video, "q5", { words: "这上面写的几点" })
+  await vi.advanceTimersByTimeAsync(100)
+  say("上面写着九点半。")
+  await answer(unseen)
+  expect(last()).toEqual([{ type: "settled", text: "这上面写的几点", quick: "" }])
+  expect(asked()).toBe(before)
+  // Two at once: its answer belongs to the first, and a bot takes the second.
+  options.send.mockClear()
+  question(video, "q6", { words: "这个牌子上写的什么" })
+  question(video, "q7", { words: "那张单子多少钱" })
+  await answer(unseen)
+  await answer(unseen)
+  expect(last()).toMatchObject([{ type: "passed", text: "那张单子多少钱" }])
+  say("Fern 在看了。")
+  talk.receive({ type: "interrupt" })
+  await vi.advanceTimersByTimeAsync(13_000)
+  // Nor does it begin again after it was told to stop.
+  options.send.mockClear()
+  const stopped = asked()
+  question(video, "q8", { words: "这张票是几点的" })
+  talk.receive({ type: "interrupt" })
+  await answer(unseen)
+  expect(asked()).toBe(stopped)
+  expect(last()).toMatchObject([{ type: "passed", text: "这张票是几点的" }])
   talk.close()
 })

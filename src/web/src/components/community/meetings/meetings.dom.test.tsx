@@ -61,7 +61,7 @@ function setup({ notes = [], lines = [], refuse = false, info = setupInfo }: { n
 }
 async function openStart() {
   fireEvent.click(await screen.findByRole("button", { name: "Call" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Listen in on a meeting" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Listen in on a meeting/ }))
 }
 async function openPanel() {
   fireEvent.click(await screen.findByRole("button", { name: /周会/ }))

@@ -253,6 +253,44 @@ describe("ProfileCard contextual metadata", () => {
     expect(view.queryByRole("button", { name: "Open DM" })).toBeNull()
   })
 
+  it.each(["desktop", "mobile"] as const)("opens the activity log of the viewer's own bot and closes the card on %s", (bp) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onViewBotActivity = vi.fn(), onClose = vi.fn()
+    mocks.profile = { kind: "bot", presence: "online" }
+    const view = render(createElement(CommunityTestProvider, { client }, createElement(ProfileCard, {
+      embedded: bp === "mobile",
+      data: {
+        name: "Ren",
+        userId: "agent_1",
+        identity: { kind: "bot", ownerProfile: { id: "owner_1", handle: "Owner#0042" }, ownedByViewer: true },
+      },
+      x: 10,
+      y: 10,
+      bp,
+      onViewBotActivity,
+      onClose,
+    })))
+    fireEvent.click(view.getByRole("button", { name: "View activity" }))
+    expect(onViewBotActivity).toHaveBeenCalledExactlyOnceWith({ id: "agent_1", name: "Ren", image: null })
+    if (bp === "mobile") expect(onClose).toHaveBeenCalledOnce()
+    else expect(view.queryByRole("button", { name: "View activity" })).toBeNull()
+    view.unmount()
+  })
+
+  it.each([
+    ["someone else's bot", { identity: { kind: "bot", ownerProfile: { id: "owner_1", handle: "Owner#0042" }, ownedByViewer: false } }, true],
+    ["a person", { identity: { kind: "human" } }, true],
+    ["a card without the handler", { identity: { kind: "bot", ownerProfile: { id: "owner_1", handle: "Owner#0042" }, ownedByViewer: true } }, false],
+  ] as const)("offers no activity log for %s", (_label, data, withHandler) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(createElement(CommunityTestProvider, { client }, createElement(ProfileCard, {
+      embedded: true, data: { name: "Ren", userId: "agent_1", ...data }, x: 0, y: 0, bp: "desktop",
+      onClose: vi.fn(), ...(withHandler ? { onViewBotActivity: vi.fn() } : {}),
+    })))
+    expect(view.queryByTestId("community-profile-view-activity")).toBeNull()
+    view.unmount()
+  })
+
   it("omits the badge when no context label exists", () => {
     const html = renderProfile()
 

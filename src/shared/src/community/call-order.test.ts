@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { directOrder, mayMean, maySameTopic, saysWhat } from "./call-order"
+import { directOrder, mayMean, maySameTopic, namesSomebody, pointsBack, saysWhat } from "./call-order"
 
 const bots = [{ id: "main", name: "Fern" }, { id: "lin", name: "小林" }, { id: "lin2", name: "小林二号" }, { id: "keeper", name: "阿土", keeper: true as const }]
 const to = (words: string) => directOrder(words, bots)?.id ?? null
@@ -23,6 +23,10 @@ it("leaves everything else to the mind", () => {
   // With only one bot there is nobody else it could be for.
   expect(directOrder("让小玲帮我查一下快递", bots.slice(0, 1))?.id).toBe("main")
   expect(directOrder("帮我查一下", [])).toBeNull()
+  // With a search at hand, looking something up needs no bot, unless one is named or there is work to do as well.
+  const searching = (words: string) => directOrder(words, bots, true)?.id ?? null
+  for (const words of ["帮我查一下明天的天气", "上网搜一下谁赢了", "Can you check the weather?", "Look up who won"]) expect([to(words) !== null, searching(words)]).toEqual([true, null])
+  for (const words of ["帮我查一下然后写个总结", "把标题改短一点", "记住，我不吃香菜"]) expect([words, searching(words)]).toEqual([words, to(words)])
 })
 
 it("knows when nobody was named at all", () => {
@@ -38,4 +42,15 @@ it("hears whether two requests can be about the same", () => {
 it("knows an empty promise from one that says what it is about", () => {
   for (const text of ["稍等，我这就去查。", "好的，我这就去办。", "好的，我马上帮您处理。", "One moment, let me check that."]) expect([text, saysWhat(text)]).toEqual([text, false])
   for (const text of ["好的，我这就帮你搜附近的修车店。", "好的，我这就去查一下明天上海的天气。", "I’ll look up the ticket price."]) expect([text, saysWhat(text)]).toEqual([text, true])
+})
+
+it("knows when a bot has to hear what was said before", () => {
+  const lin = bots.find(({ id }) => id === "lin")!
+  for (const words of ["你让小林去改一下", "让小林看看这个报错", "小林，把刚才说的写进去", "让小林查一下它多少钱", "那个让小林去弄", "Ask 小林 to fix it"]) expect([words, pointsBack(words, lin)]).toEqual([words, true])
+  for (const words of ["问问小林这周有什么安排", "那你让小林查一下明天上海的天气", "让小林看看昨天晚上的构建为什么失败", "Ask 小林 to check the build this week"]) expect([words, pointsBack(words, lin)]).toEqual([words, false])
+})
+
+it("does not take a notice for an order to tell somebody", () => {
+  for (const words of ["你看一下这张通知，几号停电", "这张通知几点停电", "看通知上写的什么", "问问，几点开门"]) expect([words, namesSomebody(words)]).toEqual([words, false])
+  for (const words of ["通知小林明天开会", "问问小琳", "把它交给阿土"]) expect([words, namesSomebody(words)]).toEqual([words, true])
 })

@@ -139,6 +139,8 @@ class CallAppsPage : Activity() {
         field(tr("旁听时留意什么，或代聊时要办什么", "What to look out for, or what to do"), watchFor(AlookLocale.isChinese(this)), draft.goal) { draft = draft.copy(goal = it) }
         field(tr("我的规则", "My rules"), tr("例如：超过 100 欧先问我；不答应当天上门", "For example: ask me first above 100 euros; never agree to a visit on the same day"), draft.rules) { draft = draft.copy(rules = it) }
         field(tr("代聊时可以告诉对方的", "What they may be told when the AI talks"), tr("可不填。没写的，AI 会说不知道", "Optional. The AI says it does not know the rest"), draft.facts) { draft = draft.copy(facts = it) }
+        choices(tr("自动录制", "Record automatically"), tapeChoices(this), draft.tape.ordinal) { draft = draft.copy(tape = CallTape.entries[it]) }
+        card.text(tapeNote(this))
         column.addView(card)
         val group = AlookUi.groupCard(this, palette)
         AlookUi.addGroupRow(group, palette, AlookUi.toggleRow(this, palette, tr("旁听时看画面", "Look at the call"), tr("每 3 秒看一次这个应用的窗口，画面有变化才发到云端。屏幕上别的内容不会发", "Looks at the window of this app every 3 seconds and sends it online when it has changed. Nothing else on the screen is sent"), draft.looks) { on, _ -> draft = draft.copy(looks = on) })
@@ -155,3 +157,9 @@ class CallAppsPage : Activity() {
         }
     }
 }
+
+/** In the order of `CallTape`. */
+internal fun tapeChoices(context: Context) = with(context) { listOf(tr("不录", "Off"), tr("录音", "Sound"), tr("录音录屏", "With screen")) }
+
+internal fun tapeNote(context: Context) = context.tr("对方同意、你点「开始」后自动录到通话结束。只存在这台手机上，不上传。录屏会录下整个屏幕，包括弹出的通知。",
+    "Starts by itself once they agree and you tap “start”, and ends with the call. It stays on this phone and is not uploaded. With the screen, everything on it is recorded, notifications included.")

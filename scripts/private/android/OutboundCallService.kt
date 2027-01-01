@@ -22,6 +22,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,9 +31,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -122,6 +125,7 @@ class OutboundCallService : Service() {
         private const val START_ERRAND = "start-errand"
         private const val TELL_ERRAND = "tell-errand"
         private const val DROP_ERRAND = "drop-errand"
+        private const val STOP_TAPE = "stop-tape"
         private const val READY_MS = 15_000L
         private const val REPORT_MS = 16_000L
         private const val KEPT_MS = 60 * 60_000L
@@ -140,6 +144,9 @@ class OutboundCallService : Service() {
 
         private val state = MutableStateFlow<OutboundCall?>(null)
         internal val call: StateFlow<OutboundCall?> = state
+        private val taped = MutableStateFlow<CallTapeState?>(null)
+        /** The recording of the call. It may outlast the AI, and the result outlasts the recording. */
+        internal val tape: StateFlow<CallTapeState?> = taped
         private var current: OutboundCallService? = null
         internal val running: OutboundCallService? get() = current
 
@@ -164,6 +171,11 @@ class OutboundCallService : Service() {
             state.value = OutboundCall(task)
         }
 
+        internal fun deleteTape(context: Context) {
+            val file = taped.value?.takeUnless { it.running }?.file ?: return
+            if (runCatching { context.contentResolver.delete(file, null, null) }.getOrDefault(0) > 0) taped.value = null
+        }
+
         /** Forgets the call, also one that never got started. */
         internal fun drop() { current?.dismiss() ?: run { state.value = null } }
     }
@@ -183,6 +195,11 @@ class OutboundCallService : Service() {
     /** Pictures of the call that the owner keeps. They are gone with the result. */
     internal val kept = mutableListOf<ByteArray>()
     private var awake: PowerManager.WakeLock? = null
+    @Volatile private var recorder: CallRecorder? = null
+    /** Hears the call for the recording while the AI is not on it. */
+    private var alone: Job? = null
+    /** The owner has stopped the recording of this call. */
+    private var untaped: String? = null
 
     override fun onBind(intent: Intent?) = null
 
@@ -209,6 +226,7 @@ class OutboundCallService : Service() {
             START_ERRAND -> startErrand()
             TELL_ERRAND -> answerErrand(tell = true)
             DROP_ERRAND -> answerErrand(tell = false)
+            STOP_TAPE -> stopTape()
             else -> if (state.value == null) dismiss() else {
                 work?.cancel()
                 kept.clear()
@@ -231,11 +249,12 @@ class OutboundCallService : Service() {
 
     private fun notification(alert: Boolean): Notification {
         val now = state.value
+        val records = recorder != null
         fun page(action: String?) = PendingIntent.getActivity(this, if (action == null) 0 else 1, OutboundCallPage.intent(this, action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun order(action: String, code: Int) = PendingIntent.getService(this, code, Intent(this, OutboundCallService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val reason = now?.reason?.let { outboundReason(this, it) }
         val listens = now?.task?.listen == true
-        val (title, text) = when (now?.phase) {
+        val (title, text) = if (now == null && records) tr("通话还在录制", "The call is still being recorded") to tr("只存在这台手机上", "It stays on this phone") else when (now?.phase) {
             null, OutboundPhase.WAITING -> (reason ?: tr("等你接通电话", "Waiting for your call")) to
                 if (listens) tr("对方同意后，点「开始旁听」", "Once they agree, tap “Let the AI listen”") else tr("对方同意后，点「开始代聊」", "Once they agree, tap “Let the AI talk”")
             OutboundPhase.CONNECTING -> tr("AI 正在接入", "The AI is joining") to tr("请等一下", "One moment")
@@ -245,14 +264,15 @@ class OutboundCallService : Service() {
                 listens -> tr("AI 正在旁听", "The AI is listening") to now.task.goal
                 else -> tr("AI 正在代聊", "The AI is on the call") to now.task.goal
             }
-            else -> now.errand?.let(::errandNotice) ?: (reason.orEmpty() to tr("点开看结果", "Tap to see the result"))
+            else -> now.errand?.let(::errandNotice) ?: (reason.orEmpty() to if (records) tr("通话还在录制", "The call is still being recorded") else tr("点开看结果", "Tap to see the result"))
         }
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.sym_action_call).setOngoing(true)
             .setOnlyAlertOnce(!alert).setContentTitle(title).setContentText(text).setContentIntent(page(null))
         fun add(label: String, intent: PendingIntent, unlocked: Boolean = false) {
             builder.addAction(Notification.Action.Builder(null, label, intent).apply { if (unlocked && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build())
         }
-        when (now?.phase) {
+        val stopTape = { add(tr("停止录制", "Stop recording"), order(STOP_TAPE, 9)) }
+        if (now == null && records) stopTape() else when (now?.phase) {
             null, OutboundPhase.WAITING -> {
                 add(if (listens) tr("开始旁听", "Let the AI listen") else tr("开始代聊", "Let the AI talk"), page(OutboundCallPage.BEGIN))
                 add(tr("取消", "Cancel"), order(DISMISS, 2))
@@ -273,7 +293,10 @@ class OutboundCallService : Service() {
                 }
                 add(if (listens) tr("结束旁听", "Stop listening") else tr("我来接", "Take over"), order(TAKE_OVER, 3))
             }
-            else -> add(tr("关闭", "Close"), order(DISMISS, 2))
+            else -> {
+                if (records) stopTape()
+                add(tr("关闭", "Close"), order(DISMISS, 2))
+            }
         }
         return builder.build()
     }
@@ -310,9 +333,11 @@ class OutboundCallService : Service() {
                     service.await()
                     voices.await()
                 }
-                // Until here the call was left alone.
+                // Until here the call was left alone. Only one of the two can have its sound.
+                alone?.cancelAndJoin()
                 val overApp = next.sound.open(simOnly = now.task.number != null, listen = now.task.listen)
                 awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "alook:call").apply { stayAwake() }
+                record(now.task)
                 next.start(overApp)
                 // Over the SIM card the loudspeaker would carry the AI into the call a second time.
                 val onLoudspeaker = Build.VERSION.SDK_INT >= 31 && audio.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
@@ -320,16 +345,94 @@ class OutboundCallService : Service() {
                 tellOwnerWishes()
                 if (now.task.look && overApp) now.task.app?.let { look(next, it) }
             } catch (error: Exception) {
-                next.cut()
+                val gone = next.cut()
                 next.drop()
                 // Given up meanwhile. By now another one may have begun.
                 if (talk !== next) return@launch
                 talk = null
                 rest()
                 update { copy(phase = OutboundPhase.WAITING, reason = error.message ?: "lost") }
+                // The other person agreed to both. Without the AI the recording is still wanted.
+                if (error !is CancellationException) recordAlone(now.task, gone)
             }
         }
     }
+
+    /** From the moment the other person has agreed until the call ends, with the AI or without it. */
+    private fun record(task: OutboundTask): CallRecorder? {
+        recorder?.let { return it }
+        if (task.tape == CallTape.NONE || task.id == untaped) return null
+        return CallRecorder(this, task.app?.let(::ruleAppName) ?: tr("通话", "Call"), task.tape, ::onTape).also {
+            recorder = it
+            it.start()
+        }
+    }
+
+    private fun onTape(from: CallRecorder, now: CallTapeState) {
+        if (recorder !== from) return
+        taped.value = now
+        if (now.running) return
+        recorder = null
+        alone?.cancel()
+        tellOwnerWishes()
+        val text = now.problem?.let { outboundReason(this, it) } ?: tr("录制已存到「${tapeFolder(now.kind == CallTape.SCREEN)}」", "The recording is in ${tapeFolder(now.kind == CallTape.SCREEN)}")
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        if (state.value == null) quit() else notice()
+    }
+
+    /** Listens only for the recording, after the AI has left or when it could not join. */
+    private fun recordAlone(task: OutboundTask, after: Thread?) {
+        if (recorder == null && (task.tape == CallTape.NONE || task.id == untaped)) return
+        val before = alone
+        before?.cancel()
+        alone = scope.launch {
+            val sound = ShizukuCallAudio(this@OutboundCallService)
+            var player: CallPlayer? = null
+            try {
+                before?.join()
+                sound.connect()
+                withContext(Dispatchers.IO) { after?.join() }
+                sound.open(simOnly = task.number != null, listen = true)
+                val tape = record(task)
+                withContext(Dispatchers.IO) {
+                    sound.owner(toOther = false, toAi = true, hearsAi = false)
+                    var checkedAt = 0L
+                    while (tape != null) {
+                        ensureActive()
+                        val (other, owner) = bothSides(sound.read() ?: break)
+                        val now = SystemClock.elapsedRealtime()
+                        if (player == null && now - checkedAt >= 1_000) {
+                            checkedAt = now
+                            if (Build.VERSION.SDK_INT >= 31 && sound.playsHere()) player = CallPlayer(this@OutboundCallService, audio, playsOther = true)
+                        }
+                        player?.playOther(other)
+                        tape.heard(other, owner)
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w(TAG, "no sound for the recording (${error.message})")
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    sound.close()
+                    player?.close()
+                }
+            }
+            endTape()
+        }
+    }
+
+    /** The file is closed on its own thread, also when this service is gone by then. */
+    private fun endTape() { recorder?.finish() }
+
+    /** For good on this call, even when the AI comes back to it. */
+    internal fun stopTape() {
+        untaped = state.value?.task?.id
+        alone?.cancel()
+        endTape()
+    }
+
+    private fun notice() = getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(alert = false))
 
     private fun session(task: OutboundTask): String = askWithBot(this, mapOf(501 to "not_set_up"), "lost") { api, bot ->
         outboundAddress(api.request("calls/session", task.session(bot)).getString("id")) ?: error("lost")
@@ -339,15 +442,21 @@ class OutboundCallService : Service() {
         when (state.value?.phase) {
             OutboundPhase.CONNECTING -> {
                 work?.cancel()
-                talk?.cut()
+                val gone = talk?.cut()
                 talk?.drop()
                 talk = null
                 rest()
                 update { copy(phase = OutboundPhase.WAITING, reason = null) }
+                goOnTaping(gone)
             }
             OutboundPhase.TALKING -> leave(if (state.value?.task?.listen == true) "stopped" else "taken")
             else -> Unit
         }
+    }
+
+    /** What is being recorded goes on without the AI. */
+    private fun goOnTaping(after: Thread?) {
+        if (recorder != null) state.value?.task?.let { recordAlone(it, after) }
     }
 
     internal fun pause(paused: Boolean) {
@@ -421,7 +530,9 @@ class OutboundCallService : Service() {
     private fun tellOwnerWishes() {
         val active = talk ?: return
         val now = state.value?.takeIf { it.phase == OutboundPhase.TALKING } ?: return
-        scope.launch(orders) { active.sound.owner(toOther = now.microphone, toAi = now.withOwner, hearsAi = now.aloud) }
+        // A recording has the owner in it even when the AI does not hear them.
+        val recorded = recorder != null
+        scope.launch(orders) { active.sound.owner(toOther = now.microphone, toAi = now.withOwner || recorded, hearsAi = now.aloud) }
     }
 
     /** The owner asked for it on the call, or the other person did. */
@@ -496,8 +607,10 @@ class OutboundCallService : Service() {
         talk = null
         looking?.cancel()
         closeEyes()
-        ended.cut()
+        val gone = ended.cut()
         update { copy(phase = OutboundPhase.SUMMING_UP, reason = reason, speaking = false, paused = false, unheard = false, sees = false, lookup = null) }
+        // Nobody has asked the next person yet.
+        if (reason == "call_ended" || reason == "second_call") endTape() else goOnTaping(gone)
         work = scope.launch {
             val report = try {
                 withTimeoutOrNull(REPORT_MS) {
@@ -527,7 +640,7 @@ class OutboundCallService : Service() {
     internal fun check() {
         val now = state.value ?: return
         if (now.phase != OutboundPhase.WAITING || now.check?.running == true) return
-        obstacle(now.task)?.let { reason -> return update { copy(reason = reason) } }
+        (if (recorder != null) "tape_running" else obstacle(now.task))?.let { reason -> return update { copy(reason = reason) } }
         update { copy(reason = null, check = OutboundCheck(running = true)) }
         val sound = ShizukuCallAudio(this)
         var player: CallPlayer? = null
@@ -581,14 +694,21 @@ class OutboundCallService : Service() {
     internal fun dismiss() {
         work?.cancel()
         talk?.let {
-            it.cut()
+            val gone = it.cut()
             it.drop()
+            goOnTaping(gone)
         }
         talk = null
         closeEyes()
         kept.clear()
         rest()
         state.value = null
+        // The recording ends with the call, or when the owner stops it.
+        if (recorder == null) quit() else notice()
+    }
+
+    private fun quit() {
+        taped.value = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -599,6 +719,7 @@ class OutboundCallService : Service() {
             it.drop()
         }
         talk = null
+        endTape()
         scope.cancel()
         rest()
         state.value = null
@@ -661,8 +782,12 @@ class OutboundCallService : Service() {
             while (open) {
                 val frame = sound.read() ?: return lose(sound.problem() ?: "call_ended")
                 if (!open) return
-                val (other, owner) = bothSides(frame)
+                val (other, voice) = bothSides(frame)
+                recorder?.heard(other, voice)
                 player?.playOther(other)
+                // Read only for the recording, the owner's voice stays on the phone.
+                val withOwner = state.value?.withOwner != false
+                val owner = if (withOwner) voice else ByteArray(voice.size)
                 val now = SystemClock.elapsedRealtime()
                 if (other.any { it.toInt() != 0 }) soundAt = now
                 if (now - checkedAt >= 1_000) {
@@ -683,7 +808,7 @@ class OutboundCallService : Service() {
                     }
                 }
                 val line = socket ?: return
-                if (line.queueSize() > (if (task.look) MAX_UNSENT_WITH_PICTURES else MAX_UNSENT) || !line.send((if (paused) silence else frame).toByteString())) return lose("network")
+                if (line.queueSize() > (if (task.look) MAX_UNSENT_WITH_PICTURES else MAX_UNSENT) || !line.send((if (paused) silence else if (withOwner) frame else sideBySide(other, owner)).toByteString())) return lose("network")
             }
         }
 
@@ -700,7 +825,10 @@ class OutboundCallService : Service() {
                 val next = if (piece == null || (volume == 1f && wanted == 1f)) piece else faded(piece, volume, wanted)
                 volume = wanted
                 if (!sound.write(next ?: silence)) return lose(sound.problem() ?: "call_ended")
-                if (state.value?.aloud == true) next?.let { player?.playAi(it) }
+                next?.let {
+                    recorder?.said(it)
+                    if (state.value?.aloud == true) player?.playAi(it)
+                }
                 silentFrames = if (next == null) silentFrames + 1 else 0
                 val speaks = silentFrames < PAUSE_FRAMES
                 if (speaks != speaking) {
@@ -742,13 +870,13 @@ class OutboundCallService : Service() {
         private fun lose(reason: String) { main.post { if (talk === this) leave(reason) } }
 
         /** Neither hears nor says anything from here on. */
-        fun cut() {
+        fun cut(): Thread {
             open = false
             spoken.clear()
-            Thread {
+            return Thread {
                 sound.close()
                 player?.close()
-            }.start()
+            }.apply { start() }
         }
 
         fun finish() {

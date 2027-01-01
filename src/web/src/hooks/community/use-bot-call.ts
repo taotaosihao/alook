@@ -53,7 +53,7 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
   recentFrames: () => string[]
   /** The latest picture that differs from the one before. Null without a camera or screen. */
   view: () => string | null
-  subscribeView: (listener: (picture: string | null) => void) => () => void
+  subscribeView: (listener: (picture: string | null, sharp?: boolean) => void) => () => void
   sendMessage: (bot: string, content: string, attachments: SendAttachment[] | undefined) => Promise<{ id: string; seq: number } | null>
 }) {
   const { t, locale } = useI18n()
@@ -66,7 +66,7 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
   /** The view at the moment of each request that is still being thought about. */
   const looked = useRef(new Map<string, Promise<SendAttachment | null>>())
 
-  const send = useLatestRef(async ({ id = "", bot, text, words, quick, cut, task }: CallRequest) => {
+  const send = useLatestRef(async ({ id = "", bot, text, words, quick, cut, before, task }: CallRequest) => {
     const to = bot ?? botUserId
     // A picture taken now would show something else than what was asked about.
     const pending = looked.current.get(id) ?? (id ? null : capture())
@@ -75,6 +75,7 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
     const known = introduced.current.get(to)
     const lines = [`🎙️ ${text}`]
     if (words && words !== text) lines.push(t("call.wordsNote", { words }))
+    if (before) lines.push(t("call.beforeNote", { said: before.map(({ role, text: said }) => t(role === "user" ? "call.beforeMe" : "call.beforeAlook", { said: said.replace(/\s+/g, " ") })).join(" / ") }))
     if (task) {
       if (quick) lines.push(t("call.saidNote", { said: quick.replace(/\s+/g, " ") }))
     } else {
@@ -143,9 +144,9 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
         setSession(call)
       },
     })
-    const unsubscribeView = subscribeView((picture) => {
+    const unsubscribeView = subscribeView((picture, sharp) => {
       if (picture === null) for (const id of looked.current.keys()) looked.current.set(id, Promise.resolve(null))
-      live.showView(picture)
+      live.showView(picture, sharp)
     })
     const onVisibility = () => {
       if (document.visibilityState === "visible") call.resume()

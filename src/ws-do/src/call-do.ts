@@ -87,7 +87,7 @@ export class CallDurableObject extends DurableObject<Env> {
         end()
       })
     }
-    const check = setInterval(() => { if (Date.now() - lastActive > IDLE_MS) over("idle") }, CHECK_INTERVAL_MS)
+    const check = setInterval(() => { if (Date.now() - lastActive > IDLE_MS && !(talk && "isWatching" in talk && talk.isWatching?.())) over("idle") }, CHECK_INTERVAL_MS)
     // A phone call lasts as long as the two people want.
     const timeUp = phone ? undefined : setTimeout(() => { over("expired") }, MAX_CALL_MS)
     const startLimit = setTimeout(() => { if (!started) end() }, START_WITHIN_MS)
@@ -140,12 +140,12 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       if (started) return
       started = true
-      const { language, history, passes, open, voices, tasks } = message
+      const { language, history, passes, open, voices, tasks, zone, watch } = message
       const sendSound = (id: number, sound: Uint8Array) => { if (!ended && !leaving) socket.send(packCallSound(id, sound)) }
       const onLost = () => { over("lost") }
       const opening = phone
         ? openPhone(this.env, phone, { language, voices, tasks, send, sendSound, onLost, onLeave: over }, stop.signal).then((opened) => ({ talk: opened, duplex: true }))
-        : openTalk(this.env, botName, { language, history, memory, bots, passes, open, send, sendSound, onLost }, stop.signal)
+        : openTalk(this.env, botName, { language, history, memory, bots, passes, open, zone, watch, send, sendSound, onLost }, stop.signal)
       opening.then((opened) => {
         if (ended || leaving) {
           opened.talk.close()

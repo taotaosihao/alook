@@ -26,9 +26,16 @@ internal data class OutboundTask(
     val rules: String = "",
     /** What was said on this call before the AI began to speak. */
     val earlier: String = "",
+    val tape: CallTape = CallTape.NONE,
 ) {
-    /** Said by the owner before the AI joins. */
-    val consent: String get() = when {
+    /** Said by the owner before the AI joins, and before anything is recorded. */
+    val consent: String get() = when (tape) {
+        CallTape.NONE -> ask
+        CallTape.SOUND -> if (english) "$ask I would also record the call." else ask.replace("，可以吗？", "，通话也会录音，可以吗？")
+        CallTape.SCREEN -> if (english) "$ask I would also record the call and my screen." else ask.replace("，可以吗？", "，通话也会录音录屏，可以吗？")
+    }
+
+    private val ask: String get() = when {
         listen && look -> if (english) "Hello, may an AI assistant follow our call for me? An online service will process sound and picture." else "您好，我想开着 AI 助手帮我听和看，语音和画面会交给云端服务处理，可以吗？"
         listen -> if (english) "Hello, may an AI assistant listen in for me? An online service will process the sound." else "您好，我想开着 AI 助手帮我听着，语音会交给云端服务处理，可以吗？"
         english -> "Hello, may my AI assistant ask you a few questions? An online service will process the sound."
@@ -224,7 +231,11 @@ internal fun outboundReason(context: Context, code: String): String = with(conte
         "call_sound_failed" -> tr("通话声音中断了，AI 已停止", "The sound of the call broke off, so the AI stopped")
         "server_old" -> tr("服务器需要先更新才能用", "The server has to be updated first")
         "call_sound_unsupported" -> tr("这台手机不允许读写通话声音", "This phone does not allow access to the sound of calls")
-        "call_sound_busy", "call_sound_silenced" -> tr("通话声音被占用，请先关掉通话录音", "The sound of the call is in use. Turn call recording off first")
+        "call_sound_busy", "call_sound_silenced" -> tr("通话声音被占用，请先关掉手机自带的通话录音", "The sound of the call is in use. Turn off the call recording of the phone first")
+        "tape_running" -> tr("正在录制，停止录制后才能测试", "The call is being recorded. Stop that before testing")
+        "tape_no_space" -> tr("手机空间不够，录制停了", "The phone is short of space, so the recording stopped")
+        "tape_failed" -> tr("这次没有录成", "Nothing was recorded this time")
+        "tape_blind" -> tr("录不到屏幕，只录了声音", "The screen could not be recorded, only the sound")
         "call_sound_route" -> tr("声音没有接进电话，AI 已停止", "The sound did not reach the call, so the AI stopped")
         "shizuku_unavailable", "shizuku_service_timeout" -> tr("请先启动 Shizuku", "Start Shizuku first")
         "shizuku_permission_denied" -> tr("请允许 Alook 使用 Shizuku，再试一次", "Allow Alook to use Shizuku, then try again")

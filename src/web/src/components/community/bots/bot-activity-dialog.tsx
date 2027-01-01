@@ -25,6 +25,8 @@ import { translate, useT, currentDateLocale } from "@/lib/i18n"
 
 const DAY_DIVIDER_HEIGHT = 33
 
+export type BotActivityTarget = Pick<BotSummary, "id" | "name" | "image">
+
 export type BotActivityFilter = "all" | "errors" | "tools" | "lifecycle"
 
 export function filterBotActivityEvents(
@@ -52,7 +54,7 @@ export function BotActivityModal({
   onOpenChange,
   onOpenChangeComplete,
 }: {
-  bot: BotSummary | null
+  bot: BotActivityTarget | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenChangeComplete: (open: boolean) => void

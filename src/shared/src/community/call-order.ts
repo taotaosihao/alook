@@ -9,8 +9,8 @@ const CALL = "(?:让|叫|请|找|喊|派|问问?|问一?下|告诉|通知|交给
 /** Somebody is to do it who is none of the bots, as far as one can hear. */
 const SOMEBODY = new RegExp(`${CALL}(?!我|你|他|她|它|大家|别人|谁|一?下|me\\b|you\\b)\\s*[^，。！？,.!?\\s]{1,8}\\s*(?:去|帮|来|查|搜|看|改|写|做|to\\b)`, "i")
 
-/** Somebody is to get the work, whatever the name sounded like. */
-const FOR_SOMEBODY = /(?:让|叫|喊|派|问问|告诉|通知|交给|转给)(?!我|你|一?下|个|什么|啥|车)\S|\b(?:ask|tell|let) (?!me\b|you\b|it\b|us\b)\w/i
+/** Somebody is to get the work, whatever the name sounded like. “这张通知” is a thing. */
+const FOR_SOMEBODY = /(?:让|叫|喊|派|问问|告诉|(?<![张个份条则的看这那])通知|交给|转给)(?!我|你|一?下|个|什么|啥|车)[^\s，。！？、,.!?]|\b(?:ask|tell|let) (?!me\b|you\b|it\b|us\b)\w/i
 const TO_SOMEBODY = /^[^，,。\s]{2,4}[，,]\s*(?:你|帮|去|来|请)/
 
 const plain = (text: string) => text.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, " ").trim()
@@ -30,13 +30,14 @@ function named(words: string, bots: readonly CallBot[]): CallBot[] {
 
 export const isCalled = (words: string, bot: CallBot) => named(words, [bot]).length > 0
 
-/** The bot for a request that is plain enough to pass on without thinking about it first. The bot of the call comes first in `bots`. */
-export function directOrder(words: string, bots: readonly CallBot[]): CallBot | null {
+/** The bot for a request that is plain enough to pass on without thinking about it first. The bot of the call comes first in `bots`. With `searches` the one who thinks can look something up as well, which is quicker. */
+export function directOrder(words: string, bots: readonly CallBot[], searches = false): CallBot | null {
   if (bots.length === 0 || NOT_WANTED.test(words)) return null
   const called = named(words, bots)
   if (called.length > 0) return called.length === 1 ? called[0]! : null
   if (REMEMBER.test(words)) return bots.find(({ keeper }) => keeper) ?? bots[0]!
-  if (!LOOK_UP.test(words) && !WORK.test(words)) return null
+  // “帮我查天气” is no more work than “查天气”.
+  if (searches ? !WORK.test(words.replace(/[查搜]|\bcheck\b/gi, "")) : !LOOK_UP.test(words) && !WORK.test(words)) return null
   return bots.length > 1 && SOMEBODY.test(words) ? null : bots[0]!
 }
 
@@ -57,6 +58,12 @@ function topicsOf(text: string): Set<string> {
 
 /** Whether somebody who only reads this would know what it is about. */
 export const saysWhat = (text: string) => topicsOf(text).size > 0
+
+/** Words for something that was said before. “这周” and a “那” that only opens the sentence are not. */
+const BACK = /(?<!^)那(?!么)|^那(?:个|些|边|里|张|份|条|段|件)|这(?!就|周|个?(?:星期|礼拜|月)|[两几]天|一?年)|它|她|(?<!其)他|刚才|刚刚|上面|前面说|\b(?:it|that|th[eo]se|them|they|he|him|she|her|there|this(?! (?:week|month|year|morning|afternoon|evening)))\b/i
+
+/** Whether `bot` would need to know what was said before to understand this. */
+export const pointsBack = (words: string, { name }: Pick<CallBot, "name">) => BACK.test(words.trim()) || !saysWhat(words.replaceAll(name, " "))
 
 /** False only when both say what they are about and have nothing in common. */
 export function maySameTopic(one: string, other: string): boolean {

@@ -76,7 +76,8 @@ export class MiniCPMAudio {
       const step = this.rate / UNIT_SAMPLES
       for (let i = 0; i * step < count; i++) {
         const value = step === 1 ? samples[i + RADIUS - 1]! : filtered(samples, Math.floor(i * step), i % 2)
-        output.setFloat32(i * 4, Math.max(-1, Math.min(1, value)), true)
+        // In steps of 16 bits, which a compressed connection carries in a quarter less.
+        output.setFloat32(i * 4, Math.max(-1, Math.min(1, Math.round(value * 32_768) / 32_768)), true)
       }
       this.nextByte += count * 2
     }

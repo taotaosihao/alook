@@ -1,6 +1,6 @@
 "use client"
 
-import { Phone, type LucideIcon } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Activity, Bookmark, ChevronRight, Folder, Monitor, Settings, Smartphone } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,6 @@ import type { MessageKey } from "@/lib/i18n/messages/en"
 const buttonSize = "min-h-11 sm:min-h-9"
 
 const phoneTools: { tool: PhoneTool; icon: LucideIcon; title: MessageKey; detail: MessageKey }[] = [
-  { tool: "call", icon: Phone, title: "tools.phoneCall", detail: "tools.phoneCallDesc" },
   { tool: "control", icon: Smartphone, title: "tools.phoneControl", detail: "tools.phoneControlDesc" },
   { tool: "desktop", icon: Monitor, title: "tools.phoneLinux", detail: "tools.phoneLinuxDesc" },
   { tool: "rules", icon: Activity, title: "tools.phoneRules", detail: "tools.phoneRulesDesc" },

@@ -10,6 +10,8 @@ interface Env {
   CALL_QUICK_API_KEY?: string
   CALL_QUICK_MODEL?: string
   CALL_QUICK_OPTIONS?: string
+  CALL_SEARCH_API_KEY?: string
+  CALL_SEARCH_URL?: string
   CALL_DECISION_URL?: string
   CALL_DECISION_API_KEY?: string
   CALL_DECISION_MODEL?: string

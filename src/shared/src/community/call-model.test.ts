@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decidePhoneTurn, decideReply, getDecisionModel, getQuickModel, judgePhoneWords, reportPhoneCall, solveQuestion, streamQuickAnswer, endsInPromise } from "./call-model"
+import { decidePhoneTurn, decideReply, getDecisionModel, getQuickModel, getSearch, judgePhoneWords, reportPhoneCall, solveQuestion, streamQuickAnswer, endsInPromise } from "./call-model"
 
 const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
@@ -112,7 +112,7 @@ it("answers a question from the live model, or leaves it to the bot", async () =
     fetchModel.mockResolvedValueOnce(new Response(events(reply)))
     return solveQuestion(model, { ...question, words, open })
   }
-  for (const reply of ["PASS", "PASS.", " ", "SAY", "SAY 抱歉，我查不到这个。", "SAY 好的，我马上处理。", "SAY 我会帮你查一下。", "SAY 好的，正在帮您联系老张。", "SAY 已经帮你订好了。", "SAY 稍等，我这就去查。", "SAY OK, I’ll check.", "抱歉，我查不到这个。", "我没办法联网。", "好，定好了。", "SAME"]) expect(await solved(reply)).toEqual({ act: "pass" })
+  for (const reply of ["PASS", "PASS.", " ", "SAY", "SAY 抱歉，我查不到这个。", "SAY 我不知道网站是不是挂了。", "SAY 画面里的演员我无法直接识别。", "SAY 好的，我马上处理。", "SAY 我会帮你查一下。", "SAY 好的，正在帮您联系老张。", "SAY 已经帮你订好了。", "SAY 稍等，我这就去查。", "SAY OK, I’ll check.", "抱歉，我查不到这个。", "我没办法联网。", "好，定好了。", "SAME"]) expect(await solved(reply)).toEqual({ act: "pass" })
   expect(await solved("PASS 小林二号", [], "叫小林二号看看")).toEqual({ act: "pass", bot: bots[2] })
   // A name that was misheard still counts, but the model does not pick a bot that nobody mentioned.
   expect(await solved("PASS: 小林", [], "这个交给小琳")).toEqual({ act: "pass", bot: bots[1] })
@@ -120,9 +120,12 @@ it("answers a question from the live model, or leaves it to the bot", async () =
   expect(await solved("SAY 一百度。")).toEqual({ act: "answer", text: "一百度。" })
   for (const text of ["他正在写字。", "我可以帮你查天气、整理笔记。", "没有这个助手，请问让谁去查？", "作业已经写完了。"]) expect(await solved(`SAY ${text}`)).toEqual({ act: "answer", text })
   expect(await solved("SILENT")).toEqual({ act: "silent" })
+  expect(await solved("WATCH 红色的杯子出现")).toEqual({ act: "watch", what: "红色的杯子出现" })
+  expect(await solved("WATCH")).toEqual({ act: "watch", what: "" })
   const open = [{ id: "t1", text: "查节目", bot: "b", seconds: 12.4 }, { id: "t2", text: "改标题", bot: "a", seconds: 3 }]
   expect(await solved("SAME", open)).toEqual({ act: "same" })
   expect((JSON.parse(String(fetchModel.mock.lastCall![1]!.body)) as { messages: { content: string }[] }).messages[0]!.content).toContain("1. 小林，已经 12 秒：查节目")
+  expect(String(fetchModel.mock.lastCall![1]!.body)).toContain("助手正在办：1. 查节目；2. 改标题。")
   expect(await solved("DROP 2", open)).toEqual({ act: "drop", tasks: ["t2"] })
   expect(await solved("DROP 1 2", open)).toEqual({ act: "drop", tasks: ["t1", "t2"] })
   expect(await solved("DROP", open, "都别弄了")).toEqual({ act: "drop", tasks: ["t1", "t2"] })
@@ -132,6 +135,71 @@ it("answers a question from the live model, or leaves it to the bot", async () =
   expect(await solved("DROP")).toEqual({ act: "silent" })
   fetchModel.mockResolvedValueOnce(new Response("bad key", { status: 401 }))
   await expect(solveQuestion(model, question)).resolves.toEqual({ act: "pass" })
+  // The provider did not let it look at the picture.
+  fetchModel.mockResolvedValueOnce(new Response("{}", { status: 400 }))
+  await expect(solveQuestion(model, { ...question, pictures: ["A"] })).resolves.toEqual({ act: "pass", unseen: true })
+  fetchModel.mockResolvedValueOnce(new Response("{}", { status: 400 }))
+  await expect(solveQuestion(model, { ...question, pictures: [] })).resolves.toEqual({ act: "pass" })
+})
+
+it("knows the time where the caller is", async () => {
+  vi.useFakeTimers({ now: Date.UTC(2027, 0, 1, 23, 30) })
+  const fetchModel = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(new Response(events("PASS"))))
+  vi.stubGlobal("fetch", fetchModel)
+  const told = async (zone?: string) => {
+    await solveQuestion(getQuickModel(env)!, { words: "几点了", task: "几点了", history: [], pictures: [], bots: [], open: [], zone })
+    return (JSON.parse(String(fetchModel.mock.lastCall![1]!.body)) as { messages: { content: string }[] }).messages[0]!.content
+  }
+  expect(await told("Asia/Shanghai")).toMatch(/现在是2027年1月2日星期六\D*07:30，昨天是2027年1月1日星期五，明天是2027年1月3日星期日。你看不到网页/)
+  for (const zone of [undefined, "Nowhere/City"]) expect(await told(zone)).toContain("今天是2027年1月1日星期五，")
+  vi.useRealTimers()
+})
+
+it("looks something up before it answers, when there is a search", async () => {
+  const fetchAll = vi.fn<typeof fetch>()
+  vi.stubGlobal("fetch", fetchAll)
+  expect(getSearch(env)).toBeNull()
+  expect(getSearch({ CALL_SEARCH_API_KEY: "s", CALL_SEARCH_URL: "https://find.test" })).toEqual({ url: "https://find.test", key: "s" })
+  const search = getSearch({ CALL_SEARCH_API_KEY: "s" })!
+  const found = (...results: object[]) => Response.json({ results: results.map((result) => ({ title: "天气", url: "https://weather.test/a?b", content: "小雨，最高9度", ...result })) })
+  const words = "明天上海下雨吗"
+  const asked = { words, task: words, history: [], pictures: [], bots: [{ id: "a", name: "Coder" }], open: [] }
+  const onSearch = vi.fn()
+  const solved = (...answers: Response[]) => {
+    fetchAll.mockReset()
+    onSearch.mockReset()
+    for (const answer of answers) fetchAll.mockResolvedValueOnce(answer)
+    return solveQuestion(getQuickModel(env)!, asked, undefined, search, onSearch)
+  }
+  const say = (text: string) => new Response(events(text))
+  const body = (at: number) => JSON.parse(String(fetchAll.mock.calls[at]![1]!.body)) as { query: string; messages: { content: string }[] }
+
+  await expect(solved(say("FIND 上海 天气 1月2日"), found({}, { content: "x".repeat(2_000) }), say("SAY 明天有小雨，最高九度。"))).resolves.toEqual({ act: "answer", text: "明天有小雨，最高九度。" })
+  expect(onSearch).toHaveBeenCalledOnce()
+  expect(fetchAll.mock.calls[1]![0]).toBe("https://api.tavily.com/search")
+  expect(fetchAll.mock.calls[1]![1]!.headers).toMatchObject({ Authorization: "Bearer s" })
+  expect(body(1).query).toBe("上海 天气 1月2日")
+  expect(body(0).messages[0]!.content).toMatch(/今天是\d{4}年\d+月\d+日星期.，昨天是[^]*明天是[^]*你看不到时间[^]*FIND：/)
+  expect(body(2).messages[1]!.content).toContain('"site":"weather.test"')
+  expect(body(2).messages[1]!.content).not.toContain("x".repeat(701))
+
+  // What the web does not say goes to a bot, and so does everything when the search fails.
+  for (const answers of [[found({}), say("PASS")], [found({}), say("SAY 抱歉，查不到。")], [found({}), say("结果里没有提到明天，无法确定。")], [found({}), new Response("", { status: 429 })], [found()], [new Response("bad key", { status: 401 })], [Response.json({ error: "x" })]]) {
+    await expect(solved(say("FIND 上海 天气"), ...answers)).resolves.toEqual({ act: "pass" })
+  }
+  await expect(solved(say("SAY 你说的是哪个上海？"))).resolves.toMatchObject({ act: "answer" })
+  await expect(solved(say("FIND"))).resolves.toEqual({ act: "pass" })
+  for (const query of ["快递 SF 1234 5678 90", "(415) 555-0123", "a.b@mail.test 是谁"]) await expect(solved(say(`FIND ${query}`))).resolves.toEqual({ act: "pass" })
+  expect(onSearch).not.toHaveBeenCalled()
+  // A day is no such number.
+  await expect(solved(say("FIND 上海 天气 2027-01-02"), found({}), say("有小雨。"))).resolves.toMatchObject({ act: "answer" })
+  fetchAll.mockReset().mockResolvedValueOnce(say("FIND 上海 天气"))
+  await expect(solveQuestion(getQuickModel(env)!, { ...asked, named: true }, undefined, search)).resolves.toEqual({ act: "pass" })
+  expect(body(0).messages[0]!.content).not.toContain("FIND")
+  fetchAll.mockReset().mockResolvedValueOnce(say("FIND 上海 天气"))
+  await expect(solveQuestion(getQuickModel(env)!, asked)).resolves.toEqual({ act: "pass" })
+  expect(fetchAll).toHaveBeenCalledOnce()
+  expect(body(0).messages[0]!.content).not.toContain("FIND")
 })
 
 const phoneCall = { goal: "Ask for the opening hours", facts: "" }

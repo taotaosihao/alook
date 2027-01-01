@@ -2,6 +2,8 @@ package ai.alook.android
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -17,6 +19,8 @@ import android.os.Process
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
+import android.view.Display
+import android.view.Surface
 import androidx.annotation.Keep
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ArrayBlockingQueue
@@ -48,6 +52,7 @@ internal fun mixed(sound: ByteArray, other: ByteArray): ByteArray = sound.copyOf
  * On the SIM card the microphone and the speaker stay part of the call, and the microphone is only read along for the AI.
  * In an app such as WhatsApp this takes the place of both: the owner's microphone is mixed in here, and the app plays the
  * call to the owner. When it only listens, it takes a copy of the sound and leaves the call as it is.
+ * For a recording of the call it can copy the screen as well.
  */
 @Keep
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "MissingPermission")
@@ -58,6 +63,7 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
     private val telephony by lazy { manager(TelephonyManager::class.java) }
     @Volatile private var line: Line? = null
     @Volatile private var problem: String? = null
+    private var screen: ScreenCopy? = null
 
     private fun <T> manager(type: Class<T>): T = type.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(shell)
 
@@ -104,7 +110,29 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
         close(current)
     }
 
-    override fun close(): Unit = fromOwner { line?.let(::close) }
+    override fun close(): Unit = fromOwner {
+        line?.let(::close)
+        closeScreen()
+    }
+
+    @Synchronized
+    override fun copyScreen(owner: IBinder, surface: Surface, width: Int, height: Int): Unit = shellCall(ownerUid, TAG, "tape_blind") {
+        closeScreen()
+        val next = ScreenCopy(owner, surface, width, height)
+        screen = next
+        try {
+            owner.linkToDeath(next, 0)
+        } catch (error: Exception) {
+            closeScreen()
+            throw error
+        }
+    }
+
+    @Synchronized
+    private fun closeScreen() {
+        screen?.release()
+        screen = null
+    }
 
     override fun problem(): String? = fromOwner { problem }
 
@@ -117,6 +145,7 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
     override fun destroy() {
         if (Binder.getCallingUid() != Process.myUid()) return
         line?.let(::close)
+        closeScreen()
         exitProcess(0)
     }
 
@@ -175,6 +204,20 @@ class ShizukuCallAudioService(app: Context) : IShizukuCallAudio.Stub() {
             record.release()
             unregister()
         }
+    }
+
+    /** The way that a screen sharing tool of the ADB shell takes. It needs no question of the system on every call. */
+    private inner class ScreenCopy(private val owner: IBinder, private val surface: Surface, width: Int, height: Int) : IBinder.DeathRecipient {
+        private val display = checkNotNull(DisplayManager::class.java.getMethod("createVirtualDisplay", String::class.java, Int::class.java, Int::class.java, Int::class.java, Surface::class.java)
+            .invoke(null, "Alook call recording", width, height, Display.DEFAULT_DISPLAY, surface) as VirtualDisplay?)
+
+        fun release() {
+            runCatching { owner.unlinkToDeath(this, 0) }
+            display.release()
+            surface.release()
+        }
+
+        override fun binderDied() = closeScreen()
     }
 
     private inner class Line(val owner: IBinder, private val overApp: Boolean, private val listens: Boolean) : IBinder.DeathRecipient {
