@@ -174,6 +174,6 @@ python3 scripts/private/android.py "$VERSION"
 
 同签覆盖升级，保留应用数据。已有 Ubuntu 可直接使用。新设备从工作台打开 Linux 终端安装 Ubuntu，在「本机连接与状态」配对一次。
 
-打开「手机设置 → 本机运行环境」，选择「准备并启动 Linux 服务」、「安装 DeepSeek Harness (dsh) 并启动」或「安装 Codex CLI 并启动」。内置 Node.js 已升级至 `v24.24.0`（升级时保留原有已装 CLI）。「启动 App 自动拉起」默认开启：已安装 Ubuntu 并完成本机配对后，打开 Alook 会自动在后台拉起 Linux 服务并上报已装 CLI；手动点「停止服务」后本次进程内不会立即重拉，可在页面开关切换。在同一张 Android 机器卡查看已探测的 CLI。也可在终端安装其他受支持的 CLI，重启服务后重新检测。检测版本无需登录模型。停止 Linux 服务后手机控制仍可独立连接。
+打开「手机设置 → 本机运行环境」，选择「准备并启动 Linux 服务」、「安装 DeepSeek Harness (dsh) 并启动」或「安装 Codex CLI 并启动」。内置 Node.js 已升级至 `v24.24.0`（升级时保留原有已装 CLI）。「启动 App 自动拉起」默认开启：已安装 Ubuntu 并完成本机配对后，打开 Alook 会自动在后台拉起 Linux 服务并上报已装 CLI；手动点「停止服务」后本次进程内不会立即重拉，可在页面开关切换。断网时 Linux 服务留在前台等待，重新连上后自动重启运行环境；运行环境自行退出时，隔 5 秒、30 秒、120 秒各重试一次，仍失败则停止服务。在同一张 Android 机器卡查看已探测的 CLI。也可在终端安装其他受支持的 CLI，重启服务后重新检测。检测版本无需登录模型。停止 Linux 服务后手机控制仍可独立连接。
 
 模型连接在服务运行中也可直接编辑。Codex 支持 ChatGPT 设备码或兼容 Responses API 的第三方 HTTPS 地址（如 https://api.openai.com/v1），认证保存在应用私有 `noBackupFilesDir/rt` 目录并在启动时挂载为 `CODEX_HOME`；运行中修改 Codex API 连接后会自动重启服务生效。DSH 模型源支持 DeepSeek 官方与任意第三方服务商（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini，公网须 HTTPS、本机/内网支持 HTTP），密钥保存在容器内 `/root/.dsh/.env`（`0600` 权限，不上传私服），第三方路由与默认模型写入 `/root/.dsh/cordis.patch.yml` 的受管区段，运行中修改无需重启服务，新会话与模型列表探测即刻生效。原 Ubuntu 和 `/work` 保持不变。只使用自己信任的程序和服务。

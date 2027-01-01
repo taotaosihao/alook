@@ -45,6 +45,8 @@ internal object AndroidMachine {
 
     fun authorized() = owner.isNotEmpty() && login?.current() == true
     fun online() = connectedToServer && authorized()
+    /** Whether a connection is on its way. Only known for sure on the main thread. */
+    fun connects() = connecting || retry != null || (socket != null && !connectedToServer)
     fun hasPairing(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(keyName, Context.MODE_PRIVATE).all.isNotEmpty()
 
@@ -96,6 +98,16 @@ internal object AndroidMachine {
         retry?.let(main::removeCallbacks)
         retry = Runnable { retry = null; resume(app) }.also { main.postDelayed(it, retryDelayMs) }
         retryDelayMs = (retryDelayMs * 2).coerceAtMost(120_000L)
+    }
+
+    /** The network is back, so the pending attempt need not wait. */
+    fun retryNow() {
+        main.post {
+            val pending = retry ?: return@post
+            main.removeCallbacks(pending)
+            retryDelayMs = 15_000L
+            pending.run()
+        }
     }
 
     fun unauthorized(expectedSocket: WebSocket? = socket) {
@@ -229,6 +241,7 @@ internal object AndroidMachine {
                                 status = "已连接"
                                 if (bearer.startsWith("cmk_")) fileSession.value = DeviceFileSession(id, user, webSocket, api, bearer)
                                 if (enroll) Toast.makeText(app,"Android Machine 已连接",Toast.LENGTH_SHORT).show()
+                                RuntimeService.maybeAutoStart(app)
                             }
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {

@@ -3,7 +3,10 @@ package ai.alook.android
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
+import android.os.SystemClock
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.*
@@ -56,6 +59,9 @@ class RuntimeService : Service() {
             lastAutoStartAttemptMs = now
             return runCatching {
                 context.startForegroundService(Intent(context, RuntimeService::class.java).setAction("start"))
+            }.onFailure {
+                // Android refuses this in the background. The next time the app is opened it shall not have to wait.
+                lastAutoStartAttemptMs = 0L
             }.isSuccess
         }
     }
@@ -63,7 +69,15 @@ class RuntimeService : Service() {
     private var job: Job? = null
     @Volatile private var process: Process? = null
     private val linux by lazy { PhoneLinux(applicationContext) }
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = AndroidMachine.retryNow()
+    }
     override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val mode = intent?.action ?: "start"
@@ -114,13 +128,7 @@ class RuntimeService : Service() {
                 try {
                     runHost(mode)
                 } finally {
-                    process?.let { child ->
-                        if (child.isAlive) {
-                            child.destroy()
-                            if (!child.waitFor(7, TimeUnit.SECONDS)) linux.cancel()
-                        }
-                    }
-                    process = null
+                    endChild()
                 }
             }
         } catch (error: Exception) {
@@ -132,6 +140,16 @@ class RuntimeService : Service() {
                 stopSelf()
             }
         }
+    }
+
+    private fun endChild() {
+        process?.let { child ->
+            if (child.isAlive) {
+                child.destroy()
+                if (!child.waitFor(7, TimeUnit.SECONDS)) linux.cancel()
+            }
+        }
+        process = null
     }
 
     private suspend fun runHost(mode: String) {
@@ -179,8 +197,40 @@ class RuntimeService : Service() {
         }
         status = "连接原 Android Machine"
         withContext(Dispatchers.Main) { AndroidMachine.resume(this@RuntimeService) }
-        val session = withTimeoutOrNull(30000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
-        checkNotNull(session) { "请先在「这台手机」中连接设备" }
+        val connected = keepAgentsRunning(
+            connect = ::nextSession,
+            isCurrent = { it.current() },
+            run = { session ->
+                try {
+                    runAgents(account, session)
+                } finally {
+                    endChild()
+                }
+            },
+            pause = { error, delayMs ->
+                status = "${error?.message?.take(140) ?: status} · ${delayMs / 1000} 秒后重新启动"
+                delay(delayMs)
+            },
+            now = SystemClock::elapsedRealtime,
+        )
+        if (!connected) status = "手机未连接"
+        check(connected) { AndroidMachine.status }
+    }
+
+    /** Waits as long as the phone tries to connect. Null when it does not. */
+    private suspend fun nextSession(): AndroidMachine.DeviceFileSession? {
+        while (true) {
+            val (session, connects) = withContext(Dispatchers.Main) {
+                AndroidMachine.deviceFiles.value?.takeIf { it.current() } to AndroidMachine.connects()
+            }
+            if (session != null) return session
+            if (!connects) return null
+            status = "等待连接，连上后自动启动"
+            withTimeoutOrNull(5000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
+        }
+    }
+
+    private suspend fun runAgents(account: RuntimeAccount, session: AndroidMachine.DeviceFileSession) {
         status = "正在探测 Linux 中的 Agent"
         val endpoint = account.endpoint
         val env = if (endpoint != null) listOf("env","OPENAI_BASE_URL=${normalizeEndpoint(endpoint)}") else emptyList()
@@ -237,8 +287,40 @@ class RuntimeService : Service() {
     override fun onDestroy() {
         if (job?.isActive == true) status = "正在停止"
         scope.cancel()
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         if (process == null) linux.cancel() else process?.destroy()
         super.onDestroy()
+    }
+}
+
+private val RESTART_DELAYS_MS = listOf(5_000L, 30_000L, 120_000L)
+/** Agents that ran this long are fine, whatever ended them. */
+private const val STEADY_MS = 600_000L
+
+/** Runs the agents for each connection, one after the other, and again when they stop by themselves. Returns false when there is no connection to wait for. Fails when they stop again and again. */
+internal suspend fun <T : Any> keepAgentsRunning(
+    connect: suspend () -> T?,
+    isCurrent: (T) -> Boolean,
+    run: suspend (T) -> Unit,
+    pause: suspend (error: Exception?, delayMs: Long) -> Unit,
+    now: () -> Long,
+): Boolean {
+    var stops = 0
+    while (true) {
+        val session = connect() ?: return false
+        val startedAt = now()
+        var failure: Exception? = null
+        try {
+            run(session)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            failure = error
+        }
+        if (!isCurrent(session)) continue
+        stops = if (now() - startedAt >= STEADY_MS) 1 else stops + 1
+        val delayMs = RESTART_DELAYS_MS.getOrNull(stops - 1) ?: throw failure ?: IllegalStateException("Linux 服务多次退出")
+        pause(failure, delayMs)
     }
 }
 

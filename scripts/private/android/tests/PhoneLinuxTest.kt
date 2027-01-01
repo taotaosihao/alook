@@ -1,6 +1,8 @@
 package ai.alook.android
 
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.Assert.*
 
@@ -139,6 +141,60 @@ class PhoneLinuxTest {
         } finally {
             base.deleteRecursively()
         }
+    }
+
+    /** Each run ends as the next of these says: after how long, whether the connection is gone then, and with which error. */
+    private class Agents(vararg ends: Triple<Long, Boolean, Exception?>, private val connections: Int = Int.MAX_VALUE) {
+        private val left = ends.toMutableList()
+        private var time = 0L
+        private var connection = 0
+        private var lost = true
+        val ran = mutableListOf<Int>()
+        val delays = mutableListOf<Long>()
+        suspend fun keep() = keepAgentsRunning<Int>(
+            connect = {
+                if (lost) connection++
+                lost = false
+                connection.takeIf { it <= connections }
+            },
+            isCurrent = { it == connection && !lost },
+            run = {
+                ran += it
+                val (lasted, isLost, error) = left.removeFirstOrNull() ?: throw CancellationException("stopped")
+                time += lasted
+                lost = isLost
+                if (error != null) throw error
+            },
+            pause = { _, delayMs -> delays += delayMs },
+            now = { time },
+        )
+    }
+
+    @Test fun agentsStartAgainForEachNewConnection() = runBlocking {
+        val agents = Agents(Triple(60_000L, true, null), Triple(1_000L, true, IllegalStateException("手机连接已断开")), Triple(1_000L, true, null), Triple(1_000L, true, null), connections = 5)
+        assertThrowsIn<CancellationException> { agents.keep() }
+        assertEquals(listOf(1, 2, 3, 4, 5), agents.ran)
+        assertEquals(emptyList<Long>(), agents.delays)
+    }
+
+    @Test fun agentsDoNotWaitWhenThePhoneDoesNotConnect() = runBlocking {
+        val agents = Agents(Triple(60_000L, true, null), connections = 1)
+        assertFalse(agents.keep())
+        assertEquals(listOf(1), agents.ran)
+    }
+
+    @Test fun agentsThatKeepStoppingAreStartedLessAndLessOftenAndThenNoMore() = runBlocking {
+        val broken = Agents(*Array(4) { Triple(1_000L, false, IllegalStateException("exit $it")) })
+        assertEquals("exit 3", assertThrowsIn<IllegalStateException> { broken.keep() }.message)
+        assertEquals(listOf(5_000L, 30_000L, 120_000L), broken.delays)
+        val recovered = Agents(Triple(1_000L, false, null), Triple(1_000L, false, null), Triple(600_000L, false, null), Triple(1_000L, false, null))
+        assertThrowsIn<CancellationException> { recovered.keep() }
+        assertEquals(listOf(5_000L, 30_000L, 5_000L, 30_000L), recovered.delays)
+    }
+
+    private suspend inline fun <reified E : Exception> assertThrowsIn(block: suspend () -> Unit): E {
+        try { block() } catch (error: Exception) { if (error is E) return error else throw error }
+        throw AssertionError("nothing was thrown")
     }
 
     @Test fun autoStartPolicyHonorsEnableStopPairingAndCooldown() {
