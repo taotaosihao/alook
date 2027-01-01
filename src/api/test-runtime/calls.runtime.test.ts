@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 
 import { env, exports } from "cloudflare:workers"
+import { SHARED_NOTE_TAG } from "@alook/shared/community-note"
 import { queries } from "@alook/shared/db"
 import { afterEach, expect, it, vi } from "vitest"
 import { callsRoutes } from "../src/routes/calls"
@@ -69,16 +70,43 @@ it("opens a live session only for the bot's owner", async () => {
     body: JSON.stringify({ botUserId: botId, phone }),
   }), { ...runtimeEnv, WS_DO_WORKER: service })
 
+  const bots = [{ id: botId, name: "Live Bot" }]
   const response = await open(owner)
   expect(response.status).toBe(201)
   const { id } = await response.json<{ id: string }>()
-  expect(prepared).toEqual([{ path: `/calls/${id}/prepare`, body: { botName: "Live Bot" } }])
+  expect(prepared).toEqual([{ path: `/calls/${id}/prepare`, body: { botName: "Live Bot", bots } }])
   expect((await open(other)).status).toBe(404)
   expect(prepared).toHaveLength(1)
   const phone = { goal: "Ask for the opening hours", facts: "" }
   expect((await open(owner, { ...phone, goal: " " })).status).toBe(400)
   expect((await open(owner, { ...phone, number: "+491234567" })).status).toBe(201)
   expect(prepared[1]!.body).toEqual({ botName: "Live Bot", phone })
+  const note = { ownerUserId: owner.user.id, botUserId: botId, kind: "note" as const, state: "ready" as const, title: "共享记忆", content: "叫我小林" }
+  await queries.communityNote.add(db, note)
+  const kept = await queries.communityNote.add(db, { ...note, content: "在准备搬家", tags: [SHARED_NOTE_TAG] })
+  await queries.communityNote.add(db, { ...note, ownerUserId: other.user.id, content: "别人的", tags: [SHARED_NOTE_TAG] })
+  await open(owner)
+  expect(prepared.at(-1)!.body).toEqual({ botName: "Live Bot", bots, memory: "在准备搬家" })
+  await open(owner, phone)
+  expect(prepared.at(-1)!.body).toEqual({ botName: "Live Bot", phone })
+  await queries.communityNote.update(db, owner.user.id, kept.id, { archived: true })
+  await open(owner)
+  expect(prepared.at(-1)!.body).toEqual({ botName: "Live Bot", bots })
+
+  // The bot of the call comes first, then the other bots that are switched on, but nobody else's.
+  const another = async (session: typeof owner, name: string) => (await queries.communityBot.createBot(db, { ownerId: session.user.id, machineId: machine.machineId, name, runtime: "claude" })).botId
+  const helper = await another(owner, "Another Bot")
+  const asleep = await another(owner, "Sleeping Bot")
+  await runtimeEnv.DB.prepare("UPDATE community_bot_binding SET is_active = 0 WHERE user_id = ?").bind(asleep).run()
+  await queries.communityDefaultBot.set(db, owner.user.id, helper)
+  await open(owner)
+  expect(prepared.at(-1)!.body).toEqual({ botName: "Live Bot", bots: [...bots, { id: helper, name: "Another Bot", keeper: true }] })
+  const chat = (session: typeof owner, botUserId: string) => callsRoutes.fetch(new Request(`${origin}/chat`, {
+    method: "POST", headers: session.headers({ Origin: origin, "Content-Type": "application/json" }), body: JSON.stringify({ botUserId }),
+  }), runtimeEnv)
+  const { id: channelId } = await queries.communityDm.createOrGetDM(db, { userId1: owner.user.id, userId2: helper })
+  expect(await (await chat(owner, helper)).json()).toEqual({ channelId })
+  expect((await chat(other, helper)).status).toBe(404)
   status = 501
   expect((await open(owner)).status).toBe(501)
 })

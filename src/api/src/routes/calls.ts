@@ -1,7 +1,7 @@
 import { CALL_RECORD_MESSAGE_TYPE, CallQuickRequestSchema, CallRecordRequestSchema, LOOKUP_TIMEOUT_MS, MachineTunnelResFrameSchema, callRecordText, createLogger, meetingRuntime, type LookupCommand } from "@alook/shared"
 import { getQuickModel, streamQuickAnswer } from "@alook/shared/call-model"
 import { PhoneCallTaskSchema, PhoneLookupRequestSchema } from "@alook/shared/call-phone"
-import type { CallPreparation } from "@alook/shared/call-live"
+import { CALL_MAX_BOTS, type CallPreparation } from "@alook/shared/call-live"
 import { queries } from "@alook/shared/db"
 import { Hono } from "hono"
 import { requireHumanAuth } from "../middleware/auth"
@@ -10,14 +10,36 @@ import { createCommunityMessage } from "../services/message-create"
 import { recentOwnerChat } from "../services/owner-chat"
 import { checkRateLimit } from "../services/rate-limit"
 import { wsDoFetch } from "../services/ws-do-client"
+import { openBotChat } from "./bot-chat"
 import type { AppEnv } from "../types"
 import { makeMessageSendDeps, parseValidatedJsonBody } from "./route-helpers"
 import { z } from "zod"
 
 const log = createLogger({ service: "api-community-calls-routes" })
 
-const CallSessionRequestSchema = z.object({
-  botUserId: z.string().min(1).max(100),
+/** With only the bot of the call when the others cannot be read. */
+async function callBots(env: AppEnv["Bindings"], ownerUserId: string, bot: { id: string; name: string }): Promise<NonNullable<CallPreparation["bots"]>> {
+  try {
+    return (await queries.communityDefaultBot.callable(getDb(env.DB), ownerUserId, bot.id, CALL_MAX_BOTS))
+      .map(({ id, name, keeper }) => ({ id, name, ...(keeper ? { keeper: true as const } : {}) }))
+  } catch (cause) {
+    log.warn("call_bots_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
+    return [{ id: bot.id, name: bot.name }]
+  }
+}
+
+/** A call goes on without it. */
+async function callMemory(env: AppEnv["Bindings"], ownerUserId: string): Promise<string> {
+  try {
+    return await queries.communityNote.forCalls(getDb(env.DB), ownerUserId)
+  } catch (cause) {
+    log.warn("call_memory_failed", { cause: cause instanceof Error ? cause.message : String(cause) })
+    return ""
+  }
+}
+
+const BotRequestSchema = z.object({ botUserId: z.string().min(1).max(100) })
+const CallSessionRequestSchema = BotRequestSchema.extend({
   /** For speaking to somebody else on the phone, in the owner's name. */
   phone: PhoneCallTaskSchema.optional(),
 })
@@ -33,16 +55,25 @@ export const callsRoutes = new Hono<AppEnv>()
     ])
     if (!bot) return c.json({ error: "bot not found" }, 404)
     if (!rate.allowed) return c.json({ error: "too many requests" }, 429)
+    // Somebody else listens to a phone call, so what the owner keeps for their own calls stays out of it.
+    const [memory, bots] = body.phone ? ["", []] : await Promise.all([callMemory(c.env, userId), callBots(c.env, userId, bot)])
     const id = crypto.randomUUID()
     const prepared = await wsDoFetch(c.env, `/calls/${id}/prepare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botName: bot.name, phone: body.phone } satisfies CallPreparation),
+      body: JSON.stringify({ botName: bot.name, phone: body.phone, ...(bots.length > 0 ? { bots } : {}), ...(memory ? { memory } : {}) } satisfies CallPreparation),
     }, { label: "call", type: "prepare" })
     await prepared.body?.cancel()
     if (prepared.status === 501) return c.json({ error: "live calls are not set up" }, 501)
     if (!prepared.ok) return c.json({ error: "call could not start" }, 502)
     return c.json({ id }, 201, { "Cache-Control": "no-store" })
+  })
+  /** The chat with a bot that gets something to do in a call. */
+  .post("/chat", requireHumanAuth(), async (c) => {
+    const [body, error] = await parseValidatedJsonBody(c.req.raw, BotRequestSchema, "invalid call request", "invalid JSON")
+    if (error) return error
+    const channelId = await openBotChat(getPrimaryDb(c.env.DB), c.get("humanAuth")!.userId, body.botUserId)
+    return channelId ? c.json({ channelId }) : c.json({ error: "bot not found" }, 404)
   })
   /** Lets the bot look something up for a phone call. Its computer answers, and nothing is stored here. */
   .post("/lookup", requireHumanAuth(), async (c) => {
@@ -115,7 +146,8 @@ export const callsRoutes = new Hono<AppEnv>()
     if (!bot) return c.json({ error: "bot not found" }, 404)
     if (!rate.allowed) return c.json({ error: "too many requests" }, 429)
     try {
-      const answer = await streamQuickAnswer(model, bot.name, body)
+      const memory = await callMemory(c.env, userId)
+      const answer = await streamQuickAnswer(model, bot.name, { ...body, memory })
       if (!answer) return c.json({ error: "quick answer took too long" }, 504)
       return c.body(answer, 200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" })
     } catch (cause) {

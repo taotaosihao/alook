@@ -19,6 +19,7 @@ import type { RecorderStop } from "@/lib/community/meetings/meeting-recorder"
 import { meetingStore } from "@/lib/community/meetings/meeting-store"
 import { canSpeakHints } from "@/lib/community/meetings/spoken-hints"
 import { isAbortError } from "@/lib/errors"
+import { useMeetingMayListen } from "@/hooks/community/use-open-call"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { MeetingLines } from "./meeting-lines"
@@ -36,6 +37,7 @@ export function MeetingPanel({ id }: { id: string }) {
   const t = useT()
   const { detail, lines, live } = useMeeting(id)
   const actions = useMeetingActions()
+  const mayListen = useMeetingMayListen()
   const { recording, aloud } = useMeetingStore()
   const { bots } = useBots()
   const capable = useMeetingBots()
@@ -86,7 +88,7 @@ export function MeetingPanel({ id }: { id: string }) {
                 {here && canSpeakHints() ? <Tooltip><TooltipTrigger render={<Button className={control} variant={aloud ? "outline" : "ghost"} aria-pressed={aloud} onClick={() => meetingStore.readAloud(!aloud)} />}>{t("meetings.aloud")}</TooltipTrigger><TooltipContent>{t("meetings.aloudHint")}</TooltipContent></Tooltip> : null}
                 {here
                   ? <Button className={control} variant="outline" onClick={meetingStore.stop}>{t("meetings.pause")}</Button>
-                  : <Button className={control} variant="outline" disabled={recording !== null && recording.phase !== "stopped"} onClick={() => { void act(() => actions.record({ id, title: meetingTitle(meeting, t) })) }}>{t("meetings.resume")}</Button>}
+                  : <Button className={control} variant="outline" disabled={recording !== null && recording.phase !== "stopped"} onClick={() => { if (mayListen()) void act(() => actions.record({ id, title: meetingTitle(meeting, t) })) }}>{t("meetings.resume")}</Button>}
                 <Button className={control} onClick={() => setSure("end")}>{t("meetings.end")}</Button>
               </div>}
             </div>

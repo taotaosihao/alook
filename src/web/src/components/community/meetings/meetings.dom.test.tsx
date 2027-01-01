@@ -9,7 +9,8 @@ import { meetingStore } from "@/lib/community/meetings/meeting-store"
 import { keepPart } from "@/lib/community/meetings/screen-recordings"
 import { CommunityTestProvider } from "@/test/community-owner-fixture"
 import { act, fireEvent, render, screen, waitFor, within } from "@/test/react-dom-harness"
-import { MeetingButton } from "./meeting-button"
+import { Button } from "@/components/ui/button"
+import { CallMenu } from "../calls/call-menu"
 import { MeetingHost } from "./meeting-host"
 import { MeetingList } from "./meeting-list"
 
@@ -54,9 +55,13 @@ function setup({ notes = [], lines = [], refuse = false, info = setupInfo }: { n
   })
   vi.stubGlobal("fetch", api)
   vi.stubGlobal("WebSocket", FakeSocket)
-  render(<CommunityTestProvider userId="owner" client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeetingButton botId="bot" name="Fern" /><MeetingList /><MeetingHost /></CommunityTestProvider>)
+  render(<CommunityTestProvider userId="owner" client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CallMenu dm={{ id: "dm", userId: "bot", name: "Fern", discriminator: "0001", avatar: "F", avatarVersion: 0, status: "online", preview: "" }} trigger={<Button>Call</Button>} /><MeetingList /><MeetingHost /></CommunityTestProvider>)
   const writes = () => api.mock.calls.flatMap(([path, init]) => init?.method && init.method !== "GET" && !path.endsWith("/connect") ? [[init.method, path.slice(root.length), init.body ? JSON.parse(String(init.body)) as unknown : undefined]] : [])
   return { api, writes, lines }
+}
+async function openStart() {
+  fireEvent.click(await screen.findByRole("button", { name: "Call" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Listen in on a meeting" }))
 }
 async function openPanel() {
   fireEvent.click(await screen.findByRole("button", { name: /周会/ }))
@@ -71,7 +76,7 @@ afterEach(() => { Reflect.deleteProperty(navigator, "userAgentData"); Reflect.de
 it("starts only after everyone agreed, and names the service that gets the sound", async () => {
   const start = vi.spyOn(meetingStore, "record").mockImplementation(() => undefined)
   const { writes } = setup()
-  fireEvent.click(await screen.findByRole("button", { name: "Listen in on a meeting" }))
+  await openStart()
   const dialog = within(await screen.findByRole("dialog", { name: "Listen in on a meeting" }))
   expect(await dialog.findByText("Sound goes to model-a · a.example to become text.")).toBeTruthy()
   const go = dialog.getByRole<HTMLButtonElement>("button", { name: "Start listening" })
@@ -93,7 +98,7 @@ it("asks for the computer's sound before anything is saved, and says what went w
   const getDisplayMedia = vi.fn()
   Object.defineProperties(navigator, { userAgentData: { configurable: true, value: { mobile: false } }, mediaDevices: { configurable: true, value: { getDisplayMedia } } })
   const { writes } = setup()
-  fireEvent.click(await screen.findByRole("button", { name: "Listen in on a meeting" }))
+  await openStart()
   const dialog = within(await screen.findByRole("dialog", { name: "Listen in on a meeting" }))
   fireEvent.click(await dialog.findByRole("checkbox", { name: "Everyone in the meeting agrees to being recorded and transcribed" }))
   const go = dialog.getByRole<HTMLButtonElement>("button", { name: "Start listening" })
@@ -122,7 +127,7 @@ it("asks for the computer's sound before anything is saved, and says what went w
 it("asks again whether everyone agrees when the picture is recorded too", async () => {
   Object.defineProperties(navigator, { userAgentData: { configurable: true, value: { mobile: false } }, mediaDevices: { configurable: true, value: { getDisplayMedia: vi.fn() } } })
   setup()
-  fireEvent.click(await screen.findByRole("button", { name: "Listen in on a meeting" }))
+  await openStart()
   const dialog = within(await screen.findByRole("dialog", { name: "Listen in on a meeting" }))
   fireEvent.click(await dialog.findByRole("checkbox", { name: "Everyone in the meeting agrees to being recorded and transcribed" }))
   const go = dialog.getByRole<HTMLButtonElement>("button", { name: "Start listening" })

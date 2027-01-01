@@ -5,7 +5,13 @@ import { buildAttachmentUploadFormData } from "@/lib/community/media/attachment-
 import type { SendAttachment } from "@/lib/community/models/message"
 import type { DM } from "@/lib/community/models/people"
 import { act, fireEvent, render, screen, waitFor } from "@/test/react-dom-harness"
+import { useState, type ComponentProps } from "react"
 import { BotCallDialog } from "./bot-call-dialog"
+
+function Call(props: Omit<ComponentProps<typeof BotCallDialog>, "small" | "onSmall">) {
+  const [small, setSmall] = useState(false)
+  return <BotCallDialog {...props} small={small} onSmall={setSmall} />
+}
 
 const dm: DM = { id: "dm", userId: "bot", name: "Coder", discriminator: "0042", avatar: "C", avatarVersion: 0, status: "online", preview: "", peerKind: "bot" }
 const fetchQuick = vi.fn<typeof fetch>()
@@ -34,6 +40,7 @@ beforeEach(() => {
     ? Promise.resolve(Response.json({}, { status: 501 }))
     : fetchQuick(...request))
   vi.stubGlobal("SpeechRecognition", FakeRecognition)
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal("SpeechSynthesisUtterance", class { onend?: () => void; lang = ""; constructor(readonly text: string) {} })
   vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (utterance: { text: string; onend?: () => void }) => { spoken.push(utterance.text); utterance.onend?.() } })
 })
@@ -42,22 +49,22 @@ afterEach(() => { vi.unstubAllGlobals() })
 const old = { id: "old", authorId: "bot", content: "Earlier reply", seq: 4 }
 
 it("sends what was said as a message and reads only replies from this call", async () => {
-  const send = vi.fn().mockResolvedValue(true)
+  const send = vi.fn().mockResolvedValue({ id: "sent", seq: 5 })
   const props = { dm, mode: "voice" as const, startSeq: 4, onSend: send, onEnd: vi.fn() }
-  const view = render(<BotCallDialog {...props} messages={[old]} />)
+  const view = render(<Call {...props} messages={[old]} />)
   expect(await screen.findByText("Listening")).toBeVisible()
   act(() => recognizers.at(-1)!.hear("Run the tests"))
   await waitFor(() => expect(send).toHaveBeenCalledOnce(), { timeout: 3_000 })
-  expect(send.mock.calls[0]).toEqual([expect.stringMatching(/^🎙️ Run the tests\n\n\(Voice call:/), undefined])
+  expect(send.mock.calls[0]).toEqual(["bot", expect.stringMatching(/^🎙️ Run the tests\n\n\(Voice call:/), undefined])
   expect(await screen.findByText("Coder is working on it…")).toBeVisible()
 
-  view.rerender(<BotCallDialog {...props} messages={[old, { id: "new", authorId: "bot", content: "**All** passed", seq: 6 }]} />)
+  view.rerender(<Call {...props} messages={[old, { id: "new", authorId: "bot", content: "**All** passed", seq: 6 }]} />)
   await waitFor(() => expect(spoken).toEqual(["All passed"]))
   expect(await screen.findByText("Listening")).toBeVisible()
 
   act(() => recognizers.at(-1)!.hear("Thanks"))
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2), { timeout: 3_000 })
-  expect(send.mock.calls[1]).toEqual(["🎙️ Thanks", undefined])
+  expect(send.mock.calls[1]).toEqual(["bot", "🎙️ Thanks", undefined])
 
   fireEvent.click(screen.getByRole("button", { name: "End call" }))
   expect(props.onEnd).toHaveBeenCalledOnce()
@@ -67,12 +74,12 @@ it("sends what was said as a message and reads only replies from this call", asy
 
 it("offers typing when the browser has no speech recognition", async () => {
   vi.stubGlobal("SpeechRecognition", undefined)
-  const send = vi.fn().mockResolvedValue(true)
-  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={send} onEnd={vi.fn()} />)
+  const send = vi.fn().mockResolvedValue({ id: "sent", seq: 5 })
+  render(<Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={send} onEnd={vi.fn()} />)
   expect(await screen.findByRole("alert")).toHaveTextContent("Speech recognition isn’t available here.")
   fireEvent.change(screen.getByRole("textbox", { name: "Type a message" }), { target: { value: "Hello" } })
   fireEvent.click(screen.getByRole("button", { name: "Send" }))
-  await waitFor(() => expect(send).toHaveBeenCalledWith(expect.stringContaining("🎙️ Hello"), undefined))
+  await waitFor(() => expect(send).toHaveBeenCalledWith("bot", expect.stringContaining("🎙️ Hello"), undefined))
 })
 
 it("opens the camera for a video call and closes it at the end", async () => {
@@ -81,7 +88,7 @@ it("opens the camera for a video call and closes it at the end", async () => {
   const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [track], getVideoTracks: () => [track] })
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } })
   Object.defineProperty(HTMLMediaElement.prototype, "srcObject", { configurable: true, writable: true, value: null })
-  const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  const view = render(<Call dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
   expect(await screen.findByRole("button", { name: "Turn off camera" })).toBeVisible()
   expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }))
   expect(screen.getByText("What this view shows is sent when you speak.")).toBeVisible()
@@ -93,8 +100,8 @@ it("opens the camera for a video call and closes it at the end", async () => {
 
 it("answers at once and hands the bot what was already said", async () => {
   fetchQuick.mockImplementation(() => Promise.resolve(new Response("Looks fine. Let me check.")))
-  const send = vi.fn().mockResolvedValue(true)
-  render(<BotCallDialog dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
+  const send = vi.fn().mockResolvedValue({ id: "sent", seq: 5 })
+  render(<Call dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
   await screen.findByText("Listening")
   act(() => recognizers.at(-1)!.hear("Is the build ok?"))
   await waitFor(() => expect(spoken.join(" ")).toBe("Looks fine. Let me check."), { timeout: 3_000 })
@@ -103,17 +110,17 @@ it("answers at once and hands the bot what was already said", async () => {
     botUserId: "bot", text: "Is the build ok?", pictures: [], history: [{ role: "assistant", text: "Earlier reply" }],
   })
   await waitFor(() => expect(send).toHaveBeenCalledOnce())
-  expect(send.mock.calls[0]![0]).toMatch(/^🎙️ Is the build ok\?\n\n> ⚡ Looks fine\. Let me check\.\n\n\(⚡ is your quick thinking/)
+  expect(send.mock.calls[0]![1]).toMatch(/^🎙️ Is the build ok\?\n\n> ⚡ Looks fine\. Let me check\.\n\n\(⚡ is your quick thinking/)
 })
 
 it("stops asking for quick answers when the server has none", async () => {
   vi.stubGlobal("SpeechRecognition", undefined)
-  const send = vi.fn().mockResolvedValue(true)
-  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={send} onEnd={vi.fn()} />)
+  const send = vi.fn().mockResolvedValue({ id: "sent", seq: 5 })
+  render(<Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={send} onEnd={vi.fn()} />)
   for (const text of ["One", "Two"]) {
     fireEvent.change(await screen.findByRole("textbox", { name: "Type a message" }), { target: { value: text } })
     fireEvent.click(screen.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.stringContaining(`🎙️ ${text}`), undefined))
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith("bot", expect.stringContaining(`🎙️ ${text}`), undefined))
   }
   expect(fetchQuick).toHaveBeenCalledOnce()
 })
@@ -129,9 +136,9 @@ it("can close while the session and camera are starting and stops a late camera 
   const onEnd = vi.fn()
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => camera.promise } })
   try {
-    const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={onEnd} />)
+    const view = render(<Call dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={onEnd} />)
     expect(screen.getByRole("button", { name: "End call" })).toHaveTextContent("End call")
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    fireEvent.click(screen.getByRole("button", { name: "End call" }))
     expect(onEnd).toHaveBeenCalledOnce()
     view.unmount()
     expect(signal?.aborted).toBe(true)
@@ -154,7 +161,7 @@ it("can retry a recognizer that failed during construction", async () => {
       super()
     }
   })
-  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  render(<Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
   expect(await screen.findByRole("alert")).toHaveTextContent(/microphone access/i)
   fireEvent.click(screen.getByRole("button", { name: "Try microphone again" }))
   expect(await screen.findByText("Listening")).toBeVisible()
@@ -162,7 +169,7 @@ it("can retry a recognizer that failed during construction", async () => {
 
 it("points Mac users to Dictation when recognition ends immediately, then retries with a fresh recognizer", async () => {
   vi.stubGlobal("__ALOOK_NATIVE_RUNTIME__", { platform: "macos" })
-  render(<BotCallDialog dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  render(<Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
   await screen.findByText("Listening")
   const first = recognizers.at(-1)!
   act(() => { for (let i = 0; i < 5; i++) first.onend?.() })
@@ -180,7 +187,7 @@ it("keeps the phone's microphone permission request separate from the camera req
   const camera = Promise.withResolvers<MediaStream>()
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => camera.promise } })
   try {
-    const view = render(<BotCallDialog dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+    const view = render(<Call dm={dm} mode="video" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
     expect(await screen.findByText("Starting the camera…")).toBeVisible()
     expect(bridge.postMessage).not.toHaveBeenCalled()
     camera.reject(new DOMException("Denied", "NotAllowedError"))
@@ -231,11 +238,11 @@ async function liveVideo(width = 720, height = 1280) {
   } as unknown as CanvasRenderingContext2D)
   const encode = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,/9j/AAAA")
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["photo"], { type: "image/jpeg" })))
-  const send = vi.fn<(text: string, attachments: SendAttachment[] | undefined) => Promise<boolean>>().mockResolvedValue(true)
+  const send = vi.fn<(bot: string, text: string, attachments: SendAttachment[] | undefined) => Promise<{ id: string; seq: number } | null>>().mockResolvedValue({ id: "sent", seq: 5 })
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
   const tick = () => act(() => { vi.advanceTimersByTime(1_000) })
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] })
-  const dialog = render(<BotCallDialog dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
+  const dialog = render(<Call dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
   const socket = sockets[0]!
   act(() => socket.say({ type: "ready", duplex: true }))
@@ -275,7 +282,7 @@ it.each([
       socket.say({ type: "answered", text: "Check", quick: "" })
     })
     expect(send).toHaveBeenCalledOnce()
-    const attachment = send.mock.calls[0]![1]![0]!
+    const attachment = send.mock.calls[0]![2]![0]!
     expect(attachment).toMatchObject({ width: photo[0], height: photo[1], file: { name: "call.jpg", type: "image/jpeg", size } })
     expect(draw).toHaveBeenCalledWith(video, 0, 0, ...photo)
     const form = buildAttachmentUploadFormData(attachment)
@@ -324,7 +331,7 @@ it.each(["revoked", "muted", "replaced"])("drops the pending thumbnail when the 
         camera.track.dispatchEvent(new Event("ended"))
       }
     })
-    expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), undefined)
+    expect(send).toHaveBeenCalledWith("bot", expect.stringContaining("Check"), undefined)
     await act(async () => { finish(new Blob(["late"], { type: "image/jpeg" })) })
     expect(send).toHaveBeenCalledOnce()
     dialog.unmount()
@@ -349,7 +356,7 @@ it.each(["empty", "wrong type", "exception", "timeout"])("sends text once withou
       expect(send).not.toHaveBeenCalled()
       await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     }
-    expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Check"), undefined)
+    expect(send).toHaveBeenCalledExactlyOnceWith("bot", expect.stringContaining("Check"), undefined)
     dialog.unmount()
   } finally {
     restoreVideo()
@@ -362,7 +369,7 @@ it("shares only granted video, clears the view before switching and stops immedi
   tick()
   expect(getUserMedia).not.toHaveBeenCalled()
   expect(getDisplayMedia).not.toHaveBeenCalled()
-  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }] }])
+  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }], passes: true }])
 
   await act(async () => { click("Turn on camera") })
   tick()
@@ -387,7 +394,7 @@ it("shares only granted video, clears the view before switching and stops immedi
   tick()
   expect(sent.at(-1)).toEqual({ type: "frame", picture: "/9j/BBBB" })
   await act(async () => { socket.say({ type: "answered", text: "Read this", quick: "" }) })
-  expect(send).toHaveBeenCalledWith(expect.stringContaining("Read this"), undefined)
+  expect(send).toHaveBeenCalledWith("bot", expect.stringContaining("Read this"), undefined)
 
   display.track.muted = true
   act(() => { display.track.dispatchEvent(new Event("mute")) })
@@ -415,7 +422,7 @@ it("keeps a full-size photo for the bot, then stays audio-only after camera off 
     socket.say({ type: "asked", text: "Check" })
     socket.say({ type: "answered", text: "Check", quick: "" })
   })
-  expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), [
+  expect(send).toHaveBeenCalledWith("bot", expect.stringContaining("Check"), [
     expect.objectContaining({ width: 720, height: 1280, file: expect.objectContaining({ type: "image/jpeg" }) }),
   ])
   click("Turn off camera")
@@ -448,7 +455,7 @@ it("keeps the authorized camera and call uninterrupted when the screen picker is
     finishPhoto(new Blob(["photo"], { type: "image/jpeg" }))
     socket.say({ type: "answered", text: "Check", quick: "" })
   })
-  expect(send).toHaveBeenCalledWith(expect.stringContaining("Check"), [expect.objectContaining({ width: 720, height: 1280, thumbnailBlob: expect.any(Blob) })])
+  expect(send).toHaveBeenCalledWith("bot", expect.stringContaining("Check"), [expect.objectContaining({ width: 720, height: 1280, thumbnailBlob: expect.any(Blob) })])
   expect(camera.track.stop).not.toHaveBeenCalled()
   expect(getUserMedia).toHaveBeenCalledOnce()
   expect(video).toHaveProperty("srcObject", camera.stream)
@@ -513,4 +520,104 @@ it("samples the first loaded frame once per granted source without waiting for a
   expect(sent.at(-1)).toEqual({ type: "blind" })
   expect(encode).toHaveBeenCalledTimes(2)
   dialog.unmount()
+})
+
+it("leaves the page usable, and goes on when it is made small", async () => {
+  const onEnd = vi.fn()
+  const press = vi.fn()
+  render(<><button onClick={press}>Another chat</button><Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={onEnd} /></>)
+  await screen.findByText("Listening")
+  // A modal window would hide everything else from this query.
+  fireEvent.click(screen.getByRole("button", { name: "Another chat" }))
+  expect(press).toHaveBeenCalledOnce()
+  expect(document.querySelector("[data-slot=dialog-overlay], [inert], [aria-hidden=true][data-base-ui-inert]")).toBeNull()
+
+  const toggle = screen.getByRole("button", { name: "Make smaller" })
+  toggle.focus()
+  fireEvent.click(toggle)
+  expect(screen.getByRole("button", { name: "Make bigger" })).toHaveFocus()
+  expect(screen.getByRole("status")).toHaveTextContent("Listening")
+  expect(screen.queryByRole("button", { name: "Turn on camera" })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Turn off microphone" }))
+  expect(screen.getByRole("status")).toHaveTextContent("Microphone off")
+  expect(recognizers.length).toBeGreaterThan(0)
+  expect(onEnd).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole("button", { name: "Make bigger" }))
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Coder" }), { key: "Escape" })
+  fireEvent.click(screen.getByRole("button", { name: "End call" }))
+  expect(onEnd).toHaveBeenCalledOnce()
+})
+
+it("can be moved, but not out of the screen, and not by its buttons", async () => {
+  render(<Call dm={dm} mode="voice" startSeq={0} messages={[]} onSend={vi.fn()} onEnd={vi.fn()} />)
+  await screen.findByText("Listening")
+  const box = screen.getByRole("dialog", { name: "Coder" })
+  const at = () => box.style.translate.split(" ").map(parseFloat)
+  // First at the top right of 1000 x 800, 300 x 200 large.
+  vi.spyOn(box.parentElement!, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1000, 800))
+  vi.spyOn(box, "getBoundingClientRect").mockImplementation(() => { const [x = 0, y = 0] = at(); return new DOMRect(700 + (x || 0), 50 + (y || 0), 300, 200) })
+  const header = box.querySelector("header")!
+  header.setPointerCapture = vi.fn()
+  const drag = (from: Element, x: number, y: number) => {
+    fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 800, clientY: 60 })
+    fireEvent.pointerMove(header, { pointerId: 1, clientX: 800 + x, clientY: 60 + y })
+    fireEvent.pointerUp(header, { pointerId: 1 })
+  }
+  drag(header, -200, 100)
+  expect(at()).toEqual([-200, 100])
+  drag(header, 0, 50)
+  expect(at()).toEqual([-200, 150])
+  drag(header, -2000, 2000)
+  expect(at()).toEqual([-700, 550])
+  drag(screen.getByRole("button", { name: "Make smaller" }), 300, 0)
+  expect(at()).toEqual([-700, 550])
+})
+
+it("gives each bot its request with the picture it was about, and tells what comes back", async () => {
+  const props = { dm, mode: "voice" as const, startSeq: 4, onEnd: vi.fn() }
+  const { dialog, socket, sent, send, click, pixels, tick, encode } = await liveVideo()
+  try {
+    act(() => socket.say({ type: "ready", duplex: true, passes: true }))
+    expect(screen.getByText("Listening")).toBeVisible()
+    click("Turn on camera")
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    act(() => socket.say({ type: "asked", id: "t1", text: "What show is this" }))
+    encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
+    pixels.fill(200)
+    act(() => socket.say({ type: "asked", id: "t2", text: "Rename it" }))
+    act(() => socket.say({ type: "passed", task: "t2", text: "Rename the note", words: "Rename it", quick: "" }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    act(() => socket.say({ type: "passed", task: "t1", bot: { id: "lin", name: "Lin" }, text: "Find the show", words: "What show is this", quick: "Lin is looking." }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(send.mock.calls.map(([bot, , attachments]) => [bot, attachments?.length])).toEqual([["bot", 1], ["lin", 1]])
+    expect(send.mock.calls[1]![1]).toMatch(/^🎙️ Find the show\n\n.*What show is this.*\n\n.*Lin is looking\./s)
+    tick()
+    const tasks = screen.getByRole("list", { name: "Being worked on" })
+    expect(tasks).toHaveTextContent("Coder")
+    expect(tasks).toHaveTextContent("Lin")
+
+    // Many more wait meanwhile, and none goes out with a picture from another moment.
+    for (let i = 0; i < 21; i++) act(() => socket.say({ type: "asked", id: `w${i}`, text: "And this" }))
+    for (const task of ["w0", "w1", "w20"]) act(() => socket.say({ type: "passed", task, text: "And this", quick: "" }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(send.mock.calls.slice(2).map(([, , attachments]) => attachments?.length)).toEqual([undefined, 1, 1])
+
+    send.mockClear()
+    dialog.rerender(<Call {...props} onSend={send} messages={[old]} sideChats={[{ bot: "lin", working: true, messages: [
+      { id: "r0", authorId: "lin", content: "Got it, let me look.", seq: 2, replyTo: { id: "sent" } }, { id: "r1", authorId: "lin", content: "Yang Bot", seq: 3, replyTo: { id: "sent" } },
+    ] }]} />)
+    expect(sent.filter(({ type }) => type === "reply")).toEqual([{ type: "reply", id: "r1", text: "Yang Bot", tasks: ["t1"] }])
+    expect(screen.getByTestId("bot-call-reply")).toHaveTextContent("Yang Bot")
+    expect(screen.getByRole("list", { name: "Being worked on" })).not.toHaveTextContent("Lin")
+    // All is done, and the bot adds something without a quote.
+    dialog.rerender(<Call {...props} onSend={send} messages={[old]} sideChats={[{ bot: "lin", working: false, messages: [
+      { id: "r1", authorId: "lin", content: "Yang Bot", seq: 3, replyTo: { id: "sent" } }, { id: "r2", authorId: "lin", content: "It was on in 2025", seq: 40 },
+    ] }]} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_100) })
+    expect(sent.filter(({ type }) => type === "reply").at(-1)).toMatchObject({ id: "r2", text: "It was on in 2025" })
+  } finally {
+    dialog.unmount()
+    restoreVideo()
+  }
 })

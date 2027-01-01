@@ -54,14 +54,8 @@ it.each(["pending", "unavailable"] as const)("keeps Back usable while recipient 
   view.unmount()
 })
 
-it("offers voice and video calls only when the conversation can be called", () => {
-  const call = vi.fn()
+it("has room for the call menu", () => {
   const dm: DM = { id: "dm", userId: "bot", name: "Coder", discriminator: "0042", avatar: "C", avatarVersion: 0, status: "online", preview: "", peerKind: "bot" }
-  const view = render(<DmHeader dm={dm} />)
-  expect(screen.queryByRole("button", { name: "Start voice call" })).toBeNull()
-  view.rerender(<DmHeader dm={dm} onCall={call} />)
-  fireEvent.click(screen.getByRole("button", { name: "Start voice call" }))
-  fireEvent.click(screen.getByRole("button", { name: "Start video call" }))
-  expect(call.mock.calls).toEqual([["voice"], ["video"]])
-  view.unmount()
+  render(<DmHeader dm={dm} call={<button>Call</button>} />)
+  expect(screen.getByRole("button", { name: "Call" })).toBeVisible()
 })

@@ -2,6 +2,8 @@ export type CommunityWsSubscription = {
   channelId?: string
   secondaryChannelId?: string
   dmConversationId?: string
+  /** The chats of the call that is going on. They may not be open. */
+  callConversationIds?: readonly string[]
 }
 
 export type CommunityWsReconcilePolicy =

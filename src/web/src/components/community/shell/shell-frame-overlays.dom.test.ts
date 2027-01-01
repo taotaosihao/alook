@@ -23,6 +23,7 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogContent: host("dialog-content"),
   DialogTitle: host("dialog-title"),
 }))
+vi.mock("../calls/call-host", () => ({ CallHost: () => null }))
 vi.mock("./shell-overlays-bundle", () => ({
   UserSettings: host("user-settings"),
   ImageLightbox: host("image-lightbox"),

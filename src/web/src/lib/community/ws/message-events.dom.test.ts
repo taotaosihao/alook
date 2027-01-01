@@ -181,6 +181,24 @@ describe("useCommunityWs — message.create", () => {
     )
   })
 
+  it("keeps up with the chat of a running call while another one is open", async () => {
+    getCapturedRuntime().ui.actions.setCallConversations(["dm_side", "dm_call"])
+    await mountFocused({ dmConversationId: "dm_open" })
+    getCapturedRuntime().ui.actions.unsubscribe()
+    getCapturedRuntime().ui.actions.subscribe({ channelId: "ch_open" })
+    const event = messageCreate("dm_call")
+    event.message.seq = 8
+    emitEvent(event)
+    expect(scheduleGapRepairMock).toHaveBeenCalledExactlyOnceWith(capturedQueryClient, { kind: "dm", scopeId: "dm_call" }, 8)
+
+    getCapturedRuntime().ui.actions.setCallConversations([])
+    const later = messageCreate("dm_call")
+    later.message.id = "after_the_call"
+    emitEvent(later)
+    expect(scheduleGapRepairMock).toHaveBeenCalledOnce()
+    expect(getCapturedRuntime().ui.get().subscription).toEqual({ channelId: "ch_open" })
+  })
+
   it("patches a loaded forum-sidebar child activity without a refetch", async () => {
     await mountHook()
     await seedCanonicalForumSidebar("srv_1")

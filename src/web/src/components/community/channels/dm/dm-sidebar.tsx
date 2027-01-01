@@ -4,7 +4,7 @@ import { NOTES_HREF } from "@/lib/community/navigation/machine-tools"
 import { EmptyState } from "../../empty-state"
 import { CommunityNavigationLink } from "../../shell/community-navigation-link"
 import { dmHref } from "@/lib/community/navigation/community-route"
-import { memo, useCallback, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { PinOff, type LucideIcon } from "lucide-react";
 import { Users, UserPlus, Ban, Monitor, Bot, Shield, Bookmark, CalendarDays, MessagesSquare, Pin, Plus, ChevronRight } from "@/components/icons/lucide";
@@ -253,6 +253,7 @@ export const DmSidebar = memo(function DmSidebar({
   friendsActive, machinesActive, botsActive, privacyActive, scheduleActive, notesActive,
   friendRequestCount = 0,
   loadError,
+  calls,
 }: {
   dms: DM[]
   activeDm: string | null
@@ -277,6 +278,8 @@ export const DmSidebar = memo(function DmSidebar({
   privacyActive?: boolean
   scheduleActive?: boolean
   notesActive?: boolean
+  /** Not a page: it opens a menu. */
+  calls?: ReactNode
 }) {
   const t = useT()
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -356,6 +359,7 @@ export const DmSidebar = memo(function DmSidebar({
               )}
             </CommunityNavigationLink>
           ))}
+          {calls}
         </div>
         <Separator className="my-2" />
         {(onCreateGroupDm || onNewFriend || onNewBot) && (

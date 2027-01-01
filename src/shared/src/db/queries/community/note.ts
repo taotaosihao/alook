@@ -1,9 +1,11 @@
-import { and, desc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import type { Database } from "../..";
+import { communityDefaultBot } from "../../community-default-bot-schema";
 import { communityNote } from "../../community-note-schema";
-import type { NoteDetail, NoteKind, NoteSummary, NoteTag, NoteView } from "../../../community/note";
+import { CALL_MEMORY_MAX } from "../../../community/call-quick";
+import { SHARED_NOTE_TAG, type NoteDetail, type NoteKind, type NoteSummary, type NoteTag, type NoteView } from "../../../community/note";
 
 export type StoredNote = typeof communityNote.$inferSelect;
 export const NOTE_PAGE_SIZE = 50;
@@ -56,6 +58,18 @@ export async function tags(db: Database, ownerUserId: string): Promise<NoteTag[]
   for (const row of rows) for (const tag of row.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
+const isShared = sql`instr(${communityNote.tags}, ${JSON.stringify(SHARED_NOTE_TAG)}) > 0`;
+/** What the owner lets their bots and calls know about them. There is one such note. */
+export async function forCalls(db: Database, ownerUserId: string): Promise<string> {
+  const rows = await db.select({ content: communityNote.content }).from(communityNote).where(and(
+    eq(communityNote.ownerUserId, ownerUserId), isNull(communityNote.archivedAtMs), isShared,
+  )).orderBy(desc(communityNote.updatedAtMs), desc(communityNote.id)).limit(1);
+  return (rows[0]?.content.trim() ?? "").slice(0, CALL_MEMORY_MAX).replace(/[\uD800-\uDBFF]$/, "");
+}
+/** Takes the tag off all other notes while this one has it, so that one is left. */
+const shareOnly = (db: Database, ownerUserId: string, id: string) => db.update(communityNote)
+  .set({ tags: sql`(SELECT json_group_array(value) FROM json_each(${communityNote.tags}) WHERE value <> ${SHARED_NOTE_TAG})` })
+  .where(and(eq(communityNote.ownerUserId, ownerUserId), ne(communityNote.id, id), isShared, sql`EXISTS (SELECT 1 FROM community_notes mine WHERE mine.id = ${id} AND mine.owner_user_id = ${ownerUserId} AND instr(mine.tags, ${JSON.stringify(SHARED_NOTE_TAG)}) > 0)`));
 export async function get(db: Database, ownerUserId: string, id: string): Promise<StoredNote | null> {
   const rows = await db.select().from(communityNote).where(and(eq(communityNote.ownerUserId, ownerUserId), eq(communityNote.id, id))).limit(1);
   return rows[0] ?? null;
@@ -69,12 +83,18 @@ export async function add(db: Database, input: {
 }
 export async function update(db: Database, ownerUserId: string, id: string, input: {
   title?: string; content?: string; kind?: NoteKind; tags?: string[]; sourceUrl?: string | null; archived?: boolean;
-}, now = Date.now()): Promise<StoredNote | null> {
+}, bot?: { id: string; shared: boolean }, now = Date.now()): Promise<StoredNote | null> {
   const { archived, ...fields } = input;
   const patch: SQLiteUpdateSetSource<typeof communityNote> = { ...fields, updatedAtMs: now };
   if (archived !== undefined) patch.archivedAtMs = archived ? now : null;
   if (fields.title !== undefined || fields.content !== undefined) patch.state = "ready";
-  const rows = await db.update(communityNote).set(patch).where(and(eq(communityNote.ownerUserId, ownerUserId), eq(communityNote.id, id))).returning();
+  const change = db.update(communityNote).set(patch).where(and(
+    eq(communityNote.ownerUserId, ownerUserId), eq(communityNote.id, id),
+    // The owner may have shared the note, or chosen another default bot, since the bot was let through.
+    bot && (bot.shared ? and(isShared, sql`EXISTS (SELECT 1 FROM ${communityDefaultBot} WHERE ${communityDefaultBot.ownerUserId} = ${ownerUserId} AND ${communityDefaultBot.botUserId} = ${bot.id})`) : not(isShared)),
+  )).returning();
+  // In one go, so that two at the same moment do not switch each other off.
+  const [rows] = fields.tags?.includes(SHARED_NOTE_TAG) ? await db.batch([change, shareOnly(db, ownerUserId, id)]) : [await change];
   return rows[0] ?? null;
 }
 export async function delivered(db: Database, ownerUserId: string, id: string, input: { botUserId: string; channelId: string; messageSeq: number }): Promise<StoredNote | null> {

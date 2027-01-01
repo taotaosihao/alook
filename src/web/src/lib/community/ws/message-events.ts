@@ -115,7 +115,8 @@ export function handleMessageCreate(
       seq: event.message.seq,
     })
   }
-  if (event.channelId === sub.channelId || event.channelId === sub.secondaryChannelId) {
+  const inOpenChat = event.channelId === sub.channelId || event.channelId === sub.secondaryChannelId
+  if (inOpenChat) {
     const channelRow = getCommunityDbRegistry(queryClient)?.collections.channels.get(event.channelId)
     const serverId = event.serverId
       ?? (channelRow ? channelRow.serverId : getCommunityRuntime(queryClient).ui.get().currentServerId)
@@ -147,7 +148,7 @@ export function handleMessageCreate(
       }
     }
   }
-  if (event.channelId === sub.dmConversationId) {
+  if (event.channelId === sub.dmConversationId || (!inOpenChat && sub.callConversationIds?.includes(event.channelId))) {
     void scheduleFocusedMessageGapRepair(
       queryClient,
       { kind: "dm", scopeId: event.channelId },

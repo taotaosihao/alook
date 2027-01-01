@@ -24,6 +24,7 @@ vi.mock("./quick-switcher-dialog", () => ({
   QuickSwitcherDialog: () => null,
 }))
 
+vi.mock("../calls/call-host", () => ({ CallHost: () => null }))
 vi.mock("./shell-overlays-bundle", async () => {
   const { ForwardedMessagesSheet } = await vi.importActual<typeof import("../messages/forwarded-messages-sheet")>(
     "../messages/forwarded-messages-sheet",

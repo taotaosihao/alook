@@ -7560,15 +7560,45 @@
     ],
     "reason": "The story mounts the actual call dialog with a local reply source. Speech recognition, spoken replies and camera frames depend on the browser and require separate runtime evidence."
   },
-  "src/web/src/components/community/calls/bot-call-dialog-lazy.tsx": {
+  "src/web/src/components/community/calls/call-host.tsx": {
     "kind": "composition",
     "examples": [
       {
         "story": "web-business-bot-call--voice",
-        "region": "Preloadable lazy loader wrapper for BotCallDialog"
+        "region": "Mounts the running call beside the pages"
       }
     ],
-    "reason": "Thin dynamic-import wrapper around BotCallDialog with no standalone UI surface."
+    "reason": "Decides whether a call is there and loads its window. The story shows that window without the shared call state."
+  },
+  "src/web/src/components/community/calls/running-call.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-business-bot-call--voice",
+        "region": "Feeds the call window from the chats of the call"
+      }
+    ],
+    "reason": "Reads the chats and hands them to BotCallDialog. It has no surface of its own; its data needs a signed-in session."
+  },
+  "src/web/src/components/community/calls/call-menu.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--file-transfer",
+        "region": "Sidebar > Call"
+      }
+    ],
+    "reason": "The signed-in module fixture renders the sidebar that holds this menu. Starting a call needs a microphone and a server."
+  },
+  "src/web/src/components/community/calls/choose-bot-dialog.tsx": {
+    "kind": "composition",
+    "examples": [
+      {
+        "story": "web-pages-community-shell--file-transfer",
+        "region": "Sidebar > Call > default bot"
+      }
+    ],
+    "reason": "Opens from the call menu in the signed-in module fixture when the owner has more than one bot. Saving the choice needs a server."
   },
   "src/web/src/components/community/machines/device-files-sent.tsx": {
     "kind": "composition",

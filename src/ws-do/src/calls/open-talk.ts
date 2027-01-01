@@ -74,21 +74,21 @@ function getMouth(env: CallEnv): MouthConfig | null {
 type CallOptions = Omit<TalkOptions, "quick" | "decide">
 
 /** The live model when there is one, otherwise hearing, thinking and speaking in separate steps. */
-export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean }> {
+export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean; passes?: true }> {
   const model = getQuickModel(env)
   const mayAsk = modelLimit()
 
   if (env.CALL_LIVE_MODELBEST_API_KEY) {
     const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, {
       ...call,
-      solve: model && ((question, stop) => mayAsk() ? solveQuestion(model, botName, question, stop) : Promise.resolve(null)),
+      solve: model && ((question, stop) => mayAsk() ? solveQuestion(model, { ...question, memory: call.memory }, stop) : Promise.resolve({ act: "pass" })),
     }, signal)
-    return { talk, duplex: true }
+    return { talk, duplex: true, ...(call.passes ? { passes: true as const } : {}) }
   }
 
   const options: TalkOptions = {
     ...call,
-    quick: model && ((text, history, pictures, signal) => mayAsk() ? streamQuickAnswer(model, botName, { text, history, pictures }, signal) : Promise.resolve(null)),
+    quick: model && ((text, history, pictures, signal) => mayAsk() ? streamQuickAnswer(model, botName, { text, history, pictures, memory: call.memory }, signal) : Promise.resolve(null)),
     decide: (request) => model && mayAsk() ? decideReply(model, request) : Promise.resolve("ADD"),
   }
 

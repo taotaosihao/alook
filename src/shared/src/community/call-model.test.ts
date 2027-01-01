@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { decidePhoneTurn, decideReply, getDecisionModel, getQuickModel, judgePhoneWords, reportPhoneCall, solveQuestion, streamQuickAnswer } from "./call-model"
+import { decidePhoneTurn, decideReply, getDecisionModel, getQuickModel, judgePhoneWords, reportPhoneCall, solveQuestion, streamQuickAnswer, endsInPromise } from "./call-model"
 
 const env = { CALL_QUICK_BASE_URL: "https://model.test/v1/", CALL_QUICK_API_KEY: "key", CALL_QUICK_MODEL: "fast", CALL_QUICK_OPTIONS: '{"reasoning_effort":"none","model":"other"}' }
 const request = { botUserId: "bot", text: "What is this?", history: [{ role: "user" as const, text: "Hi" }], pictures: ["/9j/AAAA"] }
@@ -93,22 +93,45 @@ it("does not follow a redirect with the key", async () => {
 })
 
 it("answers a question from the live model, or leaves it to the bot", async () => {
-  const fetchModel = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(events("水在", "100度沸腾。")))
+  const fetchModel = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(events("SAY 水在", "100度沸腾。")))
   vi.stubGlobal("fetch", fetchModel)
   const model = getQuickModel(env)!
-  const question = { words: "它几度开", task: "水几度沸腾", history: [{ role: "user" as const, text: "说说水" }], pictures: [] }
-  await expect(solveQuestion(model, "Coder", question)).resolves.toBe("水在100度沸腾。")
+  const bots = [{ id: "a", name: "Coder" }, { id: "b", name: "小林" }, { id: "c", name: "小林二号" }]
+  const question = { words: "它几度开", task: "水几度沸腾", history: [{ role: "user" as const, text: "说说水" }], pictures: [], bots, open: [] }
+  await expect(solveQuestion(model, question)).resolves.toEqual({ act: "answer", text: "水在100度沸腾。" })
   const { messages } = JSON.parse(String(fetchModel.mock.calls[0]![1]!.body)) as { messages: { content: string }[] }
-  expect(messages[1]!.content).toBe("说说水")
-  expect(messages[2]!.content).toContain("它几度开")
-  expect(messages[2]!.content).toContain("水几度沸腾")
+  expect(messages).toHaveLength(2)
+  expect(messages[1]!.content).toMatch(/主人：说说水[^]*“它几度开”[^]*水几度沸腾/)
 
-  for (const reply of ["HANDOFF", "我查一下。HANDOFF", " "]) {
+  expect(messages[0]!.content).not.toContain("<memory>")
+  fetchModel.mockResolvedValueOnce(new Response(events("SAY 小林。")))
+  await solveQuestion(model, { ...question, memory: "叫我小林" })
+  expect((JSON.parse(String(fetchModel.mock.calls[1]![1]!.body)) as typeof JSON & { messages: { content: string }[] }).messages[0]!.content).toContain("<memory>\n叫我小林\n</memory>")
+
+  const solved = async (reply: string, open: Parameters<typeof solveQuestion>[1]["open"] = [], words = question.words) => {
     fetchModel.mockResolvedValueOnce(new Response(events(reply)))
-    await expect(solveQuestion(model, "Coder", question)).resolves.toBeNull()
+    return solveQuestion(model, { ...question, words, open })
   }
+  for (const reply of ["PASS", "PASS.", " ", "SAY", "SAY 抱歉，我查不到这个。", "SAY 好的，我马上处理。", "SAY 我会帮你查一下。", "SAY 好的，正在帮您联系老张。", "SAY 已经帮你订好了。", "SAY 稍等，我这就去查。", "SAY OK, I’ll check.", "抱歉，我查不到这个。", "我没办法联网。", "好，定好了。", "SAME"]) expect(await solved(reply)).toEqual({ act: "pass" })
+  expect(await solved("PASS 小林二号", [], "叫小林二号看看")).toEqual({ act: "pass", bot: bots[2] })
+  // A name that was misheard still counts, but the model does not pick a bot that nobody mentioned.
+  expect(await solved("PASS: 小林", [], "这个交给小琳")).toEqual({ act: "pass", bot: bots[1] })
+  expect(await solved("PASS 小林")).toEqual({ act: "pass" })
+  expect(await solved("SAY 一百度。")).toEqual({ act: "answer", text: "一百度。" })
+  for (const text of ["他正在写字。", "我可以帮你查天气、整理笔记。", "没有这个助手，请问让谁去查？", "作业已经写完了。"]) expect(await solved(`SAY ${text}`)).toEqual({ act: "answer", text })
+  expect(await solved("SILENT")).toEqual({ act: "silent" })
+  const open = [{ id: "t1", text: "查节目", bot: "b", seconds: 12.4 }, { id: "t2", text: "改标题", bot: "a", seconds: 3 }]
+  expect(await solved("SAME", open)).toEqual({ act: "same" })
+  expect((JSON.parse(String(fetchModel.mock.lastCall![1]!.body)) as { messages: { content: string }[] }).messages[0]!.content).toContain("1. 小林，已经 12 秒：查节目")
+  expect(await solved("DROP 2", open)).toEqual({ act: "drop", tasks: ["t2"] })
+  expect(await solved("DROP 1 2", open)).toEqual({ act: "drop", tasks: ["t1", "t2"] })
+  expect(await solved("DROP", open, "都别弄了")).toEqual({ act: "drop", tasks: ["t1", "t2"] })
+  // It did not say which one, so nothing is dropped and the caller is asked.
+  expect(await solved("DROP", open, "先别改")).toEqual({ act: "drop", tasks: [] })
+  expect(await solved("DROP", open.slice(0, 1), "先别改")).toEqual({ act: "drop", tasks: ["t1"] })
+  expect(await solved("DROP")).toEqual({ act: "silent" })
   fetchModel.mockResolvedValueOnce(new Response("bad key", { status: 401 }))
-  await expect(solveQuestion(model, "Coder", question)).resolves.toBeNull()
+  await expect(solveQuestion(model, question)).resolves.toEqual({ act: "pass" })
 })
 
 const phoneCall = { goal: "Ask for the opening hours", facts: "" }
@@ -275,4 +298,9 @@ it("binds the AI to the owner's standing wishes, and tells it what was said befo
   const full = await asked({ rules: "Ask me above 100 euros", earlier: "Them: Friday is fine" })
   expect(full).toContain("Ask me above 100 euros")
   expect(full).toContain("Them: Friday is fine")
+})
+
+it("hears a promise that nothing came of yet", () => {
+  for (const text of ["好的，我这就帮你搜附近的修车店。", "稍等，我这就去查。", "我这就去查，请稍等。", "好的，我这就让小玲帮你查快递。", "Sure, I’ll look that up. One moment."]) expect([text, endsInPromise(text)]).toEqual([text, true])
+  for (const text of ["我来看看，这是一个红色的杯子。", "好的，那就不查了。", "吃完饭犯困挺常见的，要不先歇会儿？", "他正在写字。", "好的，那您就放心啦。", ""]) expect([text, endsInPromise(text)]).toEqual([text, false])
 })

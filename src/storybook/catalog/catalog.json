@@ -2888,21 +2888,6 @@
       "reason": "The indicated original component is mounted in this named product region. Its supported local inputs are examples; runtime rendering and interactions still need qualification."
     },
     {
-      "source": "src/web/src/components/community/calls/bot-call-dialog-lazy.tsx",
-      "application": "Web",
-      "candidates": [
-        "BotCallDialog"
-      ],
-      "kind": "composition",
-      "examples": [
-        {
-          "story": "web-business-bot-call--voice",
-          "region": "Preloadable lazy loader wrapper for BotCallDialog"
-        }
-      ],
-      "reason": "Thin dynamic-import wrapper around BotCallDialog with no standalone UI surface."
-    },
-    {
       "source": "src/web/src/components/community/calls/bot-call-dialog.tsx",
       "application": "Web",
       "candidates": [
@@ -2916,6 +2901,71 @@
         }
       ],
       "reason": "The story mounts the actual call dialog with a local reply source. Speech recognition, spoken replies and camera frames depend on the browser and require separate runtime evidence."
+    },
+    {
+      "source": "src/web/src/components/community/calls/call-host.tsx",
+      "application": "Web",
+      "candidates": [
+        "CallHost",
+        "Running"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-bot-call--voice",
+          "region": "Mounts the running call beside the pages"
+        }
+      ],
+      "reason": "Decides whether a call is there and loads its window. The story shows that window without the shared call state."
+    },
+    {
+      "source": "src/web/src/components/community/calls/call-menu.tsx",
+      "application": "Web",
+      "candidates": [
+        "CallMenu",
+        "ChooseBot",
+        "Meeting",
+        "MenuItems"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--file-transfer",
+          "region": "Sidebar > Call"
+        }
+      ],
+      "reason": "The signed-in module fixture renders the sidebar that holds this menu. Starting a call needs a microphone and a server."
+    },
+    {
+      "source": "src/web/src/components/community/calls/choose-bot-dialog.tsx",
+      "application": "Web",
+      "candidates": [
+        "ChooseBotDialog"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-pages-community-shell--file-transfer",
+          "region": "Sidebar > Call > default bot"
+        }
+      ],
+      "reason": "Opens from the call menu in the signed-in module fixture when the owner has more than one bot. Saving the choice needs a server."
+    },
+    {
+      "source": "src/web/src/components/community/calls/running-call.tsx",
+      "application": "Web",
+      "candidates": [
+        "FollowedChat",
+        "RunningCall"
+      ],
+      "kind": "composition",
+      "examples": [
+        {
+          "story": "web-business-bot-call--voice",
+          "region": "Feeds the call window from the chats of the call"
+        }
+      ],
+      "reason": "Reads the chats and hands them to BotCallDialog. It has no surface of its own; its data needs a signed-in session."
     },
     {
       "source": "src/web/src/components/community/channels/channel-following-bots.tsx",
@@ -4138,6 +4188,91 @@
       "reason": "The signed-in module fixture renders the production tool with a local viewer. Machine and network actions require separate integration checks."
     },
     {
+      "source": "src/web/src/components/community/meetings/computer-choice.tsx",
+      "application": "Web",
+      "candidates": [
+        "ComputerChoice"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-host.tsx",
+      "application": "Web",
+      "candidates": [
+        "MeetingHost",
+        "MeetingView",
+        "MeetingVoice",
+        "Panel"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-lines.tsx",
+      "application": "Web",
+      "candidates": [
+        "LineEditor",
+        "MeetingLines"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-list.tsx",
+      "application": "Web",
+      "candidates": [
+        "MeetingList"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-notes.tsx",
+      "application": "Web",
+      "candidates": [
+        "MeetingNotes",
+        "NoteItem"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-panel.tsx",
+      "application": "Web",
+      "candidates": [
+        "MeetingPanel"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/meeting-replay.tsx",
+      "application": "Web",
+      "candidates": [
+        "MeetingReplay"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/meetings/start-meeting.tsx",
+      "application": "Web",
+      "candidates": [
+        "StartMeeting"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
       "source": "src/web/src/components/community/members/add-members-dialog.tsx",
       "application": "Web",
       "candidates": [
@@ -4890,7 +5025,9 @@
     {
       "source": "src/web/src/components/community/messages/markdown/message-markdown.tsx",
       "application": "Web",
-      "candidates": [],
+      "candidates": [
+        "InlineCodeOrRemoteFile"
+      ],
       "kind": "composition",
       "examples": [
         {
@@ -7997,9 +8134,40 @@
       "reason": "The authored story mounts the original visual component or its named product composition. Use the indicated region; branch rendering and interactions require separate runtime evidence."
     },
     {
+      "source": "src/web/src/components/community/terminal/remote-file-context.tsx",
+      "application": "Web",
+      "candidates": [
+        "RemoteFileOpenerProvider"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/terminal/remote-files-panel.tsx",
+      "application": "Web",
+      "candidates": [
+        "RemoteFilesPanel"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
+      "source": "src/web/src/components/community/terminal/remote-text-preview.tsx",
+      "application": "Web",
+      "candidates": [
+        "RemoteTextPreviewBody"
+      ],
+      "kind": "pending",
+      "examples": [],
+      "reason": "The isolated visual exposure still needs an explicit author mapping."
+    },
+    {
       "source": "src/web/src/components/community/terminal/terminal-preview.tsx",
       "application": "Web",
       "candidates": [
+        "TerminalInputBar",
         "TerminalPreview",
         "TerminalScreen"
       ],

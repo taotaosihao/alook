@@ -13,6 +13,18 @@ const QUICK_START_LIMIT_MS = 5_000
 const MAX_HISTORY = 16
 const MAX_HISTORY_TEXT = 1_000
 
+/** Passed on to a bot. `since` counts in seconds of the call. */
+export type PassedTask = {
+  id: string
+  text: string
+  bot: { id: string; name: string }
+  since: number
+  /** The message that carried it. */
+  message?: { id: string; seq: number }
+  quiet?: true
+  done?: true
+}
+
 export type CallState = {
   phase: "connecting" | "listening" | "speaking" | "typing"
   muted: boolean
@@ -28,10 +40,12 @@ export type CallState = {
   sendFailed: boolean
   /** The caller can talk over the bot. */
   duplex: boolean
+  /** Only the results of these are read out. Without it every reply of the bot is. */
+  tasks: PassedTask[] | null
 }
 
 export const initialCallState: CallState = {
-  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false, duplex: false,
+  phase: "connecting", muted: false, waiting: false, seconds: 0, hearing: "", said: "", quick: "", reply: "", error: null, sendFailed: false, duplex: false, tasks: null,
 }
 
 type CallOptions = {

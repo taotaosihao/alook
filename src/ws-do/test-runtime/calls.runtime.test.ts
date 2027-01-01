@@ -42,7 +42,7 @@ async function openCall(history: Extract<CallClientMessage, { type: "start" }>["
     }
   })
   const send = (message: CallClientMessage) => { socket.send(JSON.stringify(message)) }
-  send({ type: "start", language: "zh-CN", history })
+  send({ type: "start", language: "zh-CN", history, passes: true })
   return { id, socket, got, sounds, send }
 }
 
@@ -230,11 +230,11 @@ it("holds a private MiniCPM call and hands a single task and its result across t
   const task = { type: "response.tool_call.done", tool_call_id: "t1", call: { name: "ask_chat", arguments: '{"task":"帮我查工单"}' } }
   await say(task)
   await say(task)
-  await sees(got, { type: "answered", text: "帮我查工单", quick: "我查一下。" })
+  await sees(got, { type: "passed", text: "帮我查工单", quick: "我查一下。" })
   await sees(live.got, { type: "input.tool_result", tool_call_id: "t1" })
   send({ type: "reply", text: "工单已完成" })
   await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("工单已完成") })
-  expect(got.filter((message) => message.type === "answered")).toHaveLength(1)
+  expect(got.filter((message) => message.type === "passed")).toHaveLength(1)
   expect(JSON.stringify(got)).not.toContain("private")
   socket.close(1000)
   await sees(live.got, { type: "session.close" })
@@ -251,7 +251,7 @@ it("uses MiniCPM on its own and does not send audio to another provider on an au
 
 it("answers a MiniCPM question with the quick model and wakes the bot only when it hands over", async () => {
   runtimeEnv.CALL_LIVE_MODELBEST_API_KEY = "modelbest-test"
-  modelAnswers = ["水在100度沸腾。", "HANDOFF"]
+  modelAnswers = ["SAY 水在100度沸腾。", "PASS"]
   const { id, socket, got } = await openCall()
   await sees(got, { type: "ready", duplex: true })
   const live = await service("api.modelbest.cn")
@@ -262,8 +262,8 @@ it("answers a MiniCPM question with the quick model and wakes the bot only when 
   await sees(got, { type: "settled", text: "水几度开", quick: "水在100度沸腾。" })
   await sees(live.got, { type: "input.standalone_event", content: expect.stringContaining("水在100度沸腾。") })
   await ask("q2", "查版本")
-  await sees(got, { type: "answered", text: "查版本" })
-  expect(got.filter((message) => message.type === "answered")).toHaveLength(1)
+  await sees(got, { type: "passed", text: "查版本" })
+  expect(got.filter((message) => message.type === "passed")).toHaveLength(1)
   expect(services).toHaveLength(1)
   socket.close(1000)
 })

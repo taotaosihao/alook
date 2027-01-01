@@ -1,5 +1,7 @@
 "use client"
 
+import { Phone } from "lucide-react"
+import { CallMenu } from "@/components/community/calls/call-menu"
 import { usePhoneTools } from "@/lib/community/phone-tools"
 import { useCallback, useMemo, useState } from "react"
 import { NOTES_HREF } from "@/lib/community/navigation/machine-tools"
@@ -167,6 +169,7 @@ function MeDmSidebar({
   return (
     <DmFollowingBotsProvider enabled={routeCommitted && isDisplayReady && dms.length > 0}>
       <DmSidebar
+      calls={<CallMenu align="start" trigger={<button type="button" className="flex h-9 w-full items-center gap-3 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><span className="flex size-8 shrink-0 items-center justify-center"><Phone className="size-5" /></span>{t("call.title")}</button>} />}
         dms={dms}
         activeDm={currentChannelId}
         blockedUserIds={blockedUserIds}

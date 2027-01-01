@@ -9,18 +9,21 @@ type Reply = { id: string; authorId: string; content: string; seq: number }
 
 function Call({ mode }: { mode: "voice" | "video" }) {
   const [messages, setMessages] = useState<Reply[]>([])
+  const [small, setSmall] = useState(false)
   return (
     <BotCallDialog
       dm={dm}
       mode={mode}
       startSeq={0}
       messages={messages}
+      small={small}
+      onSmall={setSmall}
       onEnd={() => {}}
-      onSend={(content, attachments) => {
+      onSend={(_bot, content, attachments) => {
         const size = attachments ? ` (picture ${attachments[0]?.width}×${attachments[0]?.height})` : ""
         // The bot takes its time, so an instant answer comes first.
         setTimeout(() => setMessages((current) => [...current, { id: `reply-${current.length}`, authorId: dm.userId, content: `Oh, and I also heard: ${content.split("\n")[0]}${size}`, seq: current.length + 1 }]), 1_500)
-        return Promise.resolve(true)
+        return Promise.resolve({ id: `sent-${messages.length}`, seq: messages.length })
       }}
     />
   )

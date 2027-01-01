@@ -5,7 +5,10 @@ import {
   NoteBotRequestSchema,
   NoteCaptureRequestSchema,
   NoteUpdateRequestSchema,
+  SHARED_NOTE_TAG,
+  keepSharedTag,
   noteAgainMessage,
+  noteSharedMemoryMessage,
   noteCaptureMessage,
   noteOriginal,
   noteTidyMessage,
@@ -20,6 +23,16 @@ import { withIdempotency } from "../services/idempotency"
 import { scheduleOwnerUserId } from "../services/schedule"
 import type { AppEnv } from "../types"
 import { parseValidatedJsonBody, requireBotActor } from "./route-helpers"
+
+/** The chat with the bot that was asked. Only the default bot may write the shared memory, and without one, whoever is asked becomes it. */
+async function openChat(db: ReturnType<typeof getPrimaryDb>, owner: string, asked: string | null | undefined, shared: boolean): Promise<{ botId: string | null; channelId: string | null }> {
+  const botId = shared ? await queries.communityDefaultBot.get(db, owner) ?? asked : asked
+  const channelId = botId ? await openBotChat(db, owner, botId) : null
+  if (!botId || !channelId || !shared) return { botId: botId ?? null, channelId }
+  const keeper = await queries.communityDefaultBot.setFirst(db, owner, botId)
+  // The owner has chosen another one meanwhile.
+  return keeper && keeper !== botId ? { botId: keeper, channelId: await openBotChat(db, owner, keeper) } : { botId, channelId }
+}
 
 export const notesRoutes = new Hono<AppEnv>()
   .get("/", requireCommunityActor({ allowWorkThreadMachine: true }), async (c) => {
@@ -45,7 +58,7 @@ export const notesRoutes = new Hono<AppEnv>()
       if (error) return error
       const db = getPrimaryDb(c.env.DB)
       if (!await queries.communityBot.getBotOwnedBy(db, gate.bot.userId, gate.bot.ownerUserId)) return c.json({ error: "bot unavailable" }, 403)
-      const note = await queries.communityNote.add(db, { ...body, ownerUserId: gate.bot.ownerUserId, botUserId: gate.bot.userId, state: "ready" })
+      const note = await queries.communityNote.add(db, { ...body, tags: keepSharedTag(body.tags, false), ownerUserId: gate.bot.ownerUserId, botUserId: gate.bot.userId, state: "ready" })
       return c.json({ note: queries.communityNote.presentNote(note) }, 201)
     })
   })
@@ -73,14 +86,16 @@ export const notesRoutes = new Hono<AppEnv>()
       return c.json({ note: queries.communityNote.presentNote(note ?? saved) }, 201)
     })
   })
-  .post("/tidy", requireHumanAuth(), async (c) => {
+  .post("/:request{tidy|shared-memory}", requireHumanAuth(), async (c) => {
     const owner = c.get("humanAuth")!.userId
     const [body, error] = await parseValidatedJsonBody(c.req.raw, NoteBotRequestSchema, "invalid request", "invalid JSON")
     if (error) return error
     const db = getPrimaryDb(c.env.DB)
-    const channelId = body.botId ? await openBotChat(db, owner, body.botId) : null
+    const request = c.req.param("request")
+    const { channelId } = await openChat(db, owner, body.botId, request === "shared-memory")
     if (!channelId) return c.json({ error: "bot unavailable" }, 404)
-    const sent = await sendToBot(c, db, { ownerUserId: owner, channelId, content: noteTidyMessage(), nonce: `notes-tidy-${crypto.randomUUID()}` })
+    const content = request === "tidy" ? noteTidyMessage() : noteSharedMemoryMessage()
+    const sent = await sendToBot(c, db, { ownerUserId: owner, channelId, content, nonce: `notes-${request}-${crypto.randomUUID()}` })
     return sent.ok ? c.json({ message: { channelId, seq: sent.seq } }, 201) : sent.response
   })
   .get("/:id", requireCommunityActor({ allowWorkThreadMachine: true }), async (c) => {
@@ -90,7 +105,25 @@ export const notesRoutes = new Hono<AppEnv>()
   .patch("/:id", requireCommunityActor(), async (c) => {
     const [body, error] = await parseValidatedJsonBody(c.req.raw, NoteUpdateRequestSchema, "invalid note update", "invalid JSON")
     if (error) return error
-    const note = await queries.communityNote.update(getPrimaryDb(c.env.DB), scheduleOwnerUserId(c.get("actor")!), c.req.param("id"), body)
+    const actor = c.get("actor")!
+    const db = getPrimaryDb(c.env.DB)
+    const owner = scheduleOwnerUserId(actor)
+    const id = c.req.param("id")
+    let { tags } = body
+    let bot: { id: string; shared: boolean } | undefined
+    if (actor.kind !== "human") {
+      const current = await queries.communityNote.get(db, owner, id)
+      if (!current) return c.json({ error: "note not found" }, 404)
+      const shared = current.tags.includes(SHARED_NOTE_TAG)
+      if (shared && await queries.communityDefaultBot.get(db, owner) !== actor.userId) {
+        return c.json({ error: "only the owner and their default bot change the shared memory. Tell the owner what should be in it, or keep it in your own memory" }, 403)
+      }
+      if (shared && body.archived) return c.json({ error: "only the owner switches the shared memory off" }, 403)
+      bot = { id: actor.userId, shared }
+      if (tags || body.archived === false) tags = keepSharedTag(tags ?? current.tags, current.archivedAtMs === null && shared)
+    }
+    const note = await queries.communityNote.update(db, owner, id, { ...body, ...(tags ? { tags } : {}) }, bot)
+    if (!note && bot) return c.json({ error: "the note was changed meanwhile. Read it again first" }, 409)
     return note ? c.json({ note: queries.communityNote.presentNote(note) }) : c.json({ error: "note not found" }, 404)
   })
   .post("/:id/organize", requireHumanAuth(), async (c) => {
@@ -100,8 +133,7 @@ export const notesRoutes = new Hono<AppEnv>()
     const db = getPrimaryDb(c.env.DB)
     const note = await queries.communityNote.get(db, owner, c.req.param("id"))
     if (!note) return c.json({ error: "note not found" }, 404)
-    const botId = body.botId ?? note.botUserId
-    const channelId = botId ? await openBotChat(db, owner, botId) : null
+    const { botId, channelId } = await openChat(db, owner, body.botId ?? note.botUserId, note.tags.includes(SHARED_NOTE_TAG))
     if (!botId || !channelId) return c.json({ error: "bot unavailable" }, 404)
     const sent = await sendToBot(c, db, { ownerUserId: owner, channelId, content: noteAgainMessage(note.id), nonce: `${note.id}-${crypto.randomUUID()}` })
     if (!sent.ok) return sent.response

@@ -119,6 +119,7 @@ type CommunityStoreState = {
   claimSecondaryChannel: (owner: symbol, id: string) => void
   releaseSecondaryChannel: (owner: symbol) => void
   unsubscribe: () => void
+  setCallConversations: (ids: readonly string[]) => void
   setAcceptedMachinePairing: (receipt: { tokenId: string; machineId: string } | null) => void
   setPendingReply: (reply: PendingReply | null) => void
   registerUiHandlers: (handlers: CommunityUiHandlers) => void
@@ -153,7 +154,7 @@ const initialState = (): Pick<
 })
 
 export function createCommunityStore() {
-  return createStore<ReturnType<typeof initialState>, Pick<CommunityStoreState, "setCurrentServerId" | "setCurrentChannelId" | "subscribe" | "claimSecondaryChannel" | "releaseSecondaryChannel" | "unsubscribe" | "setAcceptedMachinePairing" | "setPendingReply" | "registerUiHandlers" | "reset">>(initialState(), ({ setState, get }) => ({
+  return createStore<ReturnType<typeof initialState>, Pick<CommunityStoreState, "setCurrentServerId" | "setCurrentChannelId" | "subscribe" | "claimSecondaryChannel" | "releaseSecondaryChannel" | "unsubscribe" | "setCallConversations" | "setAcceptedMachinePairing" | "setPendingReply" | "registerUiHandlers" | "reset">>(initialState(), ({ setState, get }) => ({
 
   setCurrentServerId: (id) => {
     if (get().currentServerId === id) return
@@ -184,6 +185,7 @@ export function createCommunityStore() {
       subscription: {
         ...target,
         ...(prev.secondaryChannelId ? { secondaryChannelId: prev.secondaryChannelId } : {}),
+        ...(prev.callConversationIds ? { callConversationIds: prev.callConversationIds } : {}),
       },
     } }))
   },
@@ -211,7 +213,13 @@ export function createCommunityStore() {
     // already empty.
     const prev = get().subscription
     if (!prev.channelId && !prev.secondaryChannelId && !prev.dmConversationId) return
-    setState((state) => ({ ...state, ...{ subscription: {}, secondaryChannelOwner: null } }))
+    const subscription = prev.callConversationIds ? { callConversationIds: prev.callConversationIds } : {}
+    setState((state) => ({ ...state, ...{ subscription, secondaryChannelOwner: null } }))
+  },
+
+  setCallConversations: (ids) => {
+    const { callConversationIds: _, ...subscription } = get().subscription
+    setState((state) => ({ ...state, subscription: ids.length > 0 ? { ...subscription, callConversationIds: ids } : subscription }))
   },
 
   setAcceptedMachinePairing: (receipt) => {

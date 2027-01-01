@@ -2047,6 +2047,57 @@ it("hands a captured note to the owner's bot, saves its version and keeps other 
   expect(await (await send("/tags", "GET", undefined, a.agent)).json()).toEqual({ tags: [{ tag: "吃", count: 1 }] })
   expect(await (await send(`/${note.id}/organize`, "POST", {})).json()).toMatchObject({ note: { state: "organizing", title: "面馆" } })
   expect((await send("/tidy", "POST", { botId: a.bot.botId })).status).toBe(201)
+  expect((await send("/shared-memory", "POST", { botId: a.bot.botId })).status).toBe(201)
+  expect((await send("/shared-memory", "POST", { botId: a.bot.botId }, b.human)).status).toBe(404)
+
+  // Whoever was asked for the shared memory while there was no default bot is that from now on.
+  const defaultBot = (method: string, headers: Record<string, string>, body?: unknown) => worker.fetch(new Request("https://alook.ai/api/community/default-bot", { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) }))
+  for (const headers of [a.human, a.agent]) expect(await (await defaultBot("GET", headers)).json()).toEqual({ botId: a.bot.botId })
+  expect(await (await defaultBot("GET", b.human)).json()).toEqual({ botId: null })
+  expect((await defaultBot("PUT", b.human, { botId: a.bot.botId })).status).toBe(404)
+  expect((await defaultBot("PUT", a.agent, { botId: a.bot.botId })).status).toBeGreaterThanOrEqual(400)
+  expect(await (await defaultBot("PUT", b.human, { botId: b.bot.botId })).json()).toEqual({ botId: b.bot.botId })
+
+  // Only the owner decides which note the bots share.
+  const tagsAfter = async (body: unknown, headers: Record<string, string> = a.agent) => (await (await send(`/${note.id}`, "PATCH", body, headers)).json() as { note: { tags: string[] } }).note.tags
+  const added = await send("", "POST", { title: "共享记忆", content: "叫我小林", tags: ["共享记忆", "我"] }, { ...a.agent, "Idempotency-Key": crypto.randomUUID() })
+  expect(await added.json()).toMatchObject({ note: { tags: ["我"] } })
+  expect(await tagsAfter({ tags: ["吃", "共享记忆"] })).toEqual(["吃"])
+  expect(await tagsAfter({ tags: ["吃", "共享记忆"] }, a.human)).toEqual(["吃", "共享记忆"])
+  expect(await tagsAfter({ tags: ["面"], content: "- 营业到 23:00" })).toEqual(["面", "共享记忆"])
+  // Also when it is put away, or tidied up by a bot that is not the default one any more.
+  expect((await send(`/${note.id}`, "PATCH", { archived: true }, a.agent)).status).toBe(403)
+  await runtimeEnv.DB.prepare("UPDATE community_notes SET bot_user_id = NULL WHERE id = ?").bind(note.id).run()
+  expect((await send(`/${note.id}/organize`, "POST", {})).status).toBe(200)
+  const { ownerId } = (await runtimeEnv.DB.prepare("SELECT owner_user_id AS ownerId FROM community_default_bots WHERE bot_user_id = ?").bind(a.bot.botId).first<{ ownerId: string }>())!
+  expect(await queries.communityNote.forCalls(getPrimaryDb(runtimeEnv.DB), ownerId)).toBe("- 营业到 23:00")
+  // Two things at once: the owner shares the note, or changes the default bot, just after the bot was let through.
+  const write = (bot: { id: string; shared: boolean }) => queries.communityNote.update(getPrimaryDb(runtimeEnv.DB), ownerId, note.id, { content: "- 营业到 23:00" }, bot)
+  expect(await write({ id: a.bot.botId, shared: false })).toBeNull()
+  expect(await write({ id: b.bot.botId, shared: true })).toBeNull()
+  expect(await write({ id: a.bot.botId, shared: true })).toMatchObject({ state: "ready" })
+  // There is one at a time, and only the default bot changes it.
+  const next = await (await send("", "POST", { title: "另一条", content: "叫我小周" }, { ...a.agent, "Idempotency-Key": crypto.randomUUID() })).json() as { note: { id: string } }
+  expect((await send(`/${next.note.id}`, "PATCH", { tags: ["共享记忆"] }, a.human)).status).toBe(200)
+  expect(await (await send("?tag=" + encodeURIComponent("共享记忆"), "GET")).json()).toMatchObject({ notes: [{ id: next.note.id }], nextCursor: null })
+  await runtimeEnv.DB.prepare("DELETE FROM community_default_bots WHERE bot_user_id = ?").bind(a.bot.botId).run()
+  expect((await send(`/${next.note.id}`, "PATCH", { content: "改掉" }, a.agent)).status).toBe(403)
+  expect((await send("/shared-memory", "POST", { botId: a.bot.botId })).status).toBe(201)
+  expect((await send(`/${next.note.id}`, "PATCH", { content: "叫我小周，不吃香菜" }, a.agent)).status).toBe(200)
+  // Both switched on at the same moment: one is left.
+  await Promise.all([note.id, next.note.id].map((id) => send(`/${id}`, "PATCH", { tags: ["共享记忆"] }, a.human)))
+  expect((await (await send("?tag=" + encodeURIComponent("共享记忆"), "GET")).json() as { notes: object[] }).notes).toHaveLength(1)
+  expect((await send("/nobody", "PATCH", { tags: ["共享记忆"] }, a.human)).status).toBe(404)
+  expect((await (await send("?tag=" + encodeURIComponent("共享记忆"), "GET")).json() as { notes: object[] }).notes).toHaveLength(1)
+  // A late write of the bot to the note that was shared before leaves the new one alone.
+  expect((await send(`/${next.note.id}`, "PATCH", { tags: ["共享记忆"] }, a.human)).status).toBe(200)
+  expect(await queries.communityNote.update(getPrimaryDb(runtimeEnv.DB), ownerId, note.id, { content: "旧的", tags: ["共享记忆"] }, { id: a.bot.botId, shared: true })).toBeNull()
+  expect(await (await send("?tag=" + encodeURIComponent("共享记忆"), "GET")).json()).toMatchObject({ notes: [{ id: next.note.id }] })
+  expect(await queries.communityDefaultBot.setFirst(getPrimaryDb(runtimeEnv.DB), ownerId, b.bot.botId)).toBe(a.bot.botId)
+  expect(await tagsAfter({ tags: ["面", "共享记忆"] }, a.human)).toEqual(["面", "共享记忆"])
+  await tagsAfter({ archived: true }, a.human)
+  expect((await send(`/${note.id}`, "PATCH", { archived: true }, a.agent)).status).toBe(403)
+  expect(await tagsAfter({ archived: false })).toEqual(["面"])
 
   for (const headers of [b.human, b.agent]) {
     expect((await send(`/${note.id}`, "GET", undefined, headers)).status).toBe(404)

@@ -1,16 +1,37 @@
-import { unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
+import { CALL_MAX_TASKS, unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
 import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, CALL_RECORD_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { speechLanguage, type CallLanguage } from "@alook/shared/call-text"
 import type { CallAudio, CallAudioEvents } from "./call-audio"
-import { initialCallState, type CallState } from "./call-session"
+import type { CallResult } from "./call-results"
+import { initialCallState, type CallState, type PassedTask } from "./call-session"
 import type { CallSpeech, CallSpeechEvents } from "./call-speech"
 
+/** A record goes out from this many turns on. A question with its answer still fits in then. */
+const RECORD_FROM = 8
+const RECORD_OWN = 2
 const RETRY_DELAYS_MS = [500, 1_500, 3_000]
 /** A connection that lasted this long earns the full number of retries again. */
 const STEADY_MS = 20_000
 const READY_LIMIT_MS = 15_000
 
+/** Something to put into the chat with a bot. */
+export type CallRequest = {
+  /** The one from which the view was kept. */
+  id?: string
+  /** Null for the bot of this call. */
+  bot: string | null
+  text: string
+  words?: string
+  quick: string
+  cut?: string
+  /** The bot shall answer this message when it is done. */
+  task: boolean
+}
+
 type LiveCallOptions = {
+  bot: { id: string; name: string }
+  /** Said when a request did not reach the bot. */
+  notSent: string
   language: CallLanguage
   history: CallTurn[]
   /** Opens a new session. */
@@ -20,13 +41,13 @@ type LiveCallOptions = {
   openAudio: (events: CallAudioEvents) => Promise<CallAudio>
   createSpeech: (events: CallSpeechEvents) => CallSpeech
   /** Keeps the view that belongs to what was just said. */
-  look: () => void
-  send: (text: string, quick: string, cut: string | undefined) => Promise<boolean>
+  look: (id: string | undefined) => void
+  send: (request: CallRequest) => Promise<{ id: string; seq: number } | null>
   /** Keeps what was answered within the call in the chat. */
   record: (turns: CallTurn[], nonce: string) => Promise<boolean>
   view: () => string | null
   /** The call goes on without a live session. */
-  onUnavailable: (soFar: { history: CallTurn[]; heardReplies: string[]; seconds: number; muted: boolean }) => void
+  onUnavailable: (soFar: { history: CallTurn[]; heardReplies: string[]; unheard: string[]; seconds: number; muted: boolean }) => void
 }
 
 /** One call over one connection. The server decides what is said when; this side hears, plays and posts to the chat. */
@@ -37,10 +58,13 @@ export class LiveCall {
   private readonly heardReplies = new Set<string>()
   /** Answered within the call and not in the chat yet. */
   private unrecorded: CallTurn[] = []
+  /** What the bot last said by itself. It goes into the chat with the next question. */
+  private own: CallTurn[] = []
   /** Sent, but not confirmed. It goes out again unchanged. */
   private unconfirmed: { turns: CallTurn[]; nonce: string } | null = null
   private recording: Promise<void> = Promise.resolve()
-  private waitingReplies: string[] = []
+  /** Results that the server has not begun to say. A new session gets them again. */
+  private untold: CallResult[] = []
   private readonly clock: ReturnType<typeof setInterval>
   private readonly speech: CallSpeech
   private readLine: Promise<void> = Promise.resolve()
@@ -105,16 +129,34 @@ export class LiveCall {
     if (said) this.post({ type: "say", text: said })
   }
 
-  receive(replies: readonly { id: string; text: string }[]) {
+  receive(replies: readonly (Omit<CallResult, "tasks"> & Partial<CallResult>)[]) {
     if (this.ended) return
-    for (const { id, text } of replies) {
+    const known = this.untold.length
+    for (const { id, text, tasks = [] } of replies) {
       if (this.heardReplies.has(id)) continue
       this.heardReplies.add(id)
-      this.remember("assistant", text)
-      this.update({ waiting: false, reply: text })
-      if (this.ready) this.post({ type: "reply", text })
-      else this.waitingReplies.push(text)
+      const result = { id, text, tasks }
+      const unwanted = tasks.length > 0 && tasks.every((task) => this.state.tasks?.find((one) => one.id === task)?.quiet)
+      if (unwanted) this.keep(result)
+      else this.untold.push(result)
+      this.update({ waiting: false, reply: text, tasks: this.state.tasks?.map((task) => tasks.includes(task.id) ? { ...task, done: true as const } : task) ?? null })
     }
+    if (this.ready) this.tell(this.untold.slice(known))
+  }
+
+  private keep({ text, tasks }: CallResult) {
+    this.remember("assistant", text)
+    // The other chats keep what is said there. This one gets to know it too.
+    const by = this.state.tasks?.find(({ id }) => tasks.includes(id))
+    if (by && by.bot.id !== this.options.bot.id) this.unrecorded.push({ role: "assistant", text: `${by.bot.name}: ${text}`.slice(0, CALL_QUICK_MAX_TEXT) })
+  }
+
+  private tell(results: readonly CallResult[]) {
+    for (const { id, text, tasks } of results) this.post({ type: "reply", id, text, ...(tasks.length > 0 ? { tasks } : {}) })
+    // A server that does not report `told` gets them once.
+    if (this.state.tasks) return
+    for (const { text } of results) this.remember("assistant", text)
+    this.untold = this.untold.filter((result) => !results.includes(result))
   }
 
   end() {
@@ -186,7 +228,11 @@ export class LiveCall {
       socket.onclose = () => {
         if (this.socket === socket) this.lost()
       }
-      const start = () => { this.post({ type: "start", language: this.options.language, history: this.history }) }
+      const start = () => {
+        const open = (this.state.tasks ?? []).filter(({ done }) => !done).slice(-CALL_MAX_TASKS)
+          .map(({ id, text, bot, since, quiet }) => ({ id, text, bot: bot.id, seconds: this.state.seconds - since, ...(quiet ? { quiet } : {}) }))
+        this.post({ type: "start", language: this.options.language, history: this.history, passes: true, ...(open.length > 0 ? { open } : {}) })
+      }
       if (socket.readyState === WebSocket.OPEN) start()
       else socket.onopen = start
     } catch (error) {
@@ -227,7 +273,7 @@ export class LiveCall {
   private leave() {
     if (this.ended) return
     this.end()
-    this.options.onUnavailable({ history: this.history, heardReplies: [...this.heardReplies], seconds: this.state.seconds, muted: this.state.muted })
+    this.options.onUnavailable({ history: this.history, heardReplies: [...this.heardReplies].filter((id) => !this.untold.some((result) => result.id === id)), unheard: this.untold.map(({ id }) => id), seconds: this.state.seconds, muted: this.state.muted })
   }
 
   private handle(message: CallServerMessage) {
@@ -237,38 +283,57 @@ export class LiveCall {
         this.readyLimit = undefined
         this.ready = true
         this.readyAt = Date.now()
-        this.update({ duplex: message.duplex })
+        this.update({ duplex: message.duplex, tasks: message.passes ? this.state.tasks ?? [] : null })
         this.updatePhase()
         this.showView(this.options.view())
-        for (const text of this.waitingReplies.splice(0)) this.post({ type: "reply", text })
+        this.tell(this.untold)
         break
       case "hearing":
         this.update({ hearing: message.text })
         break
       case "asked":
-        this.options.look()
+        this.options.look(message.id)
         this.update({ said: message.text, quick: "", reply: "", waiting: true, sendFailed: false })
         break
       case "quick":
         this.update({ quick: message.text })
         break
+      case "spoke":
+        this.remember("assistant", message.text)
+        this.own = [...this.own, { role: "assistant" as const, text: message.text }].slice(-RECORD_OWN)
+        break
       case "answered": {
         const { text, quick, cut } = message
+        this.unrecorded.push(...this.own.splice(0))
         this.remember("user", text)
         this.remember("assistant", quick)
         // The bot reads the chat, so what led to this request goes there first.
-        void this.saveRecord().then(() => this.options.send(text, quick, cut)).then((sent) => {
+        void this.saveRecord().then(() => this.options.send({ bot: null, text, quick, ...(cut === undefined ? {} : { cut }), task: false })).then((sent) => {
           if (!sent && this.state.said === text) this.update({ waiting: false, sendFailed: true })
         })
         break
       }
+      case "passed":
+        this.passOn(message)
+        break
+      case "told": {
+        const told = this.untold.find(({ id }) => id === message.id)
+        if (!told) break
+        this.untold = this.untold.filter((result) => result !== told)
+        this.keep(told)
+        break
+      }
+      case "dropped":
+        this.changeTasks(message.tasks, { quiet: true })
+        break
       case "settled":
         this.remember("user", message.text)
         this.remember("assistant", message.quick)
+        this.unrecorded.push(...this.own.splice(0))
         for (const [role, text] of [["user", message.text], ["assistant", message.quick]] as const) {
           if (text.trim()) this.unrecorded.push({ role, text: text.trim().slice(0, CALL_QUICK_MAX_TEXT) })
         }
-        if (this.unrecorded.length >= CALL_RECORD_MAX_TURNS) void this.saveRecord()
+        if (this.unrecorded.length >= RECORD_FROM) void this.saveRecord()
         this.update({ quick: message.quick, waiting: false })
         break
       case "say":
@@ -290,6 +355,25 @@ export class LiveCall {
         this.updatePhase()
         this.updateMicrophone()
     }
+  }
+
+  private passOn({ task: id, bot = this.options.bot, text, words, quick }: Extract<CallServerMessage, { type: "passed" }>) {
+    this.unrecorded.push(...this.own.splice(0))
+    this.remember("user", words ?? text)
+    this.remember("assistant", quick)
+    if (bot.id !== this.options.bot.id) this.unrecorded.push({ role: "user", text: words ?? text })
+    const task: PassedTask = { id, bot, text, since: this.state.seconds }
+    // The finished ones stay for a while, because a bot may add something to them.
+    this.update({ waiting: false, tasks: [...this.state.tasks ?? [], task].slice(-2 * CALL_MAX_TASKS) })
+    void this.saveRecord().then(() => this.options.send({ id, bot: bot.id, text, words, quick, task: true })).then((message) => {
+      if (message) return this.changeTasks([id], { message })
+      if (this.state.said === (words ?? text)) this.update({ sendFailed: true })
+      this.receive([{ id: `unsent-${id}`, text: this.options.notSent, tasks: [id] }])
+    })
+  }
+
+  private changeTasks(ids: readonly string[], change: Partial<PassedTask>) {
+    this.update({ tasks: this.state.tasks?.map((task) => ids.includes(task.id) ? { ...task, ...change } : task) ?? null })
   }
 
   /** The phone's own voice. It would be heard as the caller, so the microphone rests meanwhile. */

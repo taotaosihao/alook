@@ -1,5 +1,7 @@
 "use client"
 
+import { IconButton } from "@/components/ui/icon-button"
+import { Phone } from "lucide-react"
 import { Lock } from "@/components/icons/lucide";
 import { EmptyState } from "../../empty-state"
 import { useCanonicalMessagesById } from "@/lib/community-db/projections"
@@ -26,12 +28,10 @@ import { isAbortError } from "@/lib/errors"
 import { useBreakpoint } from "@/hooks/use-mobile"
 import { DmHeader, DmHeaderSkeleton } from "@/components/community/channels/dm/dm-header"
 import { DmRouteErrorFrame } from "@/components/community/channels/dm/dm-route-error-frame"
-import type { CallMode } from "@/components/community/calls/bot-call-dialog"
 import { RemoteFileOpenerProvider } from "@/components/community/terminal/remote-file-context"
 import { TerminalPreview } from "@/components/community/terminal/terminal-preview"
 import { useChatTerminal } from "@/hooks/community/use-terminal-preview"
-import { BotCallDialog } from "@/components/community/calls/bot-call-dialog-lazy"
-import { MeetingButton } from "@/components/community/meetings/meeting-button"
+import { CallMenu } from "@/components/community/calls/call-menu"
 import { DmHero } from "@/components/community/channels/dm/dm-hero"
 import { GroupDmHeader, GroupDmHero, GroupDmSidePanel } from "@/components/community/channels/dm/group-dm-chrome"
 import { useGroupDmView } from "@/components/community/channels/dm/use-group-dm-view"
@@ -374,12 +374,7 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
   const { mutateAsync: deleteMessageAsync } = useDeleteMessage()
   const { mutateAsync: createThreadAsync } = useCreateThread()
 
-  const [call, setCall] = useState<{ mode: CallMode; dmId: string; startSeq: number } | null>(null)
   const canCall = dm?.peerKind === "bot" && sendAllowed && dmFeed.initialDisplayReady
-  const startCall = (mode: CallMode) => {
-    if (hasMoreNewerMessages) jumpToPresent()
-    setCall({ mode, dmId, startSeq: messages.reduce((seq, message) => Math.max(seq, message.seq ?? 0), latestSeq ?? 0) })
-  }
 
   const goBack = useCallback(() => { uiHandlers.goBackMobile?.() }, [uiHandlers])
 
@@ -795,8 +790,7 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
         />
       ) : dm ? <DmHeader
         dm={dm}
-        onCall={canCall ? startCall : undefined}
-        meeting={canCall && dm.userId ? <MeetingButton botId={dm.userId} name={dm.name} /> : undefined}
+        call={canCall && dm ? <CallMenu dm={dm} trigger={<IconButton variant="ghost" size="icon-sm" className="size-11 sm:size-7" tooltip={t("call.title")}><Phone className="size-4" /></IconButton>} /> : undefined}
         titleState={titleState}
         onBack={goBack}
         onRetryIdentity={!peerProfile?.name ? () => { void dmsQuery.refetch({ cancelRefetch: false }) } : undefined}
@@ -925,14 +919,6 @@ export function DmView({ dmId, routeCommitted = true, embedded = false, onOpenTh
       ) : undefined}
       dialogs={(
         <>
-          {call?.dmId === dmId && dm && sendAllowed && (
-            <BotCallDialog dm={dm} mode={call.mode} messages={messages} startSeq={call.startSeq} onEnd={() => setCall(null)}
-              onSend={async (content, attachments) => {
-                const receipt = acceptDmMessage({ dmId, content, attachments, assertActive: sendView.capture(),
-                  author: { id: currentUser.id, name: currentUser.name, avatar: currentUser.avatar } })
-                return receipt.accepted && (await receipt.committed).ok
-              }} />
-          )}
           {dmMentionGroup.dialog.open && (
             <DmMentionGroupDialog
               open

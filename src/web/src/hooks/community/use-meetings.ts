@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/errors"
 import { liveSocketUrl } from "@/lib/live-socket"
 import { useCommunityMutationOrigin, useCommunityOnlineAccount } from "./community-origin"
 import { useBots } from "./use-bots"
+import { useMeetingMayListen } from "./use-open-call"
 
 const root = "/api/community/meetings"
 const pathOf = (id: string) => `${root}/${encodeURIComponent(id)}`
@@ -101,12 +102,18 @@ export type StartMeetingInput = { botId: string; title: string; projectPath: str
 
 export function useMeetingActions() {
   const api = useMeetingApi()
+  const mayListen = useMeetingMayListen()
   return useMemo(() => {
     const change = async <T,>(id: string, path: string, init: { method: string; body?: unknown; key?: string }) => {
       // A refusal mostly means that something is newer than what is on screen.
       try { return await api.fetch<T>(`${pathOf(id)}${path}`, init) } finally { await api.refresh(id) }
     }
     const listen = (meeting: { id: string; title: string }, computer: ComputerShare) => {
+      // A call may have begun while the browser or the server was asked.
+      if (!mayListen()) {
+        stopSharing(computer)
+        return
+      }
       meetingStore.record(meeting.id, meeting.title, () => api.connect(meeting.id), computer, api.account ? {
         owner: api.account,
         onStill: (still, atMs) => api.fetch(`${pathOf(meeting.id)}/pictures?at=${Math.round(atMs)}`, { method: "POST", body: still }).then(() => true, () => false),
@@ -143,7 +150,7 @@ export function useMeetingActions() {
         await api.refresh()
       },
     }
-  }, [api])
+  }, [api, mayListen])
 }
 
 export interface MeetingLive {

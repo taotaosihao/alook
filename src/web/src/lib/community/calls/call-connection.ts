@@ -1,5 +1,5 @@
 import { COMMUNITY_CONTRACT_HEADER, COMMUNITY_CONTRACT_VERSION } from "@alook/shared/community-contract"
-import type { ApiRequestOptions } from "@/lib/api/client"
+import { apiFetch, type ApiRequestOptions } from "@/lib/api/client"
 import { ApiError } from "@/lib/errors"
 import { SESSION_ACCOUNT_HEADER } from "@/lib/session-account"
 import { liveSocketUrl } from "@/lib/live-socket"
@@ -25,4 +25,9 @@ export async function openCallConnection(botUserId: string, account: Pick<ApiReq
   }
   const { id } = await response.json() as { id: string }
   return new WebSocket(liveSocketUrl("call", { id }))
+}
+
+/** The chat with another bot that gets something to do in a call. */
+export async function openCallChat(botUserId: string): Promise<string> {
+  return (await apiFetch<{ channelId: string }>("/api/community/calls/chat", { method: "POST", body: JSON.stringify({ botUserId }) })).channelId
 }

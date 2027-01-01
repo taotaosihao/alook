@@ -3,7 +3,7 @@
 import { useDeferredValue, useId, useRef, useState } from "react"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { MAX_NOTE_CONTENT, type NoteDetail, type NotePage, type NoteSummary, type NoteTag, type NoteUpdateRequest, type NoteView } from "@alook/shared"
+import { SHARED_NOTE_TAG, MAX_NOTE_CONTENT, type NoteDetail, type NotePage, type NoteSummary, type NoteTag, type NoteUpdateRequest, type NoteView } from "@alook/shared"
 import { Archive, ArchiveRestore, Bookmark, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2 } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -19,6 +19,7 @@ import { useConversationActivity } from "@/contexts/view-activity"
 import { useCommunityMutationOrigin } from "@/hooks/community/community-origin"
 import { useMeetingSetup } from "@/hooks/community/use-meetings"
 import { useBots } from "@/hooks/community/use-bots"
+import { useDefaultBot } from "@/hooks/community/use-default-bot"
 import { useCommunityViewSource } from "@/hooks/community/use-community-view-source"
 import { isAbortError } from "@/lib/errors"
 import { currentDateLocale, useT } from "@/lib/i18n"
@@ -67,15 +68,22 @@ function BotField({ bots, disabled }: { bots: ReturnType<typeof useNoteBots>; di
 
 type Send = <T>(path: string, init: { method: string; body?: unknown; key?: string }) => Promise<T | null>
 
-function BotRequest({ kind, preferredBot, send, onClose }: { kind: "capture" | "tidy"; preferredBot: string | null; send: Send; onClose: () => void }) {
+const requests = {
+  capture: { title: "notes.new", description: "notes.newDesc", start: "notes.send", sent: "notes.captured" },
+  tidy: { title: "notes.tidy", description: "notes.tidyDesc", start: "notes.tidyStart", sent: "notes.tidySent" },
+  "shared-memory": { title: "notes.sharedMemory", description: "notes.sharedMemoryDesc", start: "notes.sharedMemoryStart", sent: "notes.sharedMemorySent" },
+} as const
+
+function BotRequest({ kind, fixedBot, preferredBot, send, onClose }: { kind: keyof typeof requests; fixedBot: string | null; preferredBot: string | null; send: Send; onClose: () => void }) {
   const t = useT()
   const textId = useId()
   const [text, setText] = useState("")
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const attempt = useRef<{ input: string; key: string } | null>(null)
-  const bots = useNoteBots(true, preferredBot)
-  const ready = Boolean(bots.botId) && (kind === "tidy" || Boolean(text.trim()))
+  const bots = useNoteBots(true, fixedBot ?? preferredBot)
+  const words = requests[kind]
+  const ready = Boolean(bots.botId) && (kind !== "capture" || Boolean(text.trim()))
   return (
     <form className="grid min-w-0 gap-4" onSubmit={async (event) => {
       event.preventDefault()
@@ -83,12 +91,12 @@ function BotRequest({ kind, preferredBot, send, onClose }: { kind: "capture" | "
       setPending(true)
       setFailed(false)
       const address = /^https?:\/\/\S+$/.test(text.trim()) ? text.trim() : null
-      const body = kind === "tidy" ? { botId: bots.botId } : { botId: bots.botId, text: address ? "" : text.trim(), ...(address ? { source: { url: address } } : {}) }
+      const body = kind !== "capture" ? { botId: bots.botId } : { botId: bots.botId, text: address ? "" : text.trim(), ...(address ? { source: { url: address } } : {}) }
       const input = JSON.stringify(body)
       if (attempt.current?.input !== input) attempt.current = { input, key: crypto.randomUUID() }
       try {
         if (await send(`${notesPath}/${kind}`, { method: "POST", body, key: attempt.current.key })) {
-          toast.success(t(kind === "tidy" ? "notes.tidySent" : "notes.captured"))
+          toast.success(t(words.sent))
           onClose()
         }
       } catch (error) {
@@ -98,8 +106,8 @@ function BotRequest({ kind, preferredBot, send, onClose }: { kind: "capture" | "
       }
     }}>
       <DialogHeader>
-        <DialogTitle>{t(kind === "tidy" ? "notes.tidy" : "notes.new")}</DialogTitle>
-        <DialogDescription>{t(kind === "tidy" ? "notes.tidyDesc" : "notes.newDesc")}</DialogDescription>
+        <DialogTitle>{t(words.title)}</DialogTitle>
+        <DialogDescription>{t(words.description)}</DialogDescription>
       </DialogHeader>
       {kind === "capture" ? (
         <div className="grid gap-2">
@@ -111,7 +119,7 @@ function BotRequest({ kind, preferredBot, send, onClose }: { kind: "capture" | "
       {failed ? <p role="alert" className="text-sm text-destructive">{t("notes.sendError")}</p> : null}
       <DialogFooter>
         <Button className={control} type="button" variant="ghost" disabled={pending} onClick={onClose}>{t("todos.cancel")}</Button>
-        <Button className={control} type="submit" disabled={!ready || pending}>{t(pending ? "notes.sending" : kind === "tidy" ? "notes.tidyStart" : "notes.send")}</Button>
+        <Button className={control} type="submit" disabled={!ready || pending}>{t(pending ? "notes.sending" : words.start)}</Button>
       </DialogFooter>
     </form>
   )
@@ -182,7 +190,7 @@ export function NotesView() {
   const [tag, setTag] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const query = useDeferredValue(search.trim())
-  const [request, setRequest] = useState<"capture" | "tidy" | null>(null)
+  const [request, setRequest] = useState<keyof typeof requests | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [showOriginal, setShowOriginal] = useState(false)
@@ -216,7 +224,9 @@ export function NotesView() {
   })
   const notes = view.online ? list.data?.pages.flatMap((page) => page.notes) ?? [] : []
   const note = detail.data?.note
+  const shared = Boolean(note?.tags.includes(SHARED_NOTE_TAG))
   const lastBot = notes.find((item) => item.botId)?.botId ?? null
+  const { botId: defaultBot } = useDefaultBot(canRequest)
 
   const send: Send = async <T,>(path: string, init: { method: string; body?: unknown; key?: string }) => {
     const assert = view.tryCapture()
@@ -274,7 +284,9 @@ export function NotesView() {
           ))}
           {meetings.data?.transcribers.length ? <Button className={cn(control, "px-2.5 sm:px-3")} variant={showMeetings ? "outline" : "ghost"} aria-pressed={showMeetings} onClick={() => setShowMeetings(true)}>{t("meetings.list")}</Button> : null}
         </div>
-        <div className={cn("flex gap-2", showMeetings && "hidden")}>
+        <div className={cn("flex flex-wrap gap-2", showMeetings && "hidden")}>
+          {tags.data && !tags.data.tags.some((item) => item.tag === SHARED_NOTE_TAG)
+            ? <Button className={control} variant="outline" disabled={!canRequest} onClick={() => setRequest("shared-memory")}>{t("notes.sharedMemory")}</Button> : null}
           <Button className={control} variant="outline" disabled={!canRequest || notes.length === 0} onClick={() => setRequest("tidy")}>{t("notes.tidy")}</Button>
           <Button className={control} disabled={!canRequest} onClick={() => setRequest("capture")}><Plus aria-hidden="true" /> {t("notes.new")}</Button>
         </div>
@@ -339,7 +351,7 @@ export function NotesView() {
 
       <Dialog open={view.online && request !== null} onOpenChange={(next) => { if (!next) setRequest(null) }}>
         <DialogContent showCloseButton={false}>
-          {request ? <BotRequest kind={request} preferredBot={lastBot} send={send} onClose={() => setRequest(null)} /> : null}
+          {request ? <BotRequest kind={request} fixedBot={request === "shared-memory" ? defaultBot : null} preferredBot={lastBot} send={send} onClose={() => setRequest(null)} /> : null}
         </DialogContent>
       </Dialog>
       <Dialog open={view.online && openId !== null && deleting === null} onOpenChange={(next) => { if (!next && !busy) open(null) }}>
@@ -381,7 +393,13 @@ export function NotesView() {
                 ) : null}
                 {note.original && note.content ? <Button className={control} variant="ghost" aria-expanded={showOriginal} onClick={() => setShowOriginal(!showOriginal)}>{t(showOriginal ? "notes.hideOriginal" : "notes.showOriginal")}</Button> : null}
                 {note.message ? <Button className={control} variant="ghost" onClick={() => router.push(`${dmHref(note.message!.channelId)}?seq=${note.message!.seq}`)}>{t("notes.openMessage")}</Button> : null}
+                {note.content && !note.archived ? (
+                  <Button className={control} variant={shared ? "secondary" : "ghost"} aria-pressed={shared} disabled={busy} onClick={() => {
+                    void act(path(note.id), { method: "PATCH", body: { tags: shared ? note.tags.filter((value) => value !== SHARED_NOTE_TAG) : [...note.tags, SHARED_NOTE_TAG] } })
+                  }}>{t("notes.useShared")}</Button>
+                ) : null}
               </div>
+              {shared && !note.archived ? <p className="text-xs text-muted-foreground">{t("notes.useSharedDesc")}</p> : null}
               {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
               <DialogFooter>
                 <Button className={cn(control, "sm:mr-auto")} variant="ghost" disabled={busy} onClick={() => setDeleting(note)}><Trash2 aria-hidden="true" /> {t("notes.delete")}</Button>

@@ -70,6 +70,7 @@
     "./device-file": "./src/community/device-file.ts",
     "./call-quick": "./src/community/call-quick.ts",
     "./call-live": "./src/community/call-live.ts",
+    "./call-order": "./src/community/call-order.ts",
     "./call-model": "./src/community/call-model.ts",
     "./call-phone": "./src/community/call-phone.ts",
     "./screen-model": "./src/community/screen-model.ts",

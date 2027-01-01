@@ -11,6 +11,7 @@ import { createPreloadableLazy } from "@/lib/preloadable-lazy"
 import type { Breakpoint } from "@/hooks/use-mobile"
 import { UnsavedChangesDialog } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { CallHost } from "../calls/call-host"
 import { MeetingHost } from "../meetings/meeting-host"
 import { SettingsDialogSkeleton } from "../settings/settings-dialog-skeleton"
 import { useCommunityPreviewNavigation } from "./community-preview-navigation"
@@ -198,6 +199,7 @@ export function ShellFrameOverlays({
       )}
       {extraDialogs}
       <MeetingHost />
+      <CallHost key={currentUser.id} />
       <QuickSwitcherDialog onOpenChange={setQuickSwitcherOpen} />
       <WebDesktopDownloadPrompt
         accountId={currentUser.id}

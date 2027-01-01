@@ -167,7 +167,7 @@ function cliCommandsSection(): string {
     "",
     "- **Messaging & Inbox**: `inbox pull` | `message send` | `message attachment upload|download` | `message property list|set|remove` | `message mark list`",
     "- **Spaces & People**: `server list|member|join|leave` | `channel list|history|member|leave|rename` | `friend request|list|remove`",
-    "- **Todos**: `todo -h` (owner DM reminders).",
+    "- **Todos/Notes**: `todo|note -h` (cold wake: read note `共享记忆`).",
     "- **Rich Content & Schedule**: `page preview|upload|read|write|list|delete` | `schedule list|create|update|delete`",
     "- **Platform, Privacy & Self**: `platform machine|bot|server|trigger|feedback` | `pii list|add` | `setting profile|notification` | `clone list|create|delete` | `computer schema|exec`",
   ].join("\n");

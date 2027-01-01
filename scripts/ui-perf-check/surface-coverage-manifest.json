@@ -4,7 +4,7 @@
   "maxLegacyBacklogCount": 46,
   "maxPrimitiveWrapperCount": 6,
   "runtimeMapped": {
-    "overlay:src/web/src/components/community/calls/bot-call-dialog.tsx": [
+    "overlay:src/web/src/components/community/calls/choose-bot-dialog.tsx": [
       "dm_switch"
     ],
     "overlay:src/web/src/components/community/channels/dm/dm-mention-group-dialog.tsx": [

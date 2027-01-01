@@ -1,5 +1,5 @@
 import { CALL_SAMPLE_RATE } from "@alook/shared/call-live"
-import { CALL_QUICK_MAX_PICTURES, CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
+import { CALL_QUICK_MAX_PICTURES, CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, knownBefore, type CallTurn } from "@alook/shared/call-quick"
 import { toSpokenText } from "@alook/shared/call-text"
 import { fromBase64, openProviderSocket, toBase64 } from "./provider-socket"
 import { leadIn, readText, type CallTalk, type TalkOptions } from "./talk"
@@ -20,12 +20,13 @@ type LiveEvent =
   | { type: "session.output_audio.delta" | "session.input_transcript.delta" | "session.output_transcript.delta"; delta: string }
   | { type: "session.delegation.created"; delegation: { id: string; task?: string } }
 
-function instructions(botName: string, history: readonly CallTurn[]) {
+function instructions(botName: string, history: readonly CallTurn[], memory?: string) {
   return [
     `You are ${botName}, on a live call. Speak the caller's language, briefly and naturally.`,
     "Answer small talk and simple questions yourself.",
     "Delegate anything that has to be looked up, worked out, checked or done, and anything about what the caller shows you: you cannot see it. While that runs, say in a few words that you are on it. Never guess its result and never claim it is done.",
     "When a result arrives, tell the caller in one or two sentences. If it contradicts what you said before, say so plainly.",
+    ...knownBefore(memory),
     ...(history.length > 0 ? ["The talk so far:", ...history.map(({ role, text }) => `${role === "user" ? "Caller" : "You"}: ${text}`)] : []),
   ].join("\n")
 }
@@ -145,7 +146,7 @@ export async function openLiveTalk(config: LiveConfig, botName: string, options:
     type: "session.start",
     session: {
       model: config.model,
-      instructions: instructions(botName, options.history),
+      instructions: instructions(botName, options.history, options.memory),
       ...(config.voice ? { audio: { output: { voice: config.voice } } } : {}),
       delegation: { type: "client" },
     },
@@ -163,7 +164,10 @@ export async function openLiveTalk(config: LiveConfig, botName: string, options:
   return {
     hear: (sound) => { post({ type: "session.input_audio.append", audio: toBase64(sound) }) },
     receive(message) {
-      if (message.type === "reply") void bringUp(message.text)
+      if (message.type === "reply") {
+        void bringUp(message.text)
+        if (message.id) send({ type: "told", id: message.id })
+      }
       else if (message.type === "frame") views = [...views, message.picture].slice(-CALL_QUICK_MAX_PICTURES)
       else if (message.type === "blind") views = []
       else if (message.type === "interrupt") {

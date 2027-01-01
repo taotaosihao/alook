@@ -23,6 +23,7 @@ function setup(initial: NoteDetail[], transcribers: object[] = []) {
   let notes = initial
   const api = vi.fn((path: string, init: RequestInit = {}) => {
     const url = new URL(path, "https://alook.test")
+    if (url.pathname === "/api/community/default-bot") return json({ botId: null })
     if (url.pathname === "/api/community/meetings/setup") return json({ transcribers })
     if (url.pathname === "/api/community/meetings") return json({ meetings: [{ id: "m1", title: "周会", state: "ended", botId: "bot", createdAt: base.createdAt }], nextCursor: null })
     const id = url.pathname.slice(root.length + 1)
@@ -107,4 +108,21 @@ it("lists meetings beside the notes once a transcription service is set up", asy
   expect(screen.queryByRole("searchbox")).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "All" }))
   await screen.findByRole("button", { name: /面馆/ })
+})
+
+it("asks a bot for the note that all bots read, and lets the owner turn it on and off", async () => {
+  const { writes } = setup([{ ...base, title: "共享记忆", tags: ["吃"] }])
+  fireEvent.click(await screen.findByRole("button", { name: "Shared memory" }))
+  const dialog = within(await screen.findByRole("dialog", { name: "Shared memory" }))
+  fireEvent.click(dialog.getByRole("button", { name: "Ask the bot" }))
+  await waitFor(() => expect(writes()).toEqual([["POST", `${root}/shared-memory`, { botId: "bot" }]]))
+  fireEvent.click(await screen.findByRole("button", { name: /^共享记忆/ }))
+  const note = within(await screen.findByTestId("note-detail"))
+  fireEvent.click(await note.findByRole("button", { name: "Use shared memory", pressed: false }))
+  fireEvent.click(await note.findByRole("button", { name: "Use shared memory", pressed: true }))
+  await note.findByRole("button", { name: "Use shared memory", pressed: false })
+  expect(writes().slice(1)).toEqual([
+    ["PATCH", `${root}/note_1`, { tags: ["吃", "共享记忆"] }],
+    ["PATCH", `${root}/note_1`, { tags: ["吃"] }],
+  ])
 })

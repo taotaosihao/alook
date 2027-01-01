@@ -155,8 +155,9 @@ function focusedScopeKey(sub: {
   channelId?: string | null
   secondaryChannelId?: string | null
   dmConversationId?: string | null
+  callConversationIds?: readonly string[]
 }) {
-  return `${sub.channelId ?? ""}|${sub.secondaryChannelId ?? ""}|${sub.dmConversationId ?? ""}`
+  return `${sub.channelId ?? ""}|${sub.secondaryChannelId ?? ""}|${sub.dmConversationId ?? ""}|${sub.callConversationIds?.join() ?? ""}`
 }
 
 async function invalidateInboxDms(queryClient: QueryClient) {
@@ -406,12 +407,13 @@ export async function reconcileFocusedCommunityMessages(
       initialMode,
     ))
   }
-  if (sub.dmConversationId) {
-    operations.push(recoverActiveConversationEntries(queryClient, sub.dmConversationId))
+  for (const dmId of new Set([sub.dmConversationId, ...sub.callConversationIds ?? []])) {
+    if (!dmId || dmId === sub.channelId || dmId === sub.secondaryChannelId) continue
+    operations.push(recoverActiveConversationEntries(queryClient, dmId))
     operations.push(reconcileFocusedMessageQueries(
       queryClient,
       "dm",
-      sub.dmConversationId,
+      dmId,
       undefined,
       initialMode,
     ))
@@ -522,7 +524,7 @@ export async function reconcileCommunityForeground(
   initialMode?: "newest",
 ) {
   const scopeKey = focusedScopeKey(sub)
-  const hasFocusedTarget = Boolean(sub.channelId || sub.secondaryChannelId || sub.dmConversationId)
+  const hasFocusedTarget = Boolean(sub.channelId || sub.secondaryChannelId || sub.dmConversationId || sub.callConversationIds)
   const focusedPromise = hasFocusedTarget
     ? recordForegroundRun(
         queryClient,

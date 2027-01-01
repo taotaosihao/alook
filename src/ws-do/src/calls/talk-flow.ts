@@ -20,7 +20,7 @@ export type Voice = {
 type Line = CallTurn & { heard: string }
 type Turn = { text: string; line: Line; stop: AbortController; unread: string; begun: boolean; answered: boolean }
 type Piece = { id: number; text: string; line: Line; bytes: number; playedMs: number }
-type Reply = { text: string; decision: CallDecision | null; decidedAt: number }
+type Reply = { text: string; id?: string; decision: CallDecision | null; decidedAt: number }
 
 export type FlowOptions = Omit<TalkOptions, "sendSound" | "onLost"> & { voice: Voice | null }
 
@@ -84,7 +84,7 @@ export class TalkFlow {
 
   receive(message: TalkMessage) {
     if (message.type === "reply") {
-      this.replies.push({ text: message.text, decision: null, decidedAt: 0 })
+      this.replies.push({ text: message.text, id: message.id, decision: null, decidedAt: 0 })
       this.pump()
     } else if (message.type === "say") {
       this.talking = false
@@ -269,6 +269,7 @@ export class TalkFlow {
       return
     }
     if (next.decision === "SKIP") {
+      this.told(next)
       this.replies.shift()
       this.pump()
       return
@@ -279,12 +280,15 @@ export class TalkFlow {
       if (this.pieces.length > 1) this.clear(playing.id)
       playing.line.text = playing.line.heard + playing.text
     }
+    this.told(next)
     this.replies.shift()
     const line: Line = { role: "assistant", text: next.text, heard: "" }
     this.talk.push(line)
     this.say(leadIn(next.decision, next.text, this.options.language), line)
     if (this.pieces.length === 0) this.pump()
   }
+
+  private told({ id }: Reply) { if (id) this.options.send({ type: "told", id }) }
 
   private async decide(reply: Reply) {
     if (this.deciding) return

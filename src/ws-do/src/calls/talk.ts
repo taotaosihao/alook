@@ -1,4 +1,4 @@
-import type { CallClientMessage, CallServerMessage } from "@alook/shared/call-live"
+import type { CallBot, CallClientMessage, CallServerMessage, CallTask } from "@alook/shared/call-live"
 import type { CallDecision, CallDecisionRequest } from "@alook/shared/call-model"
 import type { CallTurn } from "@alook/shared/call-quick"
 import type { CallLanguage } from "@alook/shared/call-text"
@@ -17,6 +17,14 @@ type AskQuickly = (text: string, history: CallTurn[], pictures: string[], signal
 export type TalkOptions = {
   language: CallLanguage
   history: CallTurn[]
+  /** What the owner lets calls know about them. */
+  memory?: string
+  /** Who can get a request, the bot of this call first. */
+  bots?: CallBot[]
+  /** Whether requests can go out as `passed`. An older page only knows its own bot and `answered`. */
+  passes?: boolean
+  /** What they are working on already. */
+  open?: CallTask[]
   send: (message: CallServerMessage) => void
   sendSound: (id: number, sound: Uint8Array) => void
   /** Null when no quick model is set up: then only the bot answers. */
