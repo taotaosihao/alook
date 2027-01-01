@@ -41,6 +41,7 @@ async function setup({ connect, microphone = () => Promise.resolve() }: { connec
     createSpeech: () => speech,
     look: vi.fn(),
     send: vi.fn((_request: CallRequest): Promise<{ id: string; seq: number } | null> => Promise.resolve({ id: "m0", seq: 5 })),
+    takeBack: vi.fn(),
     record: vi.fn((_turns: { role: string; text: string }[], _nonce: string) => Promise.resolve(true)),
     view: () => view,
     onUnavailable: vi.fn(),
@@ -71,7 +72,7 @@ afterEach(() => {
 
 it("streams the microphone, plays the answer and posts the talk to the chat", async () => {
   const { call, socket, heard, audio, options } = await ready()
-  expect(socket.sent[0]).toEqual({ type: "start", language: "zh-CN", history: [{ role: "user", text: "早" }], passes: true, zone: expect.any(String) })
+  expect(socket.sent[0]).toEqual({ type: "start", language: "zh-CN", history: [{ role: "user", text: "早" }], passes: true, states: true, zone: expect.any(String) })
   const sound = new ArrayBuffer(8)
   heard().onSound(sound)
   expect(socket.sent.at(-1)).toBe(sound)
@@ -409,4 +410,51 @@ it("does not have a result told that came while the line was down and nobody wan
   sockets[1]!.open()
   sockets[1]!.say({ type: "ready", duplex: true, passes: true })
   expect(sockets[1]!.sent.filter((message) => "type" in message && message.type === "reply")).toEqual([{ type: "reply", id: "r2", text: "叫《秧BOT》", tasks: ["t2"] }])
+})
+
+it("tells the server how far the bots are, when it wants to know and only when that changes", async () => {
+  const { call, sockets, socket, options } = await ready()
+  const progress = (one = socket) => one.sent.filter((message) => "type" in message && message.type === "progress")
+  const bots = (lin: { online: boolean; working: boolean }) => new Map([["main", { online: true, working: false }], ["lin", lin]])
+  call.follow([], bots({ online: false, working: false }), true)
+  expect(progress()).toEqual([])
+  socket.say({ type: "ready", duplex: true, passes: true, states: true })
+  expect(progress()).toEqual([{ type: "progress", tasks: [], away: ["lin"] }])
+  call.follow([], bots({ online: true, working: true }), true)
+  socket.say({ type: "passed", task: "t1", bot: { id: "lin", name: "小林" }, text: "查节目", quick: "" })
+  await vi.advanceTimersByTimeAsync(0)
+  for (const working of [true, true, false, true]) call.follow([], bots({ online: true, working }), true)
+  expect(progress().slice(1)).toEqual([
+    { type: "progress", tasks: [], away: [] },
+    ...["busy", "waiting", "begun"].map((stage) => ({ type: "progress", tasks: [{ id: "t1", stage }], away: [] })),
+  ])
+  expect(call.getState().tasks).toMatchObject([{ id: "t1", stage: "begun" }])
+
+  // A new session hears it with the start, and everything again once it is ready.
+  socket.close()
+  await vi.advanceTimersByTimeAsync(500)
+  sockets[1]!.open()
+  expect(sockets[1]!.sent[0]).toMatchObject({ type: "start", open: [{ id: "t1", bot: "lin", stage: "begun" }] })
+  sockets[1]!.say({ type: "ready", duplex: true, passes: true, states: true })
+  expect(progress(sockets[1]!)).toEqual([{ type: "progress", tasks: [{ id: "t1", stage: "begun" }], away: [] }])
+  expect(options.takeBack).not.toHaveBeenCalled()
+})
+
+it("gives a task to another bot with all that the first one was told", async () => {
+  const { call, socket, options } = await ready()
+  socket.say({ type: "ready", duplex: true, passes: true, states: true })
+  socket.say({ type: "settled", text: "台上是秧BOT", quick: "对。" })
+  socket.say({ type: "passed", task: "t1", bot: { id: "lin", name: "小林" }, text: "查它的名字", words: "让小林查一下它", quick: "" })
+  await vi.advanceTimersByTimeAsync(0)
+  const before = [{ role: "user", text: "台上是秧BOT" }, { role: "assistant", text: "对。" }]
+  expect(options.send.mock.lastCall![0]).toEqual({ id: "t1", bot: "lin", text: "查它的名字", words: "让小林查一下它", quick: "", before, task: true })
+  socket.say({ type: "settled", text: "查好了没", quick: "还没开始。" })
+  socket.say({ type: "passed", task: "t2", bot: { id: "wang", name: "小王" }, text: "查它的名字", words: "换小王吧", quick: "", instead: "t1" })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(options.send.mock.lastCall![0]).toEqual({ id: "t2", instead: { id: "t1", name: "小林" }, bot: "wang", text: "查它的名字", words: "让小林查一下它", quick: "", before, task: true })
+  expect(options.takeBack).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "t1", bot: { id: "lin", name: "小林" } }), "小王")
+  expect(call.getState().tasks).toMatchObject([{ id: "t1", quiet: true, done: true }, { id: "t2" }])
+  // The first one was quicker after all. It is kept, but not told.
+  call.receive([{ id: "r1", text: "叫《秧BOT》", tasks: ["t1"] }])
+  expect(socket.sent.filter((message) => "type" in message && message.type === "reply")).toEqual([])
 })

@@ -74,7 +74,7 @@ function getMouth(env: CallEnv): MouthConfig | null {
 type CallOptions = Omit<TalkOptions, "quick" | "decide">
 
 /** The live model when there is one, otherwise hearing, thinking and speaking in separate steps. */
-export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean; passes?: true }> {
+export async function openTalk(env: CallEnv, botName: string, call: CallOptions, signal?: AbortSignal): Promise<{ talk: CallTalk; duplex: boolean; passes?: true; states?: true }> {
   const model = getQuickModel(env)
   const mayAsk = modelLimit()
 
@@ -85,7 +85,7 @@ export async function openTalk(env: CallEnv, botName: string, call: CallOptions,
       searches: Boolean(search),
       solve: model && ((question, stop, onSearch) => mayAsk() ? solveQuestion(model, { ...question, memory: call.memory, zone: call.zone }, stop, search, onSearch) : Promise.resolve({ act: "pass" })),
     }, signal)
-    return { talk, duplex: true, ...(call.passes ? { passes: true as const } : {}) }
+    return { talk, duplex: true, ...(call.passes ? { passes: true as const, ...(call.states ? { states: true as const } : {}) } : {}) }
   }
 
   const options: TalkOptions = {

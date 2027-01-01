@@ -15,6 +15,7 @@ import { useCallCamera } from "@/hooks/community/use-call-camera"
 import { useFloatingWindow } from "@/hooks/use-floating-window"
 import { useHoverCapable } from "@/hooks/use-hover-capable"
 import type { CallChat } from "@/lib/community/calls/call-results"
+import type { PassedTask } from "@/lib/community/calls/call-session"
 import type { CallMessage, CallMode } from "@/lib/community/calls/call-store"
 import type { DM } from "@/lib/community/models/people"
 import type { SendAttachment } from "@/lib/community/models/message"
@@ -67,7 +68,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
     .map((message) => ({ role: message.authorId === dm.userId ? "assistant" as const : "user" as const, text: message.content!.trim().slice(0, CALL_QUICK_MAX_TEXT) })), [dm.userId, messages, startSeq])
   const { isWorking } = useBotWorkingBadgeState(dm.userId)
   const chats = useMemo(() => [{ bot: dm.userId, messages, working: isWorking }, ...sideChats], [dm.userId, isWorking, messages, sideChats])
-  const { state, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, botName: dm.name, history, replies, chats, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage: onSend })
+  const { state, isAway, setMuted, interrupt, say, retryListening } = useBotCall({ botUserId: dm.userId, botName: dm.name, history, replies, chats, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage: onSend })
   const speaking = state.phase === "speaking"
   const working = (state.tasks ?? []).filter(({ done }) => !done)
   const voice = state.direct ? dm.name : t("call.assistant")
@@ -78,7 +79,7 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
   const cameraOn = source === "camera" || waitingForCamera
   const status = waitingForCamera ? t("call.startingCamera")
     : speaking ? t(state.duplex ? "call.speakingDuplex" : "call.speaking", { name: voice })
-    : state.waiting && !state.quick ? t("call.waiting", { name: voice })
+    : state.waiting && !state.quick ? t(!state.direct || isWorking ? "call.waiting" : isAway ? "call.away" : "call.sent", { name: voice })
     : state.phase === "typing" ? t("call.typing")
     : state.muted ? t("call.muted")
     : state.waiting && isWorking ? t("call.thinkingOn", { name: dm.name })
@@ -95,7 +96,8 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
   const notSent = state.sendFailed && t("call.sendFailed")
   const problem = small && (speechError || notSent || shareFailed)
   const took = (since: number) => formatDuration(state.seconds - since)
-  const second = problem || (small && state.phase === "listening" && working[0] ? t("call.taskOpen", { name: working[0].bot.name, time: took(working[0].since) }) : status)
+  const stageOf = ({ stage }: PassedTask) => t(`call.stage.${stage ?? "sent"}`)
+  const second = problem || (small && state.phase === "listening" && working[0] ? t("call.taskOpen", { name: working[0].bot.name, stage: stageOf(working[0]), time: took(working[0].since) }) : status)
   const microphone = (
     <IconButton
       type="button"
@@ -179,14 +181,18 @@ export function BotCallDialog({ dm, mode, messages, startSeq, sideChats = noChat
             <div className="shrink-0 border-t pt-2">
               <ScrollArea viewportClassName="max-h-24" contentClassName="px-2">
                 <ul className="flex flex-col gap-2" aria-label={t("call.tasks")}>
-                  {working.map(({ id, bot, text, since }) => (
+                  {working.map((task) => {
+                    const { id, bot, text, since, stage } = task
+                    return (
                     <li key={id} className="flex min-w-0 items-center gap-2 text-xs">
                       <Avatar label={bot.name.slice(0, 1)} seed={bot.id} size={20} ringColor="var(--popover)" />
                       <span className="max-w-24 shrink-0 truncate font-medium">{bot.name}</span>
                       <span className="min-w-0 flex-1 truncate text-muted-foreground">{text}</span>
+                      <span className={cn("shrink-0", stage === "away" ? "text-destructive" : "text-muted-foreground")}>{stageOf(task)}</span>
                       <span className="shrink-0 text-muted-foreground tabular-nums">{took(since)}</span>
                     </li>
-                  ))}
+                    )
+                  })}
                 </ul>
               </ScrollArea>
             </div>

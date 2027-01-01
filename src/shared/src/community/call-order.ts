@@ -59,6 +59,32 @@ function topicsOf(text: string): Set<string> {
 /** Whether somebody who only reads this would know what it is about. */
 export const saysWhat = (text: string) => topicsOf(text).size > 0
 
+const REFUSES = /不|别|等|没|算了|\b(?:no|not|don['’]t|wait|never)\b/i
+const AGREES = /换(?:成|给|一?个)?|好|行|可以|同意|没问题|对|嗯|那|就|由|交给|\b(?:yes|yeah|ok|fine|do|does|it|switch|to|instead)\b/gi
+
+/** The one of `others` that shall do what was `asked` about, when the answer to “shall another one do it?” is plain enough. A bare yes that comes `late`, after other words, may mean something else. */
+export function acceptedOffer(words: string, others: readonly CallBot[], asked: string, late = false): CallBot | null {
+  if (REFUSES.test(words)) return null
+  const text = plain(words)
+  const called = others.filter((bot) => isNamed(words, bot))
+  if (called.length > 1) return null
+  const [bot] = called
+  const rest = (bot ? text.replaceAll(plain(bot.name), " ") : text).replace(AGREES, " ")
+  if (!saysWhat(rest)) return bot ?? (rest === text || late ? null : others[0] ?? null)
+  return bot && maySameTopic(rest, asked) ? bot : null
+}
+
+const isNamed = (words: string, { name }: CallBot) => plain(words).includes(plain(name))
+
+/** Whether this only asks which of the `others` shall do it, and answers nothing. */
+export const asksWhich = (words: string, others: readonly CallBot[]) => others.filter((bot) => isNamed(words, bot)).length > 1
+  && /还是|或|\bor\b/i.test(words) && !/都|随便|任|不|\b(?:either|any|both|whoever|not)\b/i.test(words)
+
+/** The request alone, without the bot that it was for at first. */
+export function withoutCall(words: string, { name }: Pick<CallBot, "name">): string {
+  return words.trim().replace(new RegExp(`^(?:${CALL}\\s*)?${escape(name)}(?:[\\s，,：:]|去|来|你|帮[我忙]?|to\\b)*`, "i"), "") || words
+}
+
 /** Words for something that was said before. “这周” and a “那” that only opens the sentence are not. */
 const BACK = /(?<!^)那(?!么)|^那(?:个|些|边|里|张|份|条|段|件)|这(?!就|周|个?(?:星期|礼拜|月)|[两几]天|一?年)|它|她|(?<!其)他|刚才|刚刚|上面|前面说|\b(?:it|that|th[eo]se|them|they|he|him|she|her|there|this(?! (?:week|month|year|morning|afternoon|evening)))\b/i
 

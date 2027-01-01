@@ -29,8 +29,10 @@ export type TalkOptions = {
   bots?: CallBot[]
   /** Whether requests can go out as `passed`. An older page only knows its own bot and `answered`. */
   passes?: boolean
-  /** What they are working on already. */
+  /** What they were given already. */
   open?: CallTask[]
+  /** Whether the page tells how far they are. Otherwise nobody knows whether they have begun. */
+  states?: boolean
   send: (message: CallServerMessage) => void
   sendSound: (id: number, sound: Uint8Array) => void
   /** Null when no quick model is set up: then only the bot answers. */

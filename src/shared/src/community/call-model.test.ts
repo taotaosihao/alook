@@ -108,10 +108,11 @@ it("answers a question from the live model, or leaves it to the bot", async () =
   await solveQuestion(model, { ...question, memory: "叫我小林" })
   expect((JSON.parse(String(fetchModel.mock.calls[1]![1]!.body)) as typeof JSON & { messages: { content: string }[] }).messages[0]!.content).toContain("<memory>\n叫我小林\n</memory>")
 
-  const solved = async (reply: string, open: Parameters<typeof solveQuestion>[1]["open"] = [], words = question.words) => {
+  const solved = async (reply: string, open: Parameters<typeof solveQuestion>[1]["open"] = [], words = question.words, offered?: string) => {
     fetchModel.mockResolvedValueOnce(new Response(events(reply)))
-    return solveQuestion(model, { ...question, words, open })
+    return solveQuestion(model, { ...question, words, open, offered })
   }
+  const prompt = () => (JSON.parse(String(fetchModel.mock.lastCall![1]!.body)) as { messages: { content: string }[] }).messages.map(({ content }) => content).join("\n")
   for (const reply of ["PASS", "PASS.", " ", "SAY", "SAY 抱歉，我查不到这个。", "SAY 我不知道网站是不是挂了。", "SAY 画面里的演员我无法直接识别。", "SAY 好的，我马上处理。", "SAY 我会帮你查一下。", "SAY 好的，正在帮您联系老张。", "SAY 已经帮你订好了。", "SAY 稍等，我这就去查。", "SAY OK, I’ll check.", "抱歉，我查不到这个。", "我没办法联网。", "好，定好了。", "SAME"]) expect(await solved(reply)).toEqual({ act: "pass" })
   expect(await solved("PASS 小林二号", [], "叫小林二号看看")).toEqual({ act: "pass", bot: bots[2] })
   // A name that was misheard still counts, but the model does not pick a bot that nobody mentioned.
@@ -126,6 +127,13 @@ it("answers a question from the live model, or leaves it to the bot", async () =
   expect(await solved("SAME", open)).toEqual({ act: "same" })
   expect((JSON.parse(String(fetchModel.mock.lastCall![1]!.body)) as { messages: { content: string }[] }).messages[0]!.content).toContain("1. 小林，已经 12 秒：查节目")
   expect(String(fetchModel.mock.lastCall![1]!.body)).toContain("助手正在办：1. 查节目；2. 改标题。")
+  expect(prompt()).not.toContain("MOVE")
+  const stuck = [{ ...open[0]!, stage: "waiting" as const }, { ...open[1]!, stage: "begun" as const }]
+  expect(await solved("MOVE 小林二号", stuck, "换小林二号吧", "t1")).toEqual({ act: "move", bot: bots[2] })
+  expect(prompt()).toContain("1. 小林，已经 12 秒，还没开始：查节目\n2. Coder，已经 3 秒，正在做：改标题")
+  expect(prompt()).toMatch(/“查节目”要不要换一个助手做/)
+  expect(await solved("MOVE", stuck, "好，换吧", "t1")).toEqual({ act: "move" })
+  expect(await solved("MOVE", stuck, "好，换吧")).toEqual({ act: "pass" })
   expect(await solved("DROP 2", open)).toEqual({ act: "drop", tasks: ["t2"] })
   expect(await solved("DROP 1 2", open)).toEqual({ act: "drop", tasks: ["t1", "t2"] })
   expect(await solved("DROP", open, "都别弄了")).toEqual({ act: "drop", tasks: ["t1", "t2"] })

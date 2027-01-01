@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { directOrder, mayMean, maySameTopic, namesSomebody, pointsBack, saysWhat } from "./call-order"
+import { acceptedOffer, asksWhich, directOrder, mayMean, maySameTopic, namesSomebody, pointsBack, saysWhat, withoutCall } from "./call-order"
 
 const bots = [{ id: "main", name: "Fern" }, { id: "lin", name: "小林" }, { id: "lin2", name: "小林二号" }, { id: "keeper", name: "阿土", keeper: true as const }]
 const to = (words: string) => directOrder(words, bots)?.id ?? null
@@ -53,4 +53,30 @@ it("knows when a bot has to hear what was said before", () => {
 it("does not take a notice for an order to tell somebody", () => {
   for (const words of ["你看一下这张通知，几号停电", "这张通知几点停电", "看通知上写的什么", "问问，几点开门"]) expect([words, namesSomebody(words)]).toEqual([words, false])
   for (const words of ["通知小林明天开会", "问问小琳", "把它交给阿土"]) expect([words, namesSomebody(words)]).toEqual([words, true])
+})
+
+it("understands a plain yes to another bot, and who shall be the one", () => {
+  const taken = (words: string) => acceptedOffer(words, [bots[0]!, bots[3]!], "查订单物流位置")?.id ?? null
+  for (const words of ["好，换阿土来办吧", "阿土", "那就阿土吧", "让阿土查一下订单", "交给阿土", "OK, let 阿土 do it"]) expect([words, taken(words)]).toEqual([words, "keeper"])
+  for (const words of ["好", "行，换吧", "可以，换一个", "嗯", "Yes", "Fern 来吧", "yes, do it"]) expect([words, taken(words)]).toEqual([words, "main"])
+  for (const words of ["不用", "不换阿土", "再等等", "算了", "别换", "No, wait", "一加一等于几", "让阿土看看明天的天气", "阿土昨天说了什么", "Fern 还是阿土都行", "它怎么还没好", "谁", ""]) expect([words, taken(words)]).toEqual([words, null])
+})
+
+it("takes the first bot out of a request that goes to another one", () => {
+  for (const [words, rest] of [["叫小林查一下订单到哪了", "查一下订单到哪了"], ["小林，你帮我把这张图发出去", "把这张图发出去"], ["Ask 小林 to look it up", "look it up"], ["查一下小林的订单", "查一下小林的订单"], ["小林", "小林"]] as const) expect(withoutCall(words, { name: "小林" })).toBe(rest)
+})
+
+it("takes a bare yes to an offer only as the first answer, and a name also later", () => {
+  const others = [{ id: "fern", name: "Fern", intro: "" }, { id: "keeper", name: "阿土", intro: "" }]
+  for (const words of ["嗯", "好", "可以", "ok"]) {
+    expect(acceptedOffer(words, others, "查一下订单")?.id).toBe("fern")
+    expect(acceptedOffer(words, others, "查一下订单", true)).toBeNull()
+  }
+  expect(acceptedOffer("好，换阿土来办吧", others, "查一下订单", true)?.id).toBe("keeper")
+})
+
+it("tells the question which one shall do it from an answer to it", () => {
+  const others = [{ id: "fern", name: "Fern", intro: "" }, { id: "keeper", name: "阿土", intro: "" }]
+  for (const words of ["Fern还是阿土来查一下订单到哪了", "要让 fern 或者阿土来查吗", "Shall Fern or 阿土 look it up"]) expect(asksWhich(words, others)).toBe(true)
+  for (const words of ["好，换阿土来办吧", "还是阿土吧", "Fern还是阿土都行", "随便，Fern或阿土", "不要 Fern，还是阿土吧", "either Fern or 阿土"]) expect(asksWhich(words, others)).toBe(false)
 })

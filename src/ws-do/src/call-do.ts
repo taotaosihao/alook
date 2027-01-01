@@ -140,12 +140,12 @@ export class CallDurableObject extends DurableObject<Env> {
       }
       if (started) return
       started = true
-      const { language, history, passes, open, voices, tasks, zone, watch } = message
+      const { language, history, passes, open, voices, tasks, zone, watch, states } = message
       const sendSound = (id: number, sound: Uint8Array) => { if (!ended && !leaving) socket.send(packCallSound(id, sound)) }
       const onLost = () => { over("lost") }
       const opening = phone
         ? openPhone(this.env, phone, { language, voices, tasks, send, sendSound, onLost, onLeave: over }, stop.signal).then((opened) => ({ talk: opened, duplex: true }))
-        : openTalk(this.env, botName, { language, history, memory, bots, passes, open, zone, watch, send, sendSound, onLost }, stop.signal)
+        : openTalk(this.env, botName, { language, history, memory, bots, passes, open, states, zone, watch, send, sendSound, onLost }, stop.signal)
       opening.then((opened) => {
         if (ended || leaving) {
           opened.talk.close()
@@ -154,7 +154,7 @@ export class CallDurableObject extends DurableObject<Env> {
         talk = opened.talk
         for (const sound of early) talk.hear(sound)
         early = []
-        send({ type: "ready", duplex: opened.duplex, ...("passes" in opened && opened.passes ? { passes: true as const } : {}), ...(phone ? { phone: true as const } : {}), ...(phone?.listen ? { listens: true as const } : {}) })
+        send({ type: "ready", duplex: opened.duplex, ...("passes" in opened && opened.passes ? { passes: true as const } : {}), ...("states" in opened && opened.states ? { states: true as const } : {}), ...(phone ? { phone: true as const } : {}), ...(phone?.listen ? { listens: true as const } : {}) })
       }).catch((error: unknown) => {
         if (ended) return
         log.warn("call_open_failed", { error: String(error) })

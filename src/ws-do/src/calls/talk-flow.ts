@@ -102,7 +102,7 @@ export class TalkFlow {
     } else if (message.type === "played") {
       const piece = this.pieces.find(({ id }) => id === message.id)
       if (piece) piece.playedMs = message.ms
-    } else {
+    } else if (message.type === "spoken") {
       this.spoken(message.id)
     }
   }

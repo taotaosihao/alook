@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import type { PassedTask } from "./call-session"
-import { findResults, isReceipt, type CallChat } from "./call-results"
+import { findResults, followTasks, isReceipt, type CallChat } from "./call-results"
 
 const task = (id: string, seq: number, more: Partial<PassedTask> = {}): PassedTask => ({ id, text: id, bot: { id: "a", name: "A" }, since: 0, message: { id: `${id}-message`, seq }, ...more })
 const says = (id: string, seq: number, content: string, to?: string) => ({ id, authorId: "a", content, seq, ...(to ? { replyTo: { id: `${to}-message` } } : {}) })
@@ -36,4 +36,35 @@ it("keeps two bots apart, whoever is first", () => {
   const tasks = [task("t1", 1), task("t2", 1, { bot: { id: "b", name: "B" } })]
   const other: CallChat = { bot: "b", messages: [{ id: "b1", authorId: "b", content: "", seq: 2, replyTo: { id: "t2-message" } }], working: false }
   expect(findResults(tasks, [chat([]), other], true, "Look at the chat")).toEqual([{ id: "b1", text: "Look at the chat", tasks: ["t2"] }])
+})
+
+const bots = (working: boolean, online = true) => new Map([["a", { online, working }]])
+/** What is known after each of these, one after the other. */
+function stages(start: PassedTask, steps: readonly (readonly [CallChat["messages"], ReturnType<typeof bots> | null, boolean?])[]) {
+  let tasks: readonly PassedTask[] = [start]
+  return steps.map(([messages, states, settled = true]) => {
+    tasks = followTasks(tasks, [chat(messages)], states, settled)
+    return tasks[0]!.stage
+  })
+}
+
+it("takes a bot for busy with a task only once it works or writes after it got it", () => {
+  expect(stages(task("t1", 5), [[[], bots(false)], [[], bots(true)], [[], bots(false), false], [[], bots(false)], [[], bots(true)]])).toEqual(["waiting", "begun", "begun", "stopped", "begun"])
+  expect(stages(task("t1", 5), [[[says("old", 4, "早")], bots(false)], [[says("r0", 6, "收到", "t1")], bots(false), false]])).toEqual(["waiting", "begun"])
+})
+
+it("does not take the work on something else for this", () => {
+  const busy = task("t1", 5, { busy: true })
+  expect(stages(busy, [[[], bots(true)], [[says("r0", 6, "标题改好了")], bots(true)], [[says("r0", 6, "标题改好了", "t0")], bots(false)], [[], bots(true)]])).toEqual(["busy", "busy", "waiting", "begun"])
+  expect(stages(busy, [[[says("r0", 6, "收到", "t1")], bots(true)]])).toEqual(["begun"])
+})
+
+it("says when a bot cannot be reached, and nothing when it is not known", () => {
+  expect(stages(task("t1", 5), [[[], bots(false, false)], [[], null], [[], new Map()], [[], bots(true)], [[], bots(false, false)], [[], bots(true)]])).toEqual(["away", undefined, undefined, "begun", "away", "begun"])
+})
+
+it("leaves everything as it is when nothing is new", () => {
+  const tasks = followTasks([task("t1", 5), task("t2", 1, { done: true })], [], bots(false), true)
+  expect(followTasks(tasks, [], bots(false), true)).toBe(tasks)
+  expect(tasks[1]).not.toHaveProperty("stage")
 })

@@ -1,6 +1,7 @@
 import { CallLines, type CallLine } from "./call-lines"
 import type { CallSpeech, CallSpeechError, CallSpeechEvents } from "./call-speech"
 import type { CallTurn } from "@alook/shared/call-quick"
+import type { CallStage } from "@alook/shared/call-live"
 import { speechLanguage, splitSpeech, takeSentences, toSpokenText, type CallLanguage } from "@alook/shared/call-text"
 
 const LISTEN_START_LIMIT_MS = 15_000
@@ -20,8 +21,16 @@ export type PassedTask = {
   text: string
   bot: { id: string; name: string }
   since: number
+  words?: string
+  /** What was said in the call before, for a bot that would not know what this is about. */
+  before?: CallTurn[]
   /** The message that carried it. */
   message?: { id: string; seq: number }
+  /** The bot has been at something else ever since it got this. */
+  busy?: boolean
+  begun?: boolean
+  /** Left out while it is not known. */
+  stage?: CallStage
   quiet?: true
   done?: true
 }
@@ -44,7 +53,7 @@ export type CallState = {
   /** The caller can talk over the bot. */
   duplex: boolean
   /** Only the results of these are read out. Without it every reply of the bot is. */
-  tasks: PassedTask[] | null
+  tasks: readonly PassedTask[] | null
 }
 
 export const initialCallState: CallState = {

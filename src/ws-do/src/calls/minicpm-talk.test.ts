@@ -541,7 +541,7 @@ it("passes a plain order on without thinking, to the bot that was named, and say
   question(first, "q1", { words: "让小林查一下这个节目", task: "查画面里节目的名字" })
   expect(solve).not.toHaveBeenCalled()
   expect(passed()).toEqual([{ type: "passed", task: expect.any(String), bot: { id: "lin", name: "小林" }, text: "查画面里节目的名字", words: "让小林查一下这个节目", quick: "" }])
-  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("小林 is on it") })
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q1", content: expect.stringContaining("sent it to 小林") })
   expect(options.send.mock.calls[0]![0]).toEqual({ type: "asked", id: passed()[0]!.task, text: "让小林查一下这个节目" })
 
   // Asked again meanwhile, it is only told how far it is.
@@ -549,7 +549,7 @@ it("passes a plain order on without thinking, to the bot that was named, and say
   expect(solve.mock.lastCall![0]).toMatchObject({ open: [{ id: passed()[0]!.task, bot: "lin", text: "查画面里节目的名字" }] })
   await answer({ act: "same" })
   expect(passed()).toHaveLength(1)
-  expect(events(first).at(-1)!.content).toContain("小林还在办")
+  expect(events(first).at(-1)!.content).toContain("已经发给小林了，还没有结果")
   // What the mind makes up instead of looking is not good enough.
   question(first, "q3", { words: "再上网搜一下明天的天气", task: "明天的天气" })
   await answer("明天晴。")
@@ -646,7 +646,9 @@ it("keeps a result that comes while something else is stopped, and mentions a lo
   const next = await call({ solve, bots })
   question(next.first, "q1", { words: "帮我查一下", task: "查天气" })
   await vi.advanceTimersByTimeAsync(45_000)
-  expect(events(next.first).filter(({ content }) => content.includes("still working"))).toHaveLength(1)
+  // This page does not tell how far the bot is.
+  expect(events(next.first).filter(({ content }) => content.includes("there is no result yet"))).toHaveLength(1)
+  expect(events(next.first).filter(({ content }) => content.includes("still working"))).toEqual([])
   next.first.emit("response.spoken.delta", { steps: [{ kind: "text", text: "刚才说到" }] })
   next.talk.receive({ type: "reply", id: "r1", text: "明天有雨", tasks: [passed()[0]!.task] })
   next.talk.receive({ type: "interrupt" })
@@ -663,6 +665,216 @@ it("keeps a result that comes while something else is stopped, and mentions a lo
   sessions[1]!.emit("session.created")
   expect(events(sessions[1]!)[0]!.content).toContain("秧BOT")
   next.talk.close()
+})
+
+/** A call in which 小林 got something to do, on a page that tells how far the bots are. */
+async function given(extra: Partial<Parameters<typeof openMiniCPMTalk>[2]> = {}) {
+  const { solve, answer } = thinking()
+  const { first, talk } = await call({ solve, bots, states: true, ...extra })
+  const ask = (id: string, words: string, task = words) => {
+    talk.hear(new Uint8Array(new Int16Array(480).fill(3_000).buffer))
+    question(first, id, { words, task })
+  }
+  const heard = () => events(first).map(({ content }) => content)
+  const progress = (stage: "waiting" | "busy" | "begun" | "stopped" | "away", away: string[] = []) => {
+    talk.receive({ type: "progress", tasks: passed().slice(-1).map(({ task }) => ({ id: task, stage })), away })
+  }
+  return { first, talk, solve, answer, ask, heard, progress }
+}
+const WORKS = /(?<!not say that \S* ?)(?:is (?:still )?working on it|is on it)|还在办/
+
+it("says that a request is being worked on only once the bot has begun", async () => {
+  const { talk, answer, ask, heard, progress } = await given()
+  ask("q1", "让小林查一下这个节目", "查节目")
+  expect(heard()).toEqual([expect.stringContaining("you have sent it to 小林")])
+  progress("waiting")
+  await vi.advanceTimersByTimeAsync(5_000)
+  ask("q2", "查好了没")
+  await answer({ act: "same" })
+  expect(heard().at(-1)).toContain("已经发给小林了，还没有开始办。")
+  expect(heard().at(-1)).not.toContain("要不要")
+  begins(sessions[0]!)
+  sessions[0]!.emit("response.spoken.end", { reason: "turn_eos" })
+  await vi.advanceTimersByTimeAsync(14_000)
+  expect(heard()).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(heard().at(-1)).toMatch(/has not begun with it.*ask whether Fern shall do it instead.*ask_chat/s)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(heard()).toHaveLength(3)
+  expect(heard().filter((content) => WORKS.test(content))).toEqual([])
+
+  progress("begun")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(heard().slice(3)).toEqual([expect.stringContaining("has begun with \"查节目\" now")])
+  ask("q3", "现在呢")
+  await answer({ act: "same" })
+  expect(heard().at(-1)).toContain("小林还在办")
+  progress("stopped")
+  ask("q4", "现在呢")
+  await answer({ act: "same" })
+  expect(messages().at(-1)).toMatchObject({ type: "settled", quick: "小林停下来了，还没有给结果。要不要换Fern来办？" })
+  talk.close()
+})
+
+it("mentions once that a bot is still at it, without asking for another one", async () => {
+  const { talk, ask, heard, progress } = await given()
+  ask("q1", "让小林查一下这个节目", "查节目")
+  progress("begun")
+  await vi.advanceTimersByTimeAsync(18_000)
+  expect(heard()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(heard().slice(1)).toEqual([expect.stringMatching(/小林 is still working on it. Do not guess the result.$/)])
+  talk.close()
+})
+
+it("says at once that a bot cannot be reached, but not when that lasts only for a moment", async () => {
+  const { talk, answer, ask, heard, progress } = await given()
+  talk.receive({ type: "progress", tasks: [], away: ["lin"] })
+  ask("q1", "让小林查一下这个节目", "查节目")
+  expect(heard()).toEqual([expect.stringMatching(/cannot be reached now.*whether Fern shall do it instead/s)])
+  progress("away", ["lin"])
+  await vi.advanceTimersByTimeAsync(40_000)
+  expect(heard()).toHaveLength(1)
+  progress("begun")
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(heard().slice(1)).toEqual([expect.stringContaining("has begun")])
+
+  ask("q2", "让小林改一下标题", "改标题")
+  await answer(null)
+  progress("begun")
+  await vi.advanceTimersByTimeAsync(2_000)
+  progress("away", ["lin"])
+  await vi.advanceTimersByTimeAsync(3_000)
+  progress("begun")
+  await vi.advanceTimersByTimeAsync(8_000)
+  expect(heard()).toHaveLength(3)
+  progress("away", ["lin"])
+  await vi.advanceTimersByTimeAsync(7_000)
+  expect(heard().slice(3)).toEqual([expect.stringMatching(/cannot be reached now, so "改标题" has to wait/)])
+  talk.close()
+})
+
+it("gives a request to another bot when the caller agrees, and no longer waits for the first", async () => {
+  const wang = { id: "wang", name: "小王" }
+  const { talk, solve, ask, heard, progress } = await given({ bots: [...bots, wang] })
+  ask("q1", "让小林查一下这个节目")
+  progress("waiting")
+  const task = passed()[0]!.task
+  await vi.advanceTimersByTimeAsync(22_000)
+  expect(heard().at(-1)).toContain("whether Fern还是小王 shall do it instead")
+  ask("q3", "好，换小王吧")
+  expect(solve).not.toHaveBeenCalled()
+  expect(passed()[1]).toEqual({ type: "passed", task: expect.any(String), bot: wang, text: "查一下这个节目", words: "好，换小王吧", quick: "", instead: task })
+  expect(heard().at(-1)).toContain("sent it to 小王")
+  const before = heard().length
+  talk.receive({ type: "reply", id: "r1", text: "叫《秧BOT》", tasks: [task] })
+  expect(told()).toEqual(["r1"])
+  expect(heard()).toHaveLength(before)
+  talk.receive({ type: "reply", id: "r2", text: "叫《秧BOT》", tasks: [passed()[1]!.task] })
+  expect(heard().at(-1)).toMatch(/小王 has finished "查一下这个节目".*秧BOT/s)
+  talk.close()
+})
+
+it("thinks about an answer to the offer that is not plain, and about anything else meanwhile", async () => {
+  const { talk, solve, answer, ask, progress } = await given()
+  ask("q1", "让小林查一下这个节目", "查节目")
+  progress("waiting")
+  await vi.advanceTimersByTimeAsync(22_000)
+  ask("q2", "让Fern查一下明天的天气")
+  expect(solve).toHaveBeenCalledOnce()
+  await answer({ act: "pass" })
+  expect(passed().at(-1)).toMatchObject({ bot: bots[0], text: "让Fern查一下明天的天气" })
+  expect(passed().at(-1)).not.toHaveProperty("instead")
+  ask("q3", "别等了，找个有空的")
+  expect(solve.mock.lastCall![0]).toMatchObject({ offered: passed()[0]!.task, open: [{ id: passed()[0]!.task, stage: "waiting" }, {}] })
+  await answer({ act: "move" })
+  expect(passed().at(-1)).toMatchObject({ bot: bots[0], text: "查节目", words: "别等了，找个有空的", instead: passed()[0]!.task })
+  talk.close()
+})
+
+it("does not move a request while nobody has answered the offer", async () => {
+  const { first, talk, solve, ask, progress } = await given()
+  ask("q1", "让小林查一下这个节目")
+  progress("waiting")
+  await vi.advanceTimersByTimeAsync(22_000)
+  question(first, "q2", { words: "Fern来查一下这个节目", task: "查一下这个节目" })
+  expect(solve).not.toHaveBeenCalled()
+  expect(passed()).toHaveLength(1)
+  ask("q3", "好")
+  expect(passed()[1]).toMatchObject({ bot: bots[0], instead: passed()[0]!.task })
+  talk.close()
+})
+
+it("does not take its own question which bot shall do it for the answer", async () => {
+  const wang = { id: "wang", name: "小王" }
+  const { talk, solve, ask, progress } = await given({ bots: [...bots, wang] })
+  ask("q1", "让小林查一下这个节目")
+  progress("waiting")
+  await vi.advanceTimersByTimeAsync(22_000)
+  ask("q2", "Fern还是小王来查一下这个节目")
+  expect(solve).not.toHaveBeenCalled()
+  expect(passed()).toHaveLength(1)
+  expect(sessions[0]!.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "q2" })
+  ask("q3", "好")
+  expect(passed()[1]).toMatchObject({ bot: bots[0], instead: passed()[0]!.task })
+  talk.close()
+})
+
+it("does not take a yes to something else for the offer once the caller has refused it", async () => {
+  const { talk, solve, answer, ask, progress } = await given()
+  ask("q1", "让小林查一下这个节目", "查节目")
+  progress("waiting")
+  await vi.advanceTimersByTimeAsync(22_000)
+  ask("q2", "不用换")
+  await answer({ act: "say", text: "好，那就再等等。" })
+  ask("q3", "嗯")
+  expect(solve).toHaveBeenCalledTimes(2)
+  expect(passed()).toHaveLength(1)
+  talk.close()
+})
+
+it("does not offer a bot that cannot be reached either, and forgets an offer that nobody answered", async () => {
+  const { talk, solve, answer, ask, heard, progress } = await given()
+  ask("q1", "让小林查一下这个节目", "查节目")
+  progress("waiting", ["main"])
+  await vi.advanceTimersByTimeAsync(22_000)
+  expect(heard().at(-1)).toMatch(/has not begun with it/)
+  expect(heard().at(-1)).not.toContain("instead")
+  progress("waiting")
+  ask("q2", "好了没有")
+  expect(solve.mock.lastCall![0].offered).toBeUndefined()
+  await answer({ act: "same" })
+  expect(messages().at(-1)).toMatchObject({ quick: "已经发给小林了，还没有开始办。要不要换Fern来办？" })
+  ask("q3", "别等了，换一个")
+  expect(solve.mock.lastCall![0].offered).toBe(passed()[0]!.task)
+  progress("waiting", ["main"])
+  await answer({ act: "move" })
+  // Fern has gone meanwhile.
+  expect(passed()).toHaveLength(1)
+  expect(messages().at(-1)).toMatchObject({ type: "settled", quick: "已经发给小林了，还没有开始办。" })
+  for (let i = 0; i < 61; i++) {
+    const session = sessions.at(-1)!
+    session.emit("session.created")
+    const last = events(session).at(-1)
+    if (last) begins(session, last)
+    session.emit("response.spoken.end", { reason: "turn_eos" })
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  question(sessions.at(-1)!, "q4", { words: "那换吧", task: "那换吧" })
+  expect(solve.mock.lastCall![0].words).toBe("那换吧")
+  expect(solve.mock.lastCall![0].offered).toBeUndefined()
+  talk.close()
+})
+
+it("does not repeat in a new session how far a task is", async () => {
+  const { solve } = thinking()
+  const { first, talk } = await call({ solve, bots, states: true, open: [{ id: "t0", text: "改标题", bot: "lin", seconds: 40, stage: "waiting" }] })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(events(first)).toEqual([])
+  talk.receive({ type: "progress", tasks: [{ id: "t0", stage: "begun" }], away: [] })
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(events(first).map(({ content }) => content)).toEqual([expect.stringContaining("has begun with \"改标题\" now")])
+  talk.close()
 })
 
 it("hands over to a page that is still from before in the way it knows, and only to its own bot", async () => {

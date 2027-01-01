@@ -11,6 +11,7 @@ import {
 } from "@/lib/community-db/projections"
 import { deriveBotRuntimeState, isBotActivityActive } from "@/lib/community/bots/bot-activity-status"
 import type { BotsResourceResponse } from "@/lib/community/bots/bots"
+import type { BotStates } from "@/lib/community/calls/call-results"
 import { resolveOwnedBotSessionModelMeta } from "@/lib/community/rail/active-sessions-model"
 import { isViewerOwnedBotProfile } from "@/lib/community/social/bot-ownership"
 import { communityKeys } from "@/lib/query-keys"
@@ -20,7 +21,17 @@ const EMPTY_BOT_CLONES: readonly BotCloneSummary[] = Object.freeze([])
 
 const absentRuntimeStore = createStore({
   botRuntimeById: new Map<string, OwnedBotRuntimeEntry>(),
+  botRuntimeHydrated: false,
+  connectionStatus: "connected",
 })
+
+/** Every bot of the viewer as it is now. Null while this page cannot know. */
+export function useOwnBotStates(): BotStates | null {
+  const store = useOptionalCommunityDbRegistry()?.runtime.ws ?? absentRuntimeStore
+  const isKnown = useSelector(store, (state) => state.botRuntimeHydrated && state.connectionStatus === "connected")
+  const bots = useSelector(store, (state) => state.botRuntimeById)
+  return useMemo(() => isKnown ? new Map([...bots].map(([id, { online, state, clones }]) => [id, { online, working: online && (state === "working" || clones.some(({ status }) => status === "working")) }])) : null, [bots, isKnown])
+}
 
 export function useCanonicalBotClones(botId: string | null | undefined): readonly BotCloneSummary[] {
   const registry = useOptionalCommunityDbRegistry()

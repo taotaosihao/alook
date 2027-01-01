@@ -2,7 +2,7 @@ import { mayMean, namesSomebody } from "./call-order"
 import { z } from "zod"
 import { PhoneCallReportSchema, type PhoneCallReport, type PhoneCallTask, type PhoneWords } from "./call-phone"
 import { knownBefore, type CallQuickRequest, type CallTurn } from "./call-quick"
-import type { CallBot, CallTask } from "./call-live"
+import type { CallBot, CallStage, CallTask } from "./call-live"
 import type { CallLanguage } from "./call-text"
 
 const FIRST_ANSWER_TIMEOUT_MS = 6_000
@@ -172,8 +172,10 @@ export type CallQuestion = {
   pictures: readonly string[]
   memory?: string
   bots: readonly CallBot[]
-  /** What the bots are working on. */
+  /** What the bots were given and have not answered. */
   open: readonly CallTask[]
+  /** The one of these for which the caller was just asked whether another bot shall do it. */
+  offered?: string
   /** What the live model watches for. */
   watching?: string
   /** The caller's time zone. */
@@ -189,6 +191,8 @@ export type CallSolution =
   | { act: "pass"; bot?: CallBot; unseen?: true }
   | { act: "same" | "silent" }
   | { act: "drop"; tasks: string[] }
+  /** Another bot shall do what was `offered`. */
+  | { act: "move"; bot?: CallBot }
   | { act: "watch"; what: string }
 
 /** It says that it cannot look, which a bot can. */
@@ -219,7 +223,9 @@ function today(zone?: string) {
   return both("UTC", false)
 }
 
-function solveInstructions({ bots, open, memory, watching, zone }: CallQuestion, searches: boolean) {
+const stages: Record<CallStage, string> = { waiting: "还没开始", busy: "在忙别的", begun: "正在做", stopped: "停下了", away: "现在连不上" }
+
+function solveInstructions({ bots, open, offered, memory, watching, zone }: CallQuestion, searches: boolean) {
   const name = (id: string) => bots.find((bot) => bot.id === id)?.name ?? "助手"
   const date = today(zone)
   const time = date.includes("现在") ? "" : "时间、"
@@ -234,6 +240,7 @@ function solveInstructions({ bots, open, memory, watching, zone }: CallQuestion,
       "SAME：主人在催、在问进度，或者又问了一遍下面正在办的事。不写别的。主人要求重新做一遍时写 PASS。",
       "DROP：主人不想要下面正在办的某件事了，或者让它先停。后面一定写它的编号；全都不要就把编号都写上。",
     ] : []),
+    ...(offered ? ["MOVE：主人同意把刚才问的那件事换给别的助手做。点了名，就在后面写那个助手的名字，照名单上的写。"] : []),
     `WATCH：主人让你盯着画面或留神听，等某件事出现再告诉他。后面写要等什么。主人说不用盯了，就只写 WATCH。${watching ? `现在正盯着：${watching}。又加了一件就两件都写上。` : ""}`,
     "SILENT：主人没有要什么，也不等回答，比如只是附和、笑、自言自语、在和别人说话。",
     "只回“好的”是错的：不写 PASS 就没有人去做。不要答应去查，不要说已经做了，不要猜。听错了、听不懂就用 SAY 问一句。",
@@ -241,7 +248,7 @@ function solveInstructions({ bots, open, memory, watching, zone }: CallQuestion,
     `例子：${searches ? "“明天上海下雨吗”→FIND 上海 天气 加上日期" : "“几点开门”→PASS"}　“就按这个发出去”→PASS　“刚才那个改完了没”→PASS　“把声音调小点”→PASS　“接着弄”→PASS　“一年有几周”→SAY 五十二周。　${time ? "" : "“今天星期几”→SAY 照上面的日期说　"}“给孩子讲个笑话”→SAY 加上笑话　“看看这张通知几点停电”→SAY 照着画面念　“水开了叫我”→WATCH 水开了　“妈，我马上下来”→SILENT`,
     ...(open.length > 0 ? [
       "又如正在办“1. 查票价”时：“票价出来没”→SAME　“票价到底多少”→SAME　“票价我知道了，不用了”→DROP 1　“先别弄了”→DROP 1",
-      `助手正在办，还没有结果：\n${open.map(({ bot, text, seconds }, index) => `${index + 1}. ${name(bot)}，已经 ${Math.round(seconds)} 秒：${text}`).join("\n")}`,
+      `交给了助手，还没有结果：\n${open.map(({ bot, text, seconds, stage }, index) => `${index + 1}. ${name(bot)}，已经 ${Math.round(seconds)} 秒${stage ? `，${stages[stage]}` : ""}：${text}`).join("\n")}`,
     ] : []),
     ...knownBefore(memory),
   ].join("\n")
@@ -249,14 +256,14 @@ function solveInstructions({ bots, open, memory, watching, zone }: CallQuestion,
 
 const ALL = /都|全|所有|统统|\b(?:all|both|everything|nothing)\b/i
 
-function readSolution(reply: string, { words, task, bots, open }: CallQuestion): CallSolution {
-  const [, word, rest = ""] = /^\W*(PASS|SAY|SAME|DROP|WATCH|SILENT)\b[\s:：,，.。]*(.*)$/s.exec(reply) ?? []
+function readSolution(reply: string, { words, task, bots, open, offered }: CallQuestion): CallSolution {
+  const [, word, rest = ""] = /^\W*(PASS|SAY|SAME|DROP|MOVE|WATCH|SILENT)\b[\s:：,，.。]*(.*)$/s.exec(reply) ?? []
   const text = rest.trim()
+  const inText = [...bots].sort((a, b) => b.name.length - a.name.length).filter((bot) => text.toLowerCase().includes(bot.name.toLowerCase()))
+  const named = inText.find((bot) => mayMean(`${words}，${task}`, bot))
   switch (word) {
-    case "PASS": {
-      const said = text.toLowerCase()
-      return { act: "pass", bot: [...bots].sort((a, b) => b.name.length - a.name.length).find((bot) => said.includes(bot.name.toLowerCase()) && mayMean(`${words}，${task}`, bot)) }
-    }
+    case "PASS": return { act: "pass", bot: named }
+    case "MOVE": return offered ? { act: "move", bot: inText[0] } : { act: "pass", bot: named }
     case "SILENT": return { act: "silent" }
     case "WATCH": return { act: "watch", what: text.slice(0, MAX_WATCH_CHARS) }
     case "SAME": return { act: open.length > 0 ? "same" : "pass" }
@@ -313,6 +320,7 @@ async function answerFromWeb(model: QuickModel, search: SearchService, query: st
 export async function solveQuestion(model: QuickModel, question: CallQuestion, signal?: AbortSignal, service?: SearchService | null, onSearch?: () => void): Promise<CallSolution> {
   const search = question.named ? null : service
   const { words, task, history, pictures, bots, open } = question
+  const asked = open.find(({ id }) => id === question.offered)
   try {
     const answer = await ask(model, [
       { role: "system", content: solveInstructions(question, Boolean(search)) },
@@ -323,7 +331,8 @@ export async function solveQuestion(model: QuickModel, question: CallQuestion, s
         ...(bots.length > 1 && namesSomebody(words) ? [`主人可能点了名。助手只有：${bots.map((bot) => bot.name).join("、")}。名字常被听错：读音和其中一个很像，就写 PASS 加名单上的那个名字；和谁都不像，就写 SAY，说没有这个助手，问让谁做。`] : []),
         // Next to the request, because what was said before makes the small model forget them.
         ...(open.length > 0 ? [`助手正在办：${open.map(({ text }, index) => `${index + 1}. ${text}`).join("；")}。主人这句话要是在问其中一件，不管是问进度还是问结果，都写 SAME。问别的事办得怎样，写 PASS。`] : []),
-        `先写 ${[...(search ? ["FIND"] : []), "PASS", "SAY", ...(open.length > 0 ? ["SAME", "DROP"] : []), "WATCH"].join("、")} 或 SILENT。`,
+        ...(asked ? [`刚才问过主人：“${asked.text}”要不要换一个助手做。主人答应了，不管说的是“好”“换吧”“找个有空的”还是某个助手的名字，都写 MOVE，点了名就加上名字。主人说不用、再等等，就写 SAY 好，那就再等等。`] : []),
+        `先写 ${[...(search ? ["FIND"] : []), "PASS", "SAY", ...(open.length > 0 ? ["SAME", "DROP"] : []), ...(asked ? ["MOVE"] : []), "WATCH"].join("、")} 或 SILENT。`,
       ].join("\n\n")) },
     ], AbortSignal.any([AbortSignal.timeout(SOLVE_TIMEOUT_MS), ...(signal ? [signal] : [])]))
     const reply = (await new Response(answer).text()).trim()

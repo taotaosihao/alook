@@ -1,10 +1,11 @@
 import { createLogger } from "@alook/shared"
 import { CALL_SAMPLE_RATE, type CallBot } from "@alook/shared/call-live"
 import { endsInPromise, type CallQuestion, type CallSolution } from "@alook/shared/call-model"
-import { directOrder, isCalled, maySameTopic, saysWhat } from "@alook/shared/call-order"
+import { acceptedOffer, asksWhich, directOrder, isCalled, maySameTopic, saysWhat, withoutCall } from "@alook/shared/call-order"
 import { PHONE_CALL_SAMPLE_RATE } from "@alook/shared/call-phone"
 import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { toSpokenText } from "@alook/shared/call-text"
+import { HandedTasks } from "./handed-tasks"
 import { decodeMiniCPMAudio, MiniCPMAudio } from "./minicpm-audio"
 import { callPrompt, callTool, HANDOFF, sessionInit, watchFor } from "./minicpm-prompt"
 import { openProviderSocket } from "./provider-socket"
@@ -29,8 +30,6 @@ const SESSION_SETTLED_MS = 30_000
 const MAX_BREAKS = 2
 /** The end of the sound may come this much later than the word that a line is over. */
 export const SOUND_TAIL_MS = 1_500
-/** After this long without a result the caller hears once that it is still being worked on. */
-const STILL_WORKING_MS = 20_000
 /** The model sometimes does not begin to tell what it was given. A new session does, so it gets one after this long, once nobody is speaking. */
 const TELL_WITHIN_MS = 7_000
 /** The request can still come right behind the promise. */
@@ -56,8 +55,8 @@ const NO_ANSWER = /看不(?:清|见|到|出)|不(?:清楚|知道|确定)|拿近|
 /** Louder than the noise of a room, as the mean of 16-bit samples. */
 const VOICE_LEVEL = 400
 const lines = {
-  "zh-CN": { working: (names: string) => `${names}还在办，一有结果我就告诉你。`, dropped: "好，结果回来我就不念了。", which: "你说的是哪一件不要了？", again: "刚才那件事我没记全，麻烦再说一遍。" },
-  "en-US": { working: (names: string) => `${names} is still on it. I’ll tell you as soon as there is a result.`, dropped: "All right, I won’t read that result out.", which: "Which one do you no longer need?", again: "I did not get all of that. Please say it once more." },
+  "zh-CN": { dropped: "好，结果回来我就不念了。", which: "你说的是哪一件不要了？", again: "刚才那件事我没记全，麻烦再说一遍。" },
+  "en-US": { dropped: "All right, I won’t read that result out.", which: "Which one do you no longer need?", again: "I did not get all of that. Please say it once more." },
 }
 /** The model agrees to watch for something. It mostly does so without passing it on. */
 const WILL_WATCH = /(?:盯着|留意|看着|听着|守着|看到|听到|出现|一有)[^。！？]{0,30}(?:告诉|提醒|通知|叫|喊)你|\b(?:tell|let|call|alert|remind) you (?:know )?(?:when|once|as soon as|if)\b/i
@@ -172,11 +171,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   const audio = new MiniCPMAudio(phone ? PHONE_CALL_SAMPLE_RATE : CALL_SAMPLE_RATE, phone?.onlyListens)
   const known: CallBot[] = options.bots?.length ? options.bots : [{ id: "", name: botName }]
   const bots = options.passes ? known : known.slice(0, 1)
-  /** What the bots are working on. */
-  const open = new Map<string, { bot: CallBot; text: string; since: number; quiet: boolean; mentioned: boolean }>()
-  for (const { id, bot, text, seconds, quiet } of options.open ?? []) {
-    open.set(id, { bot: bots.find((one) => one.id === bot) ?? bots[0]!, text, since: Date.now() - seconds * 1_000, quiet: quiet ?? false, mentioned: seconds * 1_000 > STILL_WORKING_MS })
-  }
+  const handed = new HandedTasks(bots, options.language, Boolean(options.states && options.solve), options.open)
   let heardVoiceAt = 0
   const pending: (Pick<Told, "id" | "content"> & Partial<Told>)[] = []
   const stop = new AbortController()
@@ -442,14 +437,11 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     }
     tellNext()
     if (reading || answers.size > 0 || now - heardVoiceAt < PAUSE_MS) return
-    for (const task of open.values()) {
-      if (task.quiet || task.mentioned || now - task.since < STILL_WORKING_MS) continue
-      task.mentioned = true
-      relaying = true
-      promisedAt = now
-      announce(`${task.bot.name} has no result yet about ${JSON.stringify(task.text)}. Tell the caller in a few words that ${task.bot.name} is still working on it. Do not guess the result.`)
-      return
-    }
+    const news = handed.news(now)
+    if (!news) return
+    relaying = true
+    promisedAt = now
+    announce(news)
   }
 
   /** The model passed something on, and nothing is to be said about it. */
@@ -500,17 +492,22 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
       : "Nobody said that. It was your own voice, a line you were given, or noise. If you are in the middle of a line, go on and finish it. Pass on only what you hear." })
   }
 
-  function handOver(id: string, { task, words }: Request, bot: CallBot) {
+  function handOver(id: string, { task, words }: Request, bot: CallBot, instead?: string) {
     stats.handoffs++
     relaying = true
     promisedAt = Date.now()
-    open.set(id, { bot, text: task, since: Date.now(), quiet: false, mentioned: false })
+    handed.add(id, bot, task)
     if (!options.passes) options.send({ type: "answered", text: task, quick: speaking.slice(0, CALL_QUICK_MAX_TEXT) })
-    else options.send({ type: "passed", task: id, ...(bot.id ? { bot: { id: bot.id, name: bot.name } } : {}), text: task, ...(words === task ? {} : { words }), quick: speaking.slice(0, CALL_QUICK_MAX_TEXT) })
+    else options.send({ type: "passed", task: id, ...(bot.id ? { bot: { id: bot.id, name: bot.name } } : {}), text: task, ...(words === task ? {} : { words }), quick: speaking.slice(0, CALL_QUICK_MAX_TEXT), ...(instead === undefined ? {} : { instead }) })
   }
 
-  function sayWhoHasIt({ name }: CallBot, call?: string) {
-    announce(`The request went to ${name}, and the result will come later. Tell the caller in a few words that ${name} is on it. Do not guess the result.`, "", undefined, call)
+  function sayWhoHasIt(id: string, call?: string) {
+    announce(handed.sent(id), "", undefined, call)
+  }
+
+  function move(id: string, { words }: Request, from: NonNullable<ReturnType<HandedTasks["asked"]>>, to: CallBot) {
+    handed.silence(from.id)
+    handOver(id, { task: withoutCall(from.task.text, from.task.bot), words }, to, from.id)
   }
 
   function watchOut(what: string | null) {
@@ -547,11 +544,12 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     const startedAt = Date.now()
     const session = active
     const interruptsBefore = interrupts
-    const working = [...open].filter(([, { quiet }]) => !quiet)
+    const asked = handed.asked()
     const looks = LOOKS.test(`${request.words} ${request.task}`)
     const think = (pictures: string[]) => options.solve!({
       ...request, history: before, bots, watching: watch?.what, named: Boolean(order), pictures,
-      open: working.map(([task, { bot, text, since }]) => ({ id: task, bot: bot.id, text, seconds: (startedAt - since) / 1_000 })),
+      open: handed.known(startedAt),
+      offered: asked?.id,
     }, stop.signal, () => {
       if (closed || interrupts !== interruptsBefore) return
       relaying = true
@@ -578,10 +576,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
       return
     }
     if (act === "drop") {
-      for (const task of solution.tasks) {
-        const dropped = open.get(task)
-        if (dropped) dropped.quiet = true
-      }
+      for (const task of solution.tasks) handed.silence(task)
       if (solution.tasks.length > 0) options.send({ type: "dropped", tasks: solution.tasks })
     }
     if (act === "watch" && !order) {
@@ -594,17 +589,25 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         : "You no longer watch for anything. Tell the caller so in a few words.", "", undefined, call)
       return
     }
-    const again = act === "same" && (!order || working.some(([, { text }]) => maySameTopic(`${request.words} ${request.task}`, text)))
+    const other = act === "move" && asked ? [solution.bot, order, ...handed.others(asked.task)].find((bot) => bot && bot.id !== asked.task.bot.id) : undefined
+    if (other && asked && handed.waited().some(({ id: one }) => one === asked.id)) {
+      move(id, request, asked, other)
+      if (wanted) sayWhoHasIt(id, call)
+      else settleCall(call)
+      return
+    }
+    // They were asked, but meanwhile nobody else can do it.
+    const again = act === "move" || act === "same" && (!order || handed.waited().some(({ task }) => maySameTopic(`${request.words} ${request.task}`, task.text)))
     if (act === "pass" || (order && !again)) {
       const bot = order ?? (act === "pass" ? solution.bot : undefined) ?? bots[0]!
       handOver(id, request, bot)
-      if (wanted) sayWhoHasIt(bot, call)
+      if (wanted) sayWhoHasIt(id, call)
       else settleCall(call)
       return
     }
     let answer = ""
     if (act === "answer") answer = toSpokenText(solution.text, codeNotice).slice(0, CALL_QUICK_MAX_TEXT)
-    else if (act === "same") answer = lines[options.language].working([...new Set(working.map(([, { bot }]) => bot.name))].join(options.language === "zh-CN" ? "、" : ", "))
+    else if (act === "same" || act === "move") answer = handed.progress()
     else if (act === "drop") answer = lines[options.language][solution.tasks.length > 0 ? "dropped" : "which"]
     stats.solved++
     remember("assistant", answer)
@@ -620,15 +623,25 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     const late = owed !== null || now - ownAt < JUST_SAID_MS || (!reading && !relaying && speaking.trim() !== "")
     promisedAt = now
     owed = null
+    const asked = handed.asked()
+    // The model often passes on its own question, and the answer comes after that.
+    if (call && asked && (heardVoiceAt < asked.at || asksWhich(request.words, handed.others(asked.task)))) return settleCall(call)
     const before = [...history]
     remember("user", request.words)
     options.send({ type: "asked", id, text: request.words, ...(late && { late: true as const }) })
+    handed.answered()
+    const taker = asked && acceptedOffer(request.words, handed.others(asked.task), asked.task.text, asked.late)
+    if (taker) {
+      move(id, request, asked, taker)
+      sayWhoHasIt(id, call)
+      return
+    }
     const order = directOrder(request.words, bots, options.searches) ?? (promised ? bots[0]! : null)
     // It may be the same again, unless it goes by name to a bot that has nothing to do.
-    const again = [...open.values()].some(({ bot, quiet }) => !quiet && (!order || bot.id === order.id || !isCalled(request.words, order)))
-    if (options.solve && (!order || again)) return void solve(id, request, before, order, call, late)
+    const again = handed.waited().some(({ task }) => !order || task.bot.id === order.id || !isCalled(request.words, order))
+    if (options.solve && (!order || again || asked)) return void solve(id, request, before, order, call, late)
     handOver(id, request, order ?? bots[0]!)
-    if (options.solve) sayWhoHasIt(order!, call)
+    if (options.solve) sayWhoHasIt(id, call)
   }
 
   function handle(event: ProviderEvent, handled: Set<string>) {
@@ -951,13 +964,14 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
         }
         announce(`The caller typed: ${message.text}`)
         remember("user", message.text)
+      } else if (message.type === "progress") {
+        if (options.states) handed.update(message)
       } else if (message.type === "reply") {
         stats.chatReplies++
         const reply = message.id ?? `reply_${serial++}`
-        const done = (message.tasks ?? []).flatMap((task) => open.get(task) ?? [])
-        for (const task of message.tasks ?? []) open.delete(task)
+        const done = handed.finish(message.tasks ?? [])
         // An older page does not say what this is about.
-        if (!options.passes) open.clear()
+        if (!options.passes) handed.clear()
         const task = done.length === 1 ? done[0] : undefined
         if (done.length > 0 && done.every(({ quiet }) => quiet)) {
           options.send({ type: "told", id: reply })

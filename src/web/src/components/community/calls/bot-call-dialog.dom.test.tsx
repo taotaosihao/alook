@@ -4,6 +4,8 @@ import * as callAudio from "@/lib/community/calls/call-audio"
 import { buildAttachmentUploadFormData } from "@/lib/community/media/attachment-upload"
 import type { SendAttachment } from "@/lib/community/models/message"
 import type { DM } from "@/lib/community/models/people"
+import { CommunityDbProvider } from "@/lib/community-db/projections"
+import { createCommunityQueryOwner } from "@/test/community-query-owner"
 import { act, fireEvent, render, screen, waitFor, within } from "@/test/react-dom-harness"
 import { useState, type ComponentProps } from "react"
 import { BotCallDialog } from "./bot-call-dialog"
@@ -58,7 +60,7 @@ it("sends what was said as a message and reads only replies from this call", asy
   act(() => recognizers.at(-1)!.hear("Run the tests"))
   await waitFor(() => expect(send).toHaveBeenCalledOnce(), { timeout: 3_000 })
   expect(send.mock.calls[0]).toEqual(["bot", expect.stringMatching(/^🎙️ Run the tests\n\n\(Voice call:/), undefined])
-  expect(await screen.findByText("Coder is working on it…")).toBeVisible()
+  expect(await screen.findByText("Sent to Coder")).toBeVisible()
 
   view.rerender(<Call {...props} messages={[old, { id: "new", authorId: "bot", content: "**All** passed", seq: 6 }]} />)
   await waitFor(() => expect(spoken).toEqual(["All passed"]))
@@ -208,7 +210,7 @@ function videoSource() {
   return { track, stream }
 }
 
-async function liveVideo(width = 720, height = 1280) {
+async function liveVideo(width = 720, height = 1280, registry?: ComponentProps<typeof CommunityDbProvider>["registry"]) {
   const camera = videoSource()
   const display = videoSource()
   const picker = Promise.withResolvers<typeof display.stream>()
@@ -244,7 +246,7 @@ async function liveVideo(width = 720, height = 1280) {
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
   const tick = () => act(() => { vi.advanceTimersByTime(1_000) })
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] })
-  const dialog = render(<Call dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />)
+  const dialog = render(<Call dm={dm} mode="voice" startSeq={4} messages={[old]} onSend={send} onEnd={vi.fn()} />, registry && { wrapper: ({ children }) => <CommunityDbProvider registry={registry}>{children}</CommunityDbProvider> })
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
   const socket = sockets[0]!
   act(() => socket.say({ type: "ready", duplex: true }))
@@ -371,7 +373,7 @@ it("shares only granted video, clears the view before switching and stops immedi
   tick()
   expect(getUserMedia).not.toHaveBeenCalled()
   expect(getDisplayMedia).not.toHaveBeenCalled()
-  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }], passes: true, zone: expect.any(String) }])
+  expect(sent).toEqual([{ type: "start", language: "en-US", history: [{ role: "assistant", text: "Earlier reply" }], passes: true, states: true, zone: expect.any(String) }])
 
   await act(async () => { click("Turn on camera") })
   tick()
@@ -630,7 +632,7 @@ it("gives each bot its request with the picture it was about, and tells what com
     expect(send.mock.calls.map(([bot, , attachments]) => [bot, attachments?.length])).toEqual([["bot", 1], ["lin", 1]])
     expect(send.mock.calls[1]![1]).toMatch(/^🎙️ Find the show\n\n.*What show is this.*\n\n.*Lin is looking\./s)
     tick()
-    const tasks = screen.getByRole("list", { name: "Being worked on" })
+    const tasks = screen.getByRole("list", { name: "Given to bots" })
     expect(tasks).toHaveTextContent("Coder")
     expect(tasks).toHaveTextContent("Lin")
 
@@ -652,13 +654,58 @@ it("gives each bot its request with the picture it was about, and tells what com
     expect(said.getAllByRole("listitem").at(-1)).toHaveTextContent("YouAnd")
     fireEvent.click(said.getByRole("button", { name: "Open in chat" }))
     expect(openChat).toHaveBeenCalledExactlyOnceWith("lin")
-    expect(screen.getByRole("list", { name: "Being worked on" })).not.toHaveTextContent("Lin")
+    expect(screen.getByRole("list", { name: "Given to bots" })).not.toHaveTextContent("Lin")
     // All is done, and the bot adds something without a quote.
     dialog.rerender(<Call {...props} onSend={send} messages={[old]} sideChats={[{ bot: "lin", working: false, messages: [
       { id: "r1", authorId: "lin", content: "Yang Bot", seq: 3, replyTo: { id: "sent" } }, { id: "r2", authorId: "lin", content: "It was on in 2025", seq: 40 },
     ] }]} />)
     await act(async () => { await vi.advanceTimersByTimeAsync(3_100) })
     expect(sent.filter(({ type }) => type === "reply").at(-1)).toMatchObject({ id: "r2", text: "It was on in 2025" })
+  } finally {
+    dialog.unmount()
+    restoreVideo()
+  }
+})
+
+it("shows how far each bot is, and gives a request with its picture to another bot", async () => {
+  const { registry } = await createCommunityQueryOwner("viewer")
+  const { actions } = registry.runtime.ws
+  const idle = { botId: "bot", machineId: "m1", online: true, state: "idle" as const, clones: [] }
+  actions.applyBotRuntimeSnapshot([idle, { botId: "lin", machineId: "m2", online: false, state: "offline", clones: [] }], [])
+  const { dialog, socket, sent, send, click, encode, pixels, tick } = await liveVideo(720, 1280, registry)
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  const progress = () => sent.filter(({ type }) => type === "progress").at(-1)
+  const given = () => within(screen.getByRole("list", { name: "Given to bots" })).getAllByRole("listitem").map(({ textContent }) => textContent)
+  try {
+    act(() => socket.say({ type: "ready", duplex: true, passes: true, states: true }))
+    expect(progress()).toEqual({ type: "progress", tasks: [], away: ["lin"] })
+    click("Turn on camera")
+    await settle()
+    act(() => socket.say({ type: "asked", id: "t1", text: "What show is this" }))
+    encode.mockReturnValue("data:image/jpeg;base64,/9j/BBBB")
+    pixels.fill(200)
+    tick()
+    act(() => socket.say({ type: "passed", task: "t1", bot: { id: "lin", name: "Lin" }, text: "Find the show", words: "What show is this", quick: "" }))
+    await settle()
+    expect(given()).toEqual([expect.stringMatching(/Find the show.*can’t be reached/)])
+    expect(progress()).toEqual({ type: "progress", tasks: [{ id: "t1", stage: "away" }], away: ["lin"] })
+
+    act(() => socket.say({ type: "asked", id: "t2", text: "Yes, Coder" }))
+    act(() => socket.say({ type: "passed", task: "t2", bot: { id: "bot", name: "Coder" }, text: "Find the show", words: "Yes, Coder", quick: "", instead: "t1" }))
+    await settle()
+    expect(given()).toEqual([expect.stringMatching(/Coder.*Find the show.*not started/)])
+    const [first, note, second] = send.mock.calls
+    expect(note).toEqual(["lin", expect.stringContaining("Coder does “Find the show” now"), undefined])
+    expect(second![0]).toBe("bot")
+    expect(second![1]).toMatch(/Find the show.*Lin had this at first.*What show is this/s)
+    expect(second![2]![0]!.file).toBe(first![2]![0]!.file)
+    act(() => { actions.applyBotRuntimeUpdate([{ ...idle, state: "working" }], []) })
+    expect(given()).toEqual([expect.stringContaining("working on it")])
+    expect(progress()).toEqual({ type: "progress", tasks: [{ id: "t2", stage: "begun" }], away: ["lin"] })
+    // Without the connection for it, the page knows nothing about the bots.
+    act(() => { actions.setConnectionStatus("reconnecting") })
+    expect(given()).toEqual([expect.stringContaining("sent")])
+    expect(progress()).toEqual({ type: "progress", tasks: [], away: [] })
   } finally {
     dialog.unmount()
     restoreVideo()

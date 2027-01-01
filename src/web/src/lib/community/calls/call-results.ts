@@ -1,9 +1,12 @@
+import type { CallStage } from "@alook/shared/call-live"
 import type { CallMessage } from "./call-store"
 import type { PassedTask } from "./call-session"
 
 /** The chat with one of the bots that got something to do. */
 export type CallChat = { bot: string; messages: readonly CallMessage[]; working: boolean }
 export type CallResult = { id: string; text: string; tasks: string[] }
+/** How the bots of this person are now. Null while that is not known. */
+export type BotStates = ReadonlyMap<string, { online: boolean; working: boolean }>
 
 const YES = /^(?:收到|好的|好嘞|好|嗯+|行|没问题|明白了?|了解|知道了|ok(?:ay)?|got it|sure|on it|will do)$/i
 const WILL = /^(?:那|请)?(?:让我|我们?|咱们?)?(?:这就|马上|立刻|立即|现在|正在|正|先|再|去|来|会|要|开始|稍后|一会儿?|待会儿?|等下|[帮给][你您])*(?:看|查|找|搜|确认|处理|弄|问|办|核实|整理|改|写|翻|分析|告诉|回复)|^稍等|^等我|^等一?下|^(?:let me (?!know)|i['’]ll |i will |i am |i['’]m |looking|checking|working on|one moment|give me )/i
@@ -34,4 +37,21 @@ export function findResults(tasks: readonly PassedTask[], chats: readonly CallCh
     if (working || !settled || !last || last.replyTo || about.length === 0 || about.some(({ message }) => message!.seq > (last.seq ?? 0))) return quoted
     return [...quoted, { id: last.id, text: text(last), tasks: about.map(({ id }) => id) }]
   })
+}
+
+/** How far the bots are with what they were given. A bot has begun when it starts to work after that or writes about it, and only then. `settled` as above. The same array when nothing is new. */
+export function followTasks(tasks: readonly PassedTask[], chats: readonly CallChat[], bots: BotStates | null, settled: boolean): readonly PassedTask[] {
+  const next = tasks.map((task) => {
+    if (task.done) return task
+    const { message: sent, bot } = task
+    const chat = chats.find((one) => one.bot === bot.id)
+    const state = bots?.get(bot.id)
+    const working = state?.working ?? chat?.working ?? false
+    const busy = Boolean(task.busy) && working
+    const wrote = sent && chat?.messages.some(({ authorId, replyTo, seq = 0 }) => authorId === bot.id && (replyTo ? replyTo.id === sent.id : !busy && seq > sent.seq))
+    const begun = Boolean(task.begun || wrote || (working && !busy))
+    const stage: CallStage | undefined = !state ? undefined : !state.online ? "away" : !begun ? busy ? "busy" : "waiting" : working || !settled ? "begun" : "stopped"
+    return stage === task.stage && busy === Boolean(task.busy) && begun === Boolean(task.begun) ? task : { ...task, stage, busy, begun }
+  })
+  return next.every((task, index) => task === tasks[index]) ? tasks : next
 }

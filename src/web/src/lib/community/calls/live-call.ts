@@ -1,10 +1,10 @@
-import { CALL_MAX_TASKS, unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
+import { CALL_MAX_BOTS, CALL_MAX_TASKS, unpackCallSound, type CallClientMessage, type CallServerMessage } from "@alook/shared/call-live"
 import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, CALL_RECORD_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { pointsBack } from "@alook/shared/call-order"
 import { speechLanguage, type CallLanguage } from "@alook/shared/call-text"
 import type { CallAudio, CallAudioEvents } from "./call-audio"
 import { CallLines, type CallLine } from "./call-lines"
-import type { CallResult } from "./call-results"
+import { followTasks, type BotStates, type CallChat, type CallResult } from "./call-results"
 import { initialCallState, type CallState, type PassedTask } from "./call-session"
 import type { CallSpeech, CallSpeechEvents } from "./call-speech"
 
@@ -22,6 +22,8 @@ const READY_LIMIT_MS = 15_000
 export type CallRequest = {
   /** The one from which the view was kept. */
   id?: string
+  /** What this is the same as, with the same view, and who had it. */
+  instead?: { id: string; name: string }
   /** Null for the bot of this call. */
   bot: string | null
   text: string
@@ -49,6 +51,8 @@ type LiveCallOptions = {
   /** Keeps the view that belongs to what was just said. */
   look: (id: string | undefined) => void
   send: (request: CallRequest) => Promise<{ id: string; seq: number } | null>
+  /** Tells a bot that another one does it now. */
+  takeBack: (task: PassedTask, by: string) => void
   /** Keeps what was answered within the call in the chat. */
   record: (turns: CallTurn[], nonce: string) => Promise<boolean>
   view: () => string | null
@@ -86,6 +90,9 @@ export class LiveCall {
   private ready = false
   private shownView: string | null = null
   private watch: string | null = null
+  private bots: BotStates | null = null
+  /** What the server knows about the tasks. Null when it does not want to know. */
+  private progress: string | null = null
   private failures = 0
   private readyAt = 0
   private retry: ReturnType<typeof setTimeout> | undefined
@@ -155,6 +162,33 @@ export class LiveCall {
       })
     }
     if (this.ready) this.tell(this.untold.slice(known))
+  }
+
+  /** Watches how far the bots are. */
+  follow(chats: readonly CallChat[], bots: BotStates | null, settled: boolean) {
+    if (this.ended) return
+    this.bots = bots
+    const { tasks } = this.state
+    const next = tasks && followTasks(tasks, chats, bots, settled)
+    if (next !== tasks) this.update({ tasks: next })
+    this.reportProgress()
+  }
+
+  private openTasks() {
+    return (this.state.tasks ?? []).filter(({ done }) => !done).slice(-CALL_MAX_TASKS)
+  }
+
+  private reportProgress() {
+    if (!this.ready || this.progress === null) return
+    const message = {
+      type: "progress" as const,
+      tasks: this.openTasks().flatMap(({ id, stage }) => stage ? [{ id, stage }] : []),
+      away: [...this.bots ?? []].flatMap(([id, { online }]) => online ? [] : [id]).slice(0, CALL_MAX_BOTS),
+    }
+    const progress = JSON.stringify(message)
+    if (progress === this.progress) return
+    this.progress = progress
+    this.post(message)
   }
 
   private keep({ text, tasks }: CallResult) {
@@ -242,9 +276,9 @@ export class LiveCall {
         if (this.socket === socket) this.lost()
       }
       const start = () => {
-        const open = (this.state.tasks ?? []).filter(({ done }) => !done).slice(-CALL_MAX_TASKS)
-          .map(({ id, text, bot, since, quiet }) => ({ id, text, bot: bot.id, seconds: this.state.seconds - since, ...(quiet ? { quiet } : {}) }))
-        this.post({ type: "start", language: this.options.language, history: this.history, passes: true, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(this.watch ? { watch: this.watch } : {}), ...(open.length > 0 ? { open } : {}) })
+        const open = this.openTasks()
+          .map(({ id, text, bot, since, quiet, stage }) => ({ id, text, bot: bot.id, seconds: this.state.seconds - since, ...(quiet ? { quiet } : {}), ...(stage ? { stage } : {}) }))
+        this.post({ type: "start", language: this.options.language, history: this.history, passes: true, states: true, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(this.watch ? { watch: this.watch } : {}), ...(open.length > 0 ? { open } : {}) })
       }
       if (socket.readyState === WebSocket.OPEN) start()
       else socket.onopen = start
@@ -299,6 +333,8 @@ export class LiveCall {
         this.update({ duplex: message.duplex, direct: !message.passes, tasks: message.passes ? this.state.tasks ?? [] : null })
         this.updatePhase()
         this.showView(this.options.view())
+        this.progress = message.states ? "" : null
+        this.reportProgress()
         this.tell(this.untold)
         break
       case "hearing":
@@ -375,18 +411,26 @@ export class LiveCall {
     }
   }
 
-  private passOn({ task: id, bot = this.options.bot, text, words, quick }: Extract<CallServerMessage, { type: "passed" }>) {
+  private passOn({ task: id, bot = this.options.bot, text, words, quick, instead }: Extract<CallServerMessage, { type: "passed" }>) {
     this.unrecorded.push(...this.own.splice(0))
-    // The bot of the call has the record of it, and the chat with that one is not for others.
-    const before = bot.id !== this.options.bot.id && pointsBack(text, bot)
-      ? this.history.filter((turn) => !this.options.history.includes(turn)).slice(-TURNS_BEFORE) : []
+    const taken = this.state.tasks?.find((task) => task.id === instead)
+    if (taken) {
+      this.changeTasks([taken.id], { quiet: true, done: true })
+      this.options.takeBack(taken, bot.name)
+    }
+    const before = taken ? taken.before : this.history.filter((turn) => !this.options.history.includes(turn)).slice(-TURNS_BEFORE)
+    const asked = taken ? taken.words : words
     this.remember("user", words ?? text)
     this.remember("assistant", quick)
     if (bot.id !== this.options.bot.id) this.unrecorded.push({ role: "user", text: words ?? text })
-    const task: PassedTask = { id, bot, text, since: this.state.seconds }
+    const task: PassedTask = { id, bot, text, since: this.state.seconds, words: asked, before, busy: this.bots?.get(bot.id)?.working }
     // The finished ones stay for a while, because a bot may add something to them.
     this.update({ waiting: false, tasks: [...this.state.tasks ?? [], task].slice(-2 * CALL_MAX_TASKS) })
-    void this.saveRecord().then(() => this.options.send({ id, bot: bot.id, text, words, quick, ...(before.length > 0 && { before }), task: true })).then((message) => {
+    void this.saveRecord().then(() => this.options.send({
+      id, bot: bot.id, text, words: asked, quick, task: true,
+      // The bot of the call has the record of it, and the chat with that one is not for others.
+      ...(bot.id !== this.options.bot.id && before?.length && pointsBack(text, bot) && { before }), ...(taken && { instead: { id: taken.id, name: taken.bot.name } }),
+    })).then((message) => {
       if (message) return this.changeTasks([id], { message })
       if (this.state.said === (words ?? text)) this.update({ sendFailed: true })
       this.receive([{ id: `unsent-${id}`, text: this.options.notSent, tasks: [id] }])

@@ -9,17 +9,21 @@ import { postCallRecord } from "@/lib/community/calls/call-record"
 import { createCallSpeech } from "@/lib/community/calls/call-speech"
 import { openCallAudio } from "@/lib/community/calls/call-audio"
 import { openCallConnection } from "@/lib/community/calls/call-connection"
-import { findResults, type CallChat } from "@/lib/community/calls/call-results"
+import { findResults, type BotStates, type CallChat } from "@/lib/community/calls/call-results"
 import { CallSession, initialCallState, type PassedTask } from "@/lib/community/calls/call-session"
 import { LiveCall, type CallRequest } from "@/lib/community/calls/live-call"
 import type { SendAttachment } from "@/lib/community/models/message"
 import { ApiError } from "@/lib/errors"
 import { useI18n } from "@/lib/i18n"
 import { useLatestRef } from "../use-latest-ref"
+import { useOwnBotStates } from "./use-bot-clones"
 
 export type BotCallReply = { id: string; text: string }
 
 const getIdle = () => initialCallState
+function keepLast(all: Map<string, unknown>) {
+  for (const old of [...all.keys()].slice(0, -CALL_MAX_TASKS)) all.delete(old)
+}
 /** Not set up on this server, not this person's bot, or signed out: asking again changes nothing. */
 const isFinal = (error: unknown) => error instanceof ApiError && [401, 404, 501].includes(error.status)
 const subscribeIdle = () => () => {}
@@ -27,8 +31,8 @@ const subscribeIdle = () => () => {}
 const SETTLED_MS = 3_000
 
 /** What the bots found out, for the talk to tell. */
-function useCallResults(tasks: PassedTask[] | null, chats: readonly CallChat[], needsChat: string) {
-  const now = chats.map(({ bot, messages, working }) => `${bot} ${messages.at(-1)?.id} ${working}`).join()
+function useCallResults(tasks: readonly PassedTask[] | null, chats: readonly CallChat[], bots: BotStates | null, needsChat: string) {
+  const now = chats.map(({ bot, messages, working }) => `${bot} ${messages.at(-1)?.id} ${working} ${bots?.get(bot)?.working}`).join()
   const [settled, setSettled] = useState("")
   // Also when all is done, because a bot may add something.
   const waits = Boolean(tasks?.length)
@@ -37,7 +41,8 @@ function useCallResults(tasks: PassedTask[] | null, chats: readonly CallChat[], 
     const timer = setTimeout(() => setSettled(now), SETTLED_MS)
     return () => clearTimeout(timer)
   }, [now, waits])
-  return useMemo(() => tasks && findResults(tasks, chats, settled === now, needsChat), [chats, needsChat, now, settled, tasks])
+  const isSettled = settled === now
+  return { isSettled, results: useMemo(() => tasks && findResults(tasks, chats, isSettled, needsChat), [chats, isSettled, needsChat, tasks]) }
 }
 
 export function useBotCall({ botUserId, botName, history, replies, chats, waitingForCamera, capture, recentFrames, view, subscribeView, sendMessage }: {
@@ -65,15 +70,20 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
 
   /** The view at the moment of each request that is still being thought about. */
   const looked = useRef(new Map<string, Promise<SendAttachment | null>>())
+  /** The view that went to a bot, in case another one has to take over. */
+  const shown = useRef(new Map<string, File | null>())
 
-  const send = useLatestRef(async ({ id = "", bot, text, words, quick, cut, before, task }: CallRequest) => {
+  const send = useLatestRef(async ({ id = "", instead, bot, text, words, quick, cut, before, task }: CallRequest) => {
     const to = bot ?? botUserId
     // A picture taken now would show something else than what was asked about.
-    const pending = looked.current.get(id) ?? (id ? null : capture())
+    const again = instead && shown.current.get(instead.id)
+    const pending = again ? { file: again } : looked.current.get(id) ?? (id ? null : capture())
     looked.current.delete(id)
     const picture = await pending
+    if (task) keepLast(shown.current.set(id, picture?.file ?? null))
     const known = introduced.current.get(to)
     const lines = [`🎙️ ${text}`]
+    if (instead) lines.push(t("call.insteadNote", { name: instead.name }))
     if (words && words !== text) lines.push(t("call.wordsNote", { words }))
     if (before) lines.push(t("call.beforeNote", { said: before.map(({ role, text: said }) => t(role === "user" ? "call.beforeMe" : "call.beforeAlook", { said: said.replace(/\s+/g, " ") })).join(" / ") }))
     if (task) {
@@ -103,10 +113,10 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
       throw error
     }
   })
+  const sendLatest = useLatestRef(sendMessage)
   const before = useLatestRef(history)
   const look = useLatestRef((id = "") => {
-    looked.current.set(id, capture())
-    for (const old of [...looked.current.keys()].slice(0, -CALL_MAX_TASKS)) looked.current.delete(old)
+    keepLast(looked.current.set(id, capture()))
   })
   const allReplies = useLatestRef(replies)
   const name = useLatestRef(botName)
@@ -129,6 +139,7 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
       look: (id) => { look.current(id) },
       view: () => seen.current(),
       send: (request) => send.current(request),
+      takeBack: ({ bot, text }, by) => { void sendLatest.current(bot.id, t("call.takenBack", { text, name: by }), undefined) },
       record: (turns, nonce) => postCallRecord({ botUserId, language, turns, nonce }, { authenticationAccount: account }),
       onUnavailable: (soFar) => {
         if (ended) return
@@ -162,7 +173,7 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
       document.removeEventListener("visibilitychange", onVisibility)
       call.end()
     }
-  }, [account, allReplies, askQuickly, before, botUserId, locale, look, name, seen, send, subscribeView, t, waitingForCamera])
+  }, [account, allReplies, askQuickly, before, botUserId, locale, look, name, seen, send, sendLatest, subscribeView, t, waitingForCamera])
 
   useEffect(() => {
     let lock: WakeLockSentinel | undefined
@@ -175,15 +186,18 @@ export function useBotCall({ botUserId, botName, history, replies, chats, waitin
   }, [])
 
   const state = useSyncExternalStore(session?.subscribe ?? subscribeIdle, session?.getState ?? getIdle, getIdle)
-  const results = useCallResults(state.tasks, chats, t("call.needsChat"))
+  const bots = useOwnBotStates()
+  const { results, isSettled } = useCallResults(state.tasks, chats, bots, t("call.needsChat"))
   const connected = state.phase !== "connecting"
   useEffect(() => {
     // Which of the two counts is known once the call is there.
     if (results) session?.receive(results)
     else if (connected) session?.receive(replies)
-  }, [connected, replies, results, session])
+    if (session instanceof LiveCall) session.follow(chats, bots, isSettled)
+  }, [bots, chats, connected, isSettled, replies, results, session])
   return {
     state,
+    isAway: bots?.get(botUserId)?.online === false,
     setMuted: useCallback((muted: boolean) => session?.setMuted(muted), [session]),
     interrupt: useCallback(() => session?.interrupt(), [session]),
     say: useCallback((text: string) => session?.say(text), [session]),
