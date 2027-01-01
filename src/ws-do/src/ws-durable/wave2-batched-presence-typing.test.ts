@@ -119,7 +119,7 @@ describe("Wave 2 batched machine-presence & DM typing-fanout against migrated SQ
     })
     const { context } = makeContext(stubFetch)
 
-    const ok = await renewMachineBotsPresence(context, "mach_1")
+    const ok = await renewMachineBotsPresence(context, "mach_1", [{ id: "claude", status: "healthy" }])
     expect(ok).toBe(true)
     expect(stubFetch).toHaveBeenCalledTimes(2)
     expect(sentPayloads).toEqual(
@@ -134,7 +134,7 @@ describe("Wave 2 batched machine-presence & DM typing-fanout against migrated SQ
       throw new Error("room unavailable")
     })
     const { context: failCtx } = makeContext(failingFetch)
-    expect(await renewMachineBotsPresence(failCtx, "mach_1")).toBe(false)
+    expect(await renewMachineBotsPresence(failCtx, "mach_1", [{ id: "claude", status: "healthy" }])).toBe(false)
   })
 
   it("handleClientTypingStart uses checkFriendshipRelationsBatch on 1:1 DM for accepted, blocked, and unfriended peers", async () => {

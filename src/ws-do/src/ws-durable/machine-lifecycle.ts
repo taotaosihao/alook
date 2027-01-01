@@ -406,13 +406,13 @@ export async function handleMachineAlarm(context: WsDurableContext): Promise<voi
               machineId: identity.machineId,
               status: "online",
               lastSeenAt: heartbeat.machine.lastSeenAt ?? new Date().toISOString(),
-            }).catch(() => { })
+            }, true, undefined, heartbeat.machine.availableRuntimes).catch(() => { })
             stampPresenceRenewedAt()
           } else if (
             machine.presenceRenewedAt === undefined ||
             now - machine.presenceRenewedAt >= BOT_PRESENCE_RENEW_INTERVAL_MS
           ) {
-            const renewed = await renewMachineBotsPresence(context, identity.machineId)
+            const renewed = await renewMachineBotsPresence(context, identity.machineId, heartbeat.machine.availableRuntimes)
             if (renewed) stampPresenceRenewedAt()
           }
         } catch (err) {

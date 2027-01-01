@@ -1,5 +1,5 @@
 import { createDb, queries, withD1Retry } from "@alook/shared/db"
-import { WS_EVENTS, validateCommunityWsEvent, type CommunityMachineStatus, type CommunityMachineUpdated } from "@alook/shared"
+import { WS_EVENTS, hasHealthyRuntime, validateCommunityWsEvent, type CommunityMachineRuntime, type CommunityMachineStatus, type CommunityMachineUpdated } from "@alook/shared"
 import { logCommunityBrowserEventRejected } from "../community-browser-event-ingress"
 import { settleInBatches } from "../settle-in-batches"
 import type { WsDurableContext } from "./internal"
@@ -78,11 +78,39 @@ async function publishMultiBotPresence(
   await Promise.allSettled([serverFanout, directPeerFanout])
 }
 
+async function publishBotsPresence(context: WsDurableContext, botIds: readonly string[], online: boolean): Promise<void> {
+  if (botIds.length === 0) return
+  if (botIds.length === 1) await broadcastPresence(context, botIds[0]!, online)
+  else await publishMultiBotPresence(context, botIds, online)
+}
+
+/**
+ * For a machine that stays connected while its runtimes come and go, as on a phone.
+ * `reported` is what this connection said last. The stored list may already be newer than what people were told.
+ */
+export async function publishRuntimeChange(
+  context: WsDurableContext,
+  bots: ReadonlyArray<{ id: string; runtime: string }>,
+  before: readonly CommunityMachineRuntime[],
+  now: readonly CommunityMachineRuntime[],
+  reported?: readonly string[],
+): Promise<void> {
+  const changed = (online: boolean) => bots.filter(({ runtime }) => hasHealthyRuntime(now, runtime) === online
+    && (hasHealthyRuntime(before, runtime) !== online || (reported !== undefined && reported.includes(runtime) !== online))).map(({ id }) => id)
+  try {
+    await publishBotsPresence(context, changed(false), false)
+    await publishBotsPresence(context, changed(true), true)
+  } catch (err) {
+    context.log.error("machine presence fan-out failed", { err: String(err) })
+  }
+}
+
 export async function publishMachinePresence(
   context: WsDurableContext, userId: string,
   payload: CommunityMachineStatus | CommunityMachineUpdated,
   machineOnlineTransition = false,
-  prefetchedBots?: ReadonlyArray<{ id: string }>,
+  prefetchedBots?: ReadonlyArray<{ id: string; runtime: string }>,
+  runtimes: readonly CommunityMachineRuntime[] = [],
 ): Promise<void> {
   // Presence effects require the same admitted event as private owner delivery.
   const normalized = validateCommunityWsEvent(payload)
@@ -107,12 +135,8 @@ export async function publishMachinePresence(
   }
   try {
     const bots = prefetchedBots ?? await queries.communityBot.listBotsForMachine(createDb(context.env.DB), status.machineId)
-    if (bots.length === 0) return
-    if (bots.length === 1) {
-      await broadcastPresence(context, bots[0]!.id, status.online)
-      return
-    }
-    await publishMultiBotPresence(context, bots.map((bot) => bot.id), status.online)
+    const affected = status.online ? bots.filter(({ runtime }) => hasHealthyRuntime(runtimes, runtime)) : bots
+    await publishBotsPresence(context, affected.map(({ id }) => id), status.online)
   } catch (err) {
     context.log.error("machine presence fan-out failed", { err: String(err), userId })
   }
@@ -121,10 +145,11 @@ export async function publishMachinePresence(
 export async function renewMachineBotsPresence(
   context: WsDurableContext,
   machineId: string,
+  runtimes: readonly CommunityMachineRuntime[],
 ): Promise<boolean> {
   try {
     const db = createDb(context.env.DB)
-    const bots = await queries.communityBot.listBotsForMachine(db, machineId)
+    const bots = (await queries.communityBot.listBotsForMachine(db, machineId)).filter(({ runtime }) => hasHealthyRuntime(runtimes, runtime))
     if (bots.length === 0) return true
 
     let allOk = true

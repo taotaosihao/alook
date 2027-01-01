@@ -57,9 +57,8 @@ import { modelObservationAfterConfigChange } from "./bot-model-observation";
 import { channelReadableSql } from "./channel";
 import { dmPeerReadableSql } from "./dm";
 import { CHANNEL_TRAITS, reachIsParticipantSet } from "../../../lib/community-roles";
-
 import { selectOwnerScopedBotIds } from "./bot-remote";
-
+import { botRuntimeReady } from "./runtime-ready";
 export { recordBotModelObservation } from "./bot-model-observation";
 export {
   findUnownedMachineId, getMachineForOwner,
@@ -141,6 +140,7 @@ export async function listBotsForOwner(db: Database, ownerId: string): Promise<A
       isActive: communityBotBinding.isActive,
       allowRemoteMachines: communityBotBinding.allowRemoteMachines,
       machineStatus: communityMachine.status,
+      runtimeReady: botRuntimeReady,
       tokenUsageTimeZone: communityMachine.timeZone,
       modelObservation: communityBotBinding.modelObservation,
     })
@@ -167,7 +167,7 @@ export async function listBotsForOwner(db: Database, ownerId: string): Promise<A
       ...normalizeRuntimeConfigFields(r),
       isActive: r.isActive,
       allowRemoteMachines: r.allowRemoteMachines ?? true,
-      presence: r.isActive && isPresenceOnline(r.machineStatus) ? "online" : "offline",
+      presence: r.isActive && isPresenceOnline(r.machineStatus) && r.runtimeReady ? "online" : "offline",
       statusEmoji: r.statusEmoji ?? null,
       statusText: r.statusText ? r.statusText : null,
       tokenUsageTimeZone: r.tokenUsageTimeZone ?? null,

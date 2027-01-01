@@ -2,6 +2,7 @@ import { BUSINESS_SCHEMA_VERSION, type ProviderQuotaSnapshot } from "@alook/shar
 import { DatabaseSync } from "node:sqlite"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  CLAUDE,
   cleanupHarness,
   createConnectedMachineDO,
   createMachineSocket,
@@ -720,13 +721,13 @@ describe("WebSocketDurableObject", () => {
       ["0.1.63", "0.1.63", true],
     ] as const)("publishes one full online machine on ready %s to %s, owner failure=%s", async (priorDaemonVersion, daemonVersion, ownerFailure) => {
       const { durable, storage, getWebSockets, ws } = createConnectedMachineDO()
-      const machine = { id: "cm_1", hostname: "host", daemonVersion, availableRuntimes: [], status: "online", lastSeenAt: "2026-11-02T00:00:00.000Z" }
+      const machine = { id: "cm_1", hostname: "host", daemonVersion, availableRuntimes: CLAUDE, status: "online", lastSeenAt: "2026-11-02T00:00:00.000Z" }
       mockUpsertMachineByMachineId.mockResolvedValue(makeMachineTransition({ machine, priorDaemonVersion, priorStatus: "offline" }))
-      mockListBotsForMachine.mockResolvedValue([{ id: "bot-1", name: "Bot", discriminator: "0001", description: "" }])
+      mockListBotsForMachine.mockResolvedValue([{ id: "bot-1", name: "Bot", discriminator: "0001", description: "", runtime: "claude" }])
       mockGetFriendUserIds.mockResolvedValue(["viewer-1"])
       if (ownerFailure) mockStubFetch.mockRejectedValueOnce(new Error("owner unavailable"))
 
-      const frame = makeReadyFrame({ daemonVersion })
+      const frame = makeReadyFrame({ daemonVersion, runtimeReport: CLAUDE })
       await sendWsJson(durable, ws, frame)
       const bodies = await readStubFetchBodies<{ type?: string; op?: string; machine?: { id: string; status: string; daemonVersion: string }; userId?: string; online?: boolean }>()
       expect(bodies.filter((b) => b.type?.startsWith("community:machine."))).toEqual([
@@ -745,7 +746,7 @@ describe("WebSocketDurableObject", () => {
 
       mockStubFetch.mockClear()
       mockListBotsForMachine.mockClear()
-      mockUpsertMachineByMachineId.mockResolvedValue(makeMachineTransition({ machine, priorDaemonVersion: daemonVersion, priorStatus: "online" }))
+      mockUpsertMachineByMachineId.mockResolvedValue(makeMachineTransition({ machine, priorAvailableRuntimes: CLAUDE, priorDaemonVersion: daemonVersion, priorStatus: "online" }))
       const secondWs = createMachineSocket()
       getWebSockets.mockReturnValue([secondWs])
       await sendWsJson(durable, secondWs, frame)
@@ -784,11 +785,12 @@ describe("WebSocketDurableObject", () => {
       // Custom-status bots are skipped by reconcileBotActivityFromRunningAgents -> activityChanges is []
       mockReconcileBotActivityFromRunningAgents.mockResolvedValue([])
       mockListBotsForMachine.mockResolvedValue([
-        { id: "bot-custom-status", name: "CustomBot", discriminator: "0001", description: "" },
-        { id: "bot-running", name: "RunBot", discriminator: "0002", description: "" },
+        { id: "bot-custom-status", name: "CustomBot", discriminator: "0001", description: "", runtime: "claude" },
+        { id: "bot-running", name: "RunBot", discriminator: "0002", description: "", runtime: "claude" },
+        { id: "bot-other", name: "OtherBot", discriminator: "0003", description: "", runtime: "codex" },
       ])
 
-      await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-running"], daemonVersion: "0.1.63" }))
+      await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-running", "bot-other"], daemonVersion: "0.1.63", runtimeReport: [...CLAUDE, { id: "codex", status: "unhealthy" }] }))
 
       expect(await readStubFetchBodies("/owned-bot-runtime")).toEqual([{
         op: "replace_machine",
@@ -796,8 +798,40 @@ describe("WebSocketDurableObject", () => {
         bots: [
           { botId: "bot-custom-status", online: true, state: "idle", preserveExistingClones: false, preserveOnlineState: false },
           { botId: "bot-running", online: true, state: "working", preserveExistingClones: true, preserveOnlineState: true },
+          { botId: "bot-other", online: false, state: "offline", preserveExistingClones: false, preserveOnlineState: false },
         ],
       }])
+    })
+
+    it("tells people when the runtime of a bot goes away and comes back while its machine stays connected", async () => {
+      const { durable, ws } = createConnectedMachineDO()
+      mockListBotsForMachine.mockResolvedValue([
+        { id: "bot-1", name: "Bot", discriminator: "0001", description: "", runtime: "claude" },
+        { id: "bot-2", name: "Bot", discriminator: "0002", description: "", runtime: "codex" },
+      ])
+      mockGetFriendUserIds.mockResolvedValue(["viewer-1"])
+      const report = async (before: { id: string; status: string }[], runtimeReport: { id: string; status: string }[]) => {
+        mockStubFetch.mockClear()
+        mockUpsertMachineByMachineId.mockResolvedValue(makeMachineTransition({ machine: { availableRuntimes: runtimeReport }, priorAvailableRuntimes: before, priorDaemonVersion: "", priorStatus: "online" }))
+        await sendWsJson(durable, ws, makeReadyFrame({ runtimeReport }))
+        const bodies = await readStubFetchBodies<{ type?: string; op?: string; userId?: string; online?: boolean; bots?: { botId: string; online: boolean }[] }>()
+        return {
+          told: bodies.filter(({ type }) => type === "community:presence.update").map(({ userId, online }) => [userId, online]),
+          owner: bodies.flatMap(({ op, bots }) => op === "replace_machine" ? bots! : []).filter(({ online }) => online).map(({ botId }) => botId),
+        }
+      }
+      const codex = { id: "codex", status: "healthy" }
+      const broken = { id: "codex", status: "unhealthy" }
+      const both = [...CLAUDE, codex]
+
+      expect(await report(both, [])).toEqual({ told: expect.arrayContaining([["bot-1", false], ["bot-2", false]]), owner: [] })
+      expect(ws._attachment).toMatchObject({ healthyRuntimes: [] })
+      expect(await report([], [])).toEqual({ told: [], owner: [] })
+      expect(await report([], [...CLAUDE, broken])).toEqual({ told: [["bot-1", true]], owner: ["bot-1"] })
+      expect(ws._attachment).toMatchObject({ healthyRuntimes: ["claude"] })
+      // The models of a runtime are saved apart from this report, so what is stored can be ahead of what people were told.
+      expect(await report(both, both)).toEqual({ told: [["bot-2", true]], owner: ["bot-1", "bot-2"] })
+      expect(await report(both, [codex, ...CLAUDE])).toEqual({ told: [], owner: ["bot-1", "bot-2"] })
     })
 
     it("aborts replace_machine without overwriting offline_machine when machine disconnects while listBotsForMachine is in flight", async () => {
@@ -956,8 +990,8 @@ describe("WebSocketDurableObject", () => {
           priorStatus: "online",
         }))
         mockListBotsForMachine.mockResolvedValue([
-          { id: "bot-idle", name: "IdleBot", discriminator: "0001", description: "" },
-          { id: "bot-working", name: "WorkBot", discriminator: "0002", description: "" },
+          { id: "bot-idle", name: "IdleBot", discriminator: "0001", description: "", runtime: "claude" },
+          { id: "bot-working", name: "WorkBot", discriminator: "0002", description: "", runtime: "claude" },
         ])
         mockGetBotBinding.mockResolvedValue({ machineId: "cm_1", runtime: "claude", isActive: true } as any)
         mockGetProfile.mockResolvedValue({ statusEmoji: "💤", statusText: "Idle" })
@@ -985,12 +1019,12 @@ describe("WebSocketDurableObject", () => {
         expect(userContext.ownedBotRuntime.byBotId.get("bot-working")).toMatchObject({ online: true, state: "working", clones: [expectedSanitizedClone] })
 
         // 2. Old-daemon quota-resend ready still includes idle resident bot-idle in runningAgents -> MUST stay idle!
-        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-idle", "bot-working"], daemonVersion: "0.1.78" }))
+        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-idle", "bot-working"], daemonVersion: "0.1.78", runtimeReport: CLAUDE }))
         expect(userContext.ownedBotRuntime.byBotId.get("bot-idle")).toMatchObject({ online: true, state: "idle", clones: [] })
         expect(userContext.ownedBotRuntime.byBotId.get("bot-working")).toMatchObject({ online: true, state: "working", clones: [expectedSanitizedClone] })
 
         // 3. New-daemon quota-resend ready lists only genuinely working bot-working -> bot-idle stays idle, bot-working stays working!
-        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-working"], daemonVersion: "0.1.79" }))
+        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-working"], daemonVersion: "0.1.79", runtimeReport: CLAUDE }))
         expect(userContext.ownedBotRuntime.byBotId.get("bot-idle")).toMatchObject({ online: true, state: "idle", clones: [] })
         expect(userContext.ownedBotRuntime.byBotId.get("bot-working")).toMatchObject({ online: true, state: "working", clones: [expectedSanitizedClone] })
 
@@ -1002,7 +1036,7 @@ describe("WebSocketDurableObject", () => {
         }))
         expect(offlineResp.status).toBe(200)
         expect(userContext.ownedBotRuntime.byBotId.get("bot-working")).toMatchObject({ online: false, state: "offline", clones: [] })
-        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-working"], daemonVersion: "0.1.79" }))
+        await sendWsJson(durable, ws, makeReadyFrame({ runningAgents: ["bot-working"], daemonVersion: "0.1.79", runtimeReport: CLAUDE }))
         expect(userContext.ownedBotRuntime.byBotId.get("bot-idle")).toMatchObject({ online: true, state: "idle", clones: [] })
         expect(userContext.ownedBotRuntime.byBotId.get("bot-working")).toMatchObject({ online: true, state: "working", clones: [] })
       } finally {

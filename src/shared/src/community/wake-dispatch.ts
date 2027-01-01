@@ -89,10 +89,12 @@ export interface WakePayload {
  *
  * Error contract (load-bearing for the queue consumer's retry semantics):
  * - `{ attempted: true }` — at least one live doName's DO attempted the command
- *   on an authenticated daemon WebSocket. This is not a daemon receipt.
+ *   on an authenticated daemon WebSocket whose machine lists the bot's runtime
+ *   as healthy. This is not a daemon receipt.
  * - `{ attempted: false }` — the ws-do route responded 200 with `{ attempted: 0 }`:
- *   no active credential for this machine, or a live credential but no open
- *   WS (daemon offline). This is a known-permanent state for this attempt —
+ *   no active credential for this machine, a live credential but no open
+ *   WS (daemon offline), or a connected machine without the bot's runtime.
+ *   This is a known-permanent state for this attempt —
  *   the consumer must `ack()`, not `retry()`. Daemon reconnect warmup
  *   recovers on its own.
  * - throws — the ws-do route (or the service-binding fetch itself) returned

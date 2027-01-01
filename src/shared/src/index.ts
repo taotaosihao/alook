@@ -548,7 +548,7 @@ export {
   utcDayKey,
   utcDayKeyDaysAgo,
 } from "./lib/day-key";
-export { isPresenceOnline, isPresenceOffline } from "./lib/status";
+export { hasHealthyRuntime, isPresenceOnline, isPresenceOffline } from "./lib/status";
 export { isUniqueConstraintError } from "./lib/db-errors";
 export * from "./lib/native-oauth-contract";
 export * from "./lib/safe-redirect";

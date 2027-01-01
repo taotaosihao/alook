@@ -96,9 +96,9 @@ describe("bot typing & running SSOT SQLite queries (real migrations)", () => {
           ('bot_on_run', 'OnRun', '2001', 'onrun@test.local', 1, 1, 'owner_1', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z'),
           ('bot_on_idle', 'OnIdle', '2002', 'onidle@test.local', 1, 1, 'owner_1', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z'),
           ('bot_off_run', 'OffRun', '2003', 'offrun@test.local', 1, 1, 'owner_2', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z');
-        INSERT INTO community_machine (id, user_id, hostname, display_name, status, created_at, updated_at) VALUES
-          ('m_on', 'owner_1', 'h1', 'h1', 'online', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z'),
-          ('m_off', 'owner_2', 'h2', 'h2', 'offline', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z');
+        INSERT INTO community_machine (id, user_id, hostname, display_name, status, available_runtimes, created_at, updated_at) VALUES
+          ('m_on', 'owner_1', 'h1', 'h1', 'online', '[{"id":"codex","status":"healthy"}]', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z'),
+          ('m_off', 'owner_2', 'h2', 'h2', 'offline', '[{"id":"codex","status":"healthy"}]', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z');
         INSERT INTO community_bot_binding (user_id, machine_id, runtime, is_active, created_at) VALUES
           ('bot_on_run', 'm_on', 'codex', 1, '2026-12-11T00:00:00Z'),
           ('bot_on_idle', 'm_on', 'codex', 1, '2026-12-11T00:00:00Z'),
@@ -144,6 +144,12 @@ describe("bot typing & running SSOT SQLite queries (real migrations)", () => {
       const runBot = ownedBots.find((b) => b.id === "bot_on_run");
       expect(runBot?.statusEmoji).toBe(RUNNING_PRESETS[0]!.emoji);
       expect(runBot?.statusText).toBe(RUNNING_PRESETS[0]!.text);
+
+      // The machine stays connected, but the runtime of its bots is gone.
+      sqlite.exec(`UPDATE community_machine SET available_runtimes = '[]' WHERE id = 'm_on';`);
+      expect((await machineQueries.listServerBotPresenceAndStatuses(db, "srv_1"))).toMatchObject({ onlineBotUserIds: [], botStatuses: [] });
+      expect((await machineQueries.getBotPresenceStates(db, ["bot_on_run"])).onlineBotUserIds.size).toBe(0);
+      expect((await botQueries.listBotsForOwner(db, "owner_1")).map((b) => b.presence)).toEqual(["offline", "offline"]);
 
       // Deactivated owned bot still appears in listOwnedBotIds so direct snapshots can clear stale status.
       sqlite.exec(`

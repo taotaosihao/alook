@@ -60,6 +60,8 @@ export type ConnectionState =
     lastHeartbeatAckAt?: number
     pendingHeartbeatNonce?: string
     presenceRenewedAt?: number
+    /** What this connection can start, by its last report. Missing before that, and on connections from before this was kept. */
+    healthyRuntimes?: string[]
   }
 
 export type UserConnectionState = Extract<ConnectionState, { type: "user" }>

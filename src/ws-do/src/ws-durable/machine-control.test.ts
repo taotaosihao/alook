@@ -394,6 +394,21 @@ describe("WebSocketDurableObject", () => {
         expect(ws.send).toHaveBeenCalledWith(body)
       })
 
+      it("does not count a wake for a runtime that the machine lacks, but still passes it on", async () => {
+        const { durable, getWebSockets } = createDO()
+        const wake = (runtime: string) => ({ type: "agent:wake", agentId: "bot_1", config: { runtime }, unreadNotice: { kind: "unread_notice", channel: "/.dm/a", latestSeq: 1, channelId: "dm_1" } })
+        const post = async (path: string, body: unknown) => (await durable.fetch(new Request(`http://internal/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }))).json()
+        for (const [healthyRuntimes, attempted] of [[[], 0], [["codex"], 0], [["codex", "claude"], 1], [undefined, 1]] as const) {
+          const ws = createMachineSocket({ healthyRuntimes })
+          getWebSockets.mockReturnValue([ws])
+          expect(await post("forward-agent-wake", wake("claude"))).toEqual({ attempted, sent: attempted })
+          expect(await post("forward-agent-wake-batch", { commands: [wake("claude")] })).toEqual({ attempted, sent: attempted })
+          expect(ws.send).toHaveBeenCalledTimes(2)
+        }
+        getWebSockets.mockReturnValue([createMachineSocket({ healthyRuntimes: ["codex"] })])
+        expect(await post("forward-agent-wake-batch", { commands: [wake("claude"), wake("codex")] })).toEqual({ attempted: 1, sent: 1 })
+      })
+
       it("forwards each agent:wake command in /forward-agent-wake-batch on live daemon sockets and clears error overlay once", async () => {
         const { durable, getWebSockets, storage } = createDO()
         const daemonWs = createMachineSocket()

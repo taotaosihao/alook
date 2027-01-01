@@ -167,14 +167,14 @@ describe("bot runtime-config read projections", () => {
   }
 
   it("returns reasoning effort and revision when listing an owner's bots", async () => {
-    await expect(q.listBotsForOwner(makeOwnerListChain([{ ...storedBot, machineStatus: "online", statusEmoji: "⚡", statusText: "Working on it" }]), "owner_1")).resolves.toEqual([
+    await expect(q.listBotsForOwner(makeOwnerListChain([{ ...storedBot, machineStatus: "online", runtimeReady: true, statusEmoji: "⚡", statusText: "Working on it" }]), "owner_1")).resolves.toEqual([
       { ...storedBot, presence: "online", statusEmoji: "⚡", statusText: "Working on it", tokenUsageTimeZone: null },
     ])
   })
 
   it("projects inactive bots offline even while their bound machine is online", async () => {
     await expect(q.listBotsForOwner(makeOwnerListChain([
-      { ...storedBot, isActive: false, machineStatus: "online" },
+      { ...storedBot, isActive: false, machineStatus: "online", runtimeReady: true },
     ]), "owner_1")).resolves.toEqual([
       { ...storedBot, isActive: false, presence: "offline", statusEmoji: null, statusText: null, tokenUsageTimeZone: null },
     ])

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createMockWebSocket, type MockWebSocket } from "../__mocks__/cf"
 import { INTERNAL_USER_TARGET_HEADER } from "../internal-user-broadcast"
 import {
+  CLAUDE,
   CFResponse,
   cleanupHarness,
   createAuthUserSocket,
@@ -494,19 +495,19 @@ describe("WebSocketDurableObject", () => {
       status,
       lastSeenAt: "2026-01-01T00:00:00.000Z",
     })
-    const botOne = { id: "bot-1", name: "Bot One", discriminator: "0001", description: "" }
+    const botOne = { id: "bot-1", name: "Bot One", discriminator: "0001", description: "", runtime: "claude" }
 
     it("fans out community:presence.update(online: true) to every bot bound to the machine, beyond the owner notify", async () => {
       const { context, env } = createPresenceDomain()
       mockListBotsForMachine.mockResolvedValue([
         botOne,
-        { id: "bot-2", name: "Bot Two", discriminator: "0002", description: "" },
+        { id: "bot-2", name: "Bot Two", discriminator: "0002", description: "", runtime: "claude" },
       ])
       mockListServerIdsForUser.mockResolvedValue([])
       mockGetFriendUserIds.mockResolvedValue(["viewer-1"])
       mockStubFetch.mockClear()
 
-      await publishMachinePresence(context, "owner-1", machineStatus("online"))
+      await publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, CLAUDE)
 
       expect(mockListBotsForMachine).toHaveBeenCalledWith({}, "m1")
       expect(env.WS_DO.idFromName).toHaveBeenCalledWith("user:owner-1")
@@ -519,6 +520,19 @@ describe("WebSocketDurableObject", () => {
       expect(requests.filter((r) => r.rawBody.includes('"userId":"bot-2"') && r.rawBody.includes('"online":true'))).toHaveLength(1)
       expect(requests.every((r) => r.url === "http://internal/community-broadcast")).toBe(true)
       expect(requests.every((r) => !("contractVersion" in r.body))).toBe(true)
+    })
+
+    it("leaves out the bots whose runtime the connected machine does not have", async () => {
+      const { context } = createPresenceDomain()
+      mockListBotsForMachine.mockResolvedValue([botOne, { id: "bot-2", name: "Bot Two", discriminator: "0002", description: "", runtime: "codex" }])
+      mockListServerIdsForUser.mockResolvedValue([])
+      mockGetFriendUserIds.mockResolvedValue(["viewer-1"])
+      mockStubFetch.mockClear()
+
+      await publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, [...CLAUDE, { id: "codex", status: "unhealthy" }])
+
+      const told = (await readStubFetchCalls<{ userId?: string }>()).map(({ body }) => body.userId).filter(Boolean)
+      expect(told).toEqual(["bot-1"])
     })
 
     it("broadcasts online: false for every bound bot on a machine-offline transition", async () => {
@@ -539,7 +553,7 @@ describe("WebSocketDurableObject", () => {
       mockListBotsForMachine.mockResolvedValue([])
       mockStubFetch.mockClear()
 
-      await publishMachinePresence(context, "owner-1", machineStatus("online"))
+      await publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, CLAUDE)
 
       expect(mockStubFetch).toHaveBeenCalledTimes(1)
     })
@@ -599,7 +613,7 @@ describe("WebSocketDurableObject", () => {
       mockListServerIdsForUser.mockResolvedValue([])
       mockGetFriendUserIds.mockResolvedValue(["viewer-1"])
 
-      await expect(publishMachinePresence(context, "owner-1", machineStatus("online"))).resolves.toBeUndefined()
+      await expect(publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, CLAUDE)).resolves.toBeUndefined()
 
       // Owner notify was attempted (and failed) — bot fan-out still ran.
       expect(mockListBotsForMachine).toHaveBeenCalledWith({}, "m1")
@@ -611,15 +625,15 @@ describe("WebSocketDurableObject", () => {
       const { context } = createPresenceDomain()
       mockListBotsForMachine.mockResolvedValue([
         botOne,
-        { id: "bot-2", name: "Bot Two", discriminator: "0002", description: "" },
-        { id: "bot-3", name: "Bot Three", discriminator: "0003", description: "" },
+        { id: "bot-2", name: "Bot Two", discriminator: "0002", description: "", runtime: "claude" },
+        { id: "bot-3", name: "Bot Three", discriminator: "0003", description: "", runtime: "claude" },
       ])
       mockListServerIdsForUser.mockResolvedValue(["srv-1", "srv-2"])
       mockGetFriendUserIds.mockResolvedValue([])
       mockStubFetch.mockClear()
 
       // Online batch: 1 RPC per shared server
-      await publishMachinePresence(context, "owner-1", machineStatus("online"))
+      await publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, CLAUDE)
       let roomCalls = (await readStubFetchCalls<{ userId?: string; userIds?: string[]; online?: boolean }>())
         .filter((call) => call.url === "http://internal/room/presence-change")
       expect(roomCalls).toHaveLength(2)
@@ -656,7 +670,7 @@ describe("WebSocketDurableObject", () => {
       // listServerIdsForUsers failure logs a warning without throwing
       const warnSpy = vi.spyOn(context.log, "warn")
       mockListServerIdsForUser.mockRejectedValueOnce(new Error("D1 server lookup failed"))
-      await expect(publishMachinePresence(context, "owner-1", machineStatus("online"))).resolves.toBeUndefined()
+      await expect(publishMachinePresence(context, "owner-1", machineStatus("online"), true, undefined, CLAUDE)).resolves.toBeUndefined()
       expect(warnSpy).toHaveBeenCalledWith(
         "machine_presence_server_fanout_failed",
         expect.objectContaining({ botCount: 3, online: true }),

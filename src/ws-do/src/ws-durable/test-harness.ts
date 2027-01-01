@@ -146,7 +146,7 @@ export const mockListGroupDmPeerUserIds = vi.fn<(db: unknown, userId: string) =>
 export const mockIsBlocked = vi.fn()
 export const mockAreFriends = vi.fn()
 export const mockListMembers = vi.fn()
-export const mockListBotsForMachine = vi.fn<(db: unknown, machineId: string) => Promise<Array<{ id: string; name: string; discriminator: string; description: string }>>>().mockResolvedValue([])
+export const mockListBotsForMachine = vi.fn<(db: unknown, machineId: string) => Promise<Array<{ id: string; name: string; discriminator: string; description: string; runtime?: string }>>>().mockResolvedValue([])
 export const mockListActiveBotIdsForOwner = vi.fn<(db: unknown, ownerId: string) => Promise<string[]>>().mockResolvedValue([])
 export const mockIsBotOnline = vi.fn<(db: unknown, botUserId: string) => Promise<boolean>>().mockResolvedValue(false)
 export const mockGetBotPresenceStates = vi.fn<(db: unknown, userIds: string[]) => Promise<{ botUserIds: Set<string>; onlineBotUserIds: Set<string>; botStatuses: Array<{ userId: string; statusEmoji: string | null; statusText: string | null }> }>>().mockResolvedValue({ botUserIds: new Set(), onlineBotUserIds: new Set(), botStatuses: [] })
@@ -682,6 +682,9 @@ export function makeMachineTransition(
     ...rest,
   }
 }
+
+/** What a machine reports that can start the bots of these tests. */
+export const CLAUDE = [{ id: "claude", status: "healthy" as const }]
 
 export function makeReadyFrame(overrides: Record<string, unknown> = {}) {
   return {

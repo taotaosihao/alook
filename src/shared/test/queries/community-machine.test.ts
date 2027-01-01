@@ -191,7 +191,18 @@ describe("machine queries on migrated SQLite", () => {
     ]));
 
     await db.insert(communityBotBinding).values({ userId: "bot", machineId: "target", runtime: "codex-cli" }).run();
-    await expect(q.isBotOnline(db, "bot")).resolves.toBe(true);
+    for (const [availableRuntimes, online] of [
+      [[], false],
+      [[{ id: "claude", status: "healthy" }], false],
+      [[{ id: "codex-cli", status: "unhealthy" }], false],
+      [[{ id: "claude", status: "unhealthy" }, { id: "codex-cli", status: "healthy" }], true],
+      // What older machines had stored.
+      [[{ id: "codex-cli" }], true],
+      [["codex-cli"], true],
+    ] as const) {
+      await db.update(communityMachine).set({ availableRuntimes: availableRuntimes as never }).where(eq(communityMachine.id, "target")).run();
+      await expect(q.isBotOnline(db, "bot"), JSON.stringify(availableRuntimes)).resolves.toBe(online);
+    }
     await db.update(communityBotBinding).set({ isActive: false }).where(eq(communityBotBinding.userId, "bot")).run();
     await expect(q.isBotOnline(db, "bot")).resolves.toBe(false);
     await expect(q.deleteMachineForUser(db, "other", "neighbor")).resolves.toBeNull();
@@ -500,12 +511,12 @@ describe("claimPairingToken", () => {
 
 describe("isBotOnline", () => {
   it("returns true when the bound machine is online", async () => {
-    const chain = makeDbChain({ limitRows: [{ status: "online" }] });
+    const chain = makeDbChain({ limitRows: [{ status: "online", runtimeReady: true }] });
     expect(await q.isBotOnline(chain, "bot_1")).toBe(true);
   });
 
   it("returns false when the bound machine is offline", async () => {
-    const chain = makeDbChain({ limitRows: [{ status: "offline" }] });
+    const chain = makeDbChain({ limitRows: [{ status: "offline", runtimeReady: true }] });
     expect(await q.isBotOnline(chain, "bot_1")).toBe(false);
   });
 

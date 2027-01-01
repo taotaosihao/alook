@@ -304,18 +304,20 @@ describe("getServerPresenceRoster on migrated SQLite", () => {
         { id: "h-deleted", name: "HDel", email: "hdel@t.test", deletedAt: "2026-12-01T00:00:00.000Z" },
         { id: "outsider", name: "Out", email: "out@t.test" },
         { id: "bot-on", name: "BotOn", email: "bon@bot.test", isBot: true, ownerUserId: "h1" },
+        { id: "bot-no-runtime", name: "BotNoRuntime", email: "bnr@bot.test", isBot: true, ownerUserId: "h1" },
         { id: "bot-off", name: "BotOff", email: "boff@bot.test", isBot: true, ownerUserId: "h2" },
         { id: "bot-inactive", name: "BotIn", email: "bin@bot.test", isBot: true, ownerUserId: "h3" },
         { id: "bot-deleted", name: "BotDel", email: "bdel@bot.test", isBot: true, ownerUserId: "h1", deletedAt: "2026-12-01T00:00:00.000Z" },
       ]).run();
       sqlite.prepare("UPDATE product_plan_entitlement SET value_json = ? WHERE plan_id = ? AND entitlement_key = ?").run("10", "free", "bots.max_active");
       await db.insert(communityMachine).values([
-        { id: "m-on", userId: "h1", status: "online" },
-        { id: "m-off", userId: "h2", status: "offline" },
+        { id: "m-on", userId: "h1", status: "online", availableRuntimes: [{ id: "claude", status: "healthy" }, { id: "codex", status: "unhealthy" }] },
+        { id: "m-off", userId: "h2", status: "offline", availableRuntimes: [{ id: "claude", status: "healthy" }] },
         { id: "m-on-3", userId: "h3", status: "online" },
       ]).run();
       await db.insert(communityBotBinding).values([
         { userId: "bot-on", machineId: "m-on", runtime: "claude", isActive: true },
+        { userId: "bot-no-runtime", machineId: "m-on", runtime: "codex", isActive: true },
         { userId: "bot-off", machineId: "m-off", runtime: "claude", isActive: true },
         { userId: "bot-inactive", machineId: "m-on-3", runtime: "claude", isActive: false },
         { userId: "bot-deleted", machineId: "m-on", runtime: "claude", isActive: true },
@@ -330,6 +332,7 @@ describe("getServerPresenceRoster on migrated SQLite", () => {
         { id: "m6", serverId: "srv-1", userId: "bot-inactive", role: "member" },
         { id: "m7", serverId: "srv-1", userId: "bot-deleted", role: "member" },
         { id: "m8", serverId: "srv-1", userId: "h-deleted", role: "member" },
+        { id: "m9", serverId: "srv-1", userId: "bot-no-runtime", role: "member" },
       ]).run();
 
       await expect(getServerPresenceRoster(db, "srv-1", "outsider")).resolves.toBeNull();
@@ -340,7 +343,7 @@ describe("getServerPresenceRoster on migrated SQLite", () => {
       expect(full!.truncated).toBe(false);
       expect(full!.humanUserIds.sort()).toEqual(["h1", "h2", "h3"]);
       expect(full!.onlineBotUserIds).toEqual(["bot-on"]);
-      expect(full!.offlineBotUserIds.sort()).toEqual(["bot-inactive", "bot-off"]);
+      expect(full!.offlineBotUserIds.sort()).toEqual(["bot-inactive", "bot-no-runtime", "bot-off"]);
 
       // Member beyond the cap is still authorized and sees truncated=true with exact cap size.
       const capped = await getServerPresenceRoster(db, "srv-1", "h3", 3);
@@ -388,7 +391,7 @@ describe("getServerPresenceRoster on migrated SQLite", () => {
       const { sql, params } = logged[0]!;
 
       // EXPLAIN QUERY PLAN must drive from caller_membership via covering unique index
-      // (server_id=? AND user_id=?) BEFORE scanning community_server_member, with no EXISTS subquery.
+      // (server_id=? AND user_id=?) BEFORE scanning community_server_member, with no EXISTS subquery for the membership.
       const plan = sqlite
         .prepare(`EXPLAIN QUERY PLAN ${sql}`)
         .all(...(params as never[])) as Array<{ detail: string }>;
@@ -396,7 +399,8 @@ describe("getServerPresenceRoster on migrated SQLite", () => {
       expect(details[0]).toMatch(
         /SEARCH .*caller_membership USING COVERING INDEX uq_server_member_server_user \(server_id=\? AND user_id=\?\)/i,
       );
-      expect(details.some((d) => /SCALAR SUBQUERY/i.test(d))).toBe(false);
+      expect(details.filter((d) => /SUBQUERY/i.test(d))).toEqual([expect.stringMatching(/^CORRELATED SCALAR SUBQUERY/i)]);
+      expect(details.at(-1)).toMatch(/SCAN listed VIRTUAL TABLE/i);
 
       // Verify VDBE opcode bytecode does NOT emit a Once-guarded EXISTS inside the outer scan loop.
       const vdbe = sqlite

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  CLAUDE,
   CFResponse,
   cleanupHarness,
   createConnectedMachineDO,
@@ -543,7 +544,7 @@ describe("WebSocketDurableObject", () => {
         }),
       }))
 
-      mockListBotsForMachine.mockResolvedValue([{ id: "bot_idle", name: "IdleBot", discriminator: "0001", description: "" }])
+      mockListBotsForMachine.mockResolvedValue([{ id: "bot_idle", name: "IdleBot", discriminator: "0001", description: "", runtime: "claude" }, { id: "bot_gone", name: "GoneBot", discriminator: "0003", description: "", runtime: "codex" }])
       mockListServerIdsForUser.mockResolvedValue(["srv_1"])
       mockUpsertMachineByMachineId.mockResolvedValueOnce(makeMachineTransition({
         machine: {
@@ -569,13 +570,14 @@ describe("WebSocketDurableObject", () => {
         arch: "arm64",
         osRelease: "24.0.0",
         daemonVersion: "1.0.0",
+        runtimeReport: CLAUDE,
       }))
 
       // Advance 35 minutes (> 30m ROOM_ENTRY_TTL_MS) with 60s machine heartbeats and zero bot activity.
       for (let minute = 1; minute <= 35; minute++) {
         vi.advanceTimersByTime(60_000)
         mockTouchMachineHeartbeat.mockResolvedValueOnce(makeMachineTransition({
-          machine: { id: "cm_idle", lastSeenAt: new Date(Date.now()).toISOString() },
+          machine: { id: "cm_idle", availableRuntimes: CLAUDE, lastSeenAt: new Date(Date.now()).toISOString() },
           priorLastSeenAt: new Date(Date.now() - 60_000).toISOString(),
           priorDaemonVersion: "1.0.0",
         }))
@@ -624,10 +626,10 @@ describe("WebSocketDurableObject", () => {
             : new CFResponse(JSON.stringify({ ok: true }), { status: 200 })
         }),
       }))
-      mockListBotsForMachine.mockResolvedValue([{ id: "bot_retry", name: "RetryBot", discriminator: "0002", description: "" }])
+      mockListBotsForMachine.mockResolvedValue([{ id: "bot_retry", name: "RetryBot", discriminator: "0002", description: "", runtime: "claude" }])
       mockListServerIdsForUser.mockResolvedValue(["srv_1"])
       mockTouchMachineHeartbeat.mockResolvedValue(makeMachineTransition({
-        machine: { id: "cm_retry", lastSeenAt: new Date(startMs).toISOString() },
+        machine: { id: "cm_retry", availableRuntimes: CLAUDE, lastSeenAt: new Date(startMs).toISOString() },
         priorLastSeenAt: new Date(startMs - 60_000).toISOString(),
         priorDaemonVersion: "1.0.0",
       }))

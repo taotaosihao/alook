@@ -15,6 +15,7 @@ import { user } from "../../schema";
 import { communityServerMember, communityUserProfile } from "../../community-schema";
 import { workThreadMeta } from "../../work-threads-schema";
 import { assertMachineCapacity } from "../product-plan";
+import { botRuntimeReady } from "./runtime-ready";
 import type { Database } from "../..";
 import {
   BOT_ACTIVITY_PRESETS,
@@ -777,14 +778,14 @@ export function toSummary(row: MachineRow): CommunityMachineSummary {
 /**
  * Read-path counterpart to `listBotsForMachine` (`bot.ts`) — given a bot's
  * `user.id`, answer whether it's currently online by following its
- * `communityBotBinding` to the bound machine's `status` column. A bot has no
- * WebSocket of its own (see `ws-durable.ts`'s `/check-user-online`), so
- * `status` on the bound machine IS the bot's presence, unlike a human where
- * presence is a live-socket check.
+ * `communityBotBinding` to the bound machine's `status` column and its list
+ * of runtimes. A bot has no WebSocket of its own (see `ws-durable.ts`'s
+ * `/check-user-online`), so these two ARE the bot's presence, unlike a human
+ * where presence is a live-socket check.
  */
 export async function isBotOnline(db: Database, botUserId: string): Promise<boolean> {
   const rows = await db
-    .select({ status: communityMachine.status })
+    .select({ status: communityMachine.status, runtimeReady: botRuntimeReady })
     .from(communityBotBinding)
     .innerJoin(communityMachine, eq(communityMachine.id, communityBotBinding.machineId))
     .innerJoin(user, eq(user.id, communityBotBinding.userId))
@@ -805,7 +806,7 @@ export async function isBotOnline(db: Database, botUserId: string): Promise<bool
       ),
     )
     .limit(1);
-  return rows.length > 0 && isPresenceOnline(rows[0]!.status);
+  return rows.length > 0 && isPresenceOnline(rows[0]!.status) && rows[0]!.runtimeReady;
 }
 
 export type BotSnapshotStatus = {
@@ -844,6 +845,7 @@ export async function getBotPresenceStates(
       isBot: user.isBot,
       deletedAt: user.deletedAt,
       status: communityMachine.status,
+      runtimeReady: botRuntimeReady,
       statusEmoji: communityUserProfile.statusEmoji,
       statusText: communityUserProfile.statusText,
     })
@@ -870,7 +872,7 @@ export async function getBotPresenceStates(
   for (const row of rows) {
     if (!row.isBot) continue;
     botUserIds.add(row.userId);
-    if (row.deletedAt === null && row.status !== null && isPresenceOnline(row.status)) {
+    if (row.deletedAt === null && isPresenceOnline(row.status) && row.runtimeReady) {
       onlineBotUserIds.add(row.userId);
       const activeStatus = toActiveBotSnapshotStatus(row.userId, row.statusEmoji, row.statusText);
       if (activeStatus) botStatuses.push(activeStatus);
@@ -895,6 +897,7 @@ export async function listServerBotPresenceAndStatuses(
       deletedAt: user.deletedAt,
       isActive: communityBotBinding.isActive,
       status: communityMachine.status,
+      runtimeReady: botRuntimeReady,
       statusEmoji: communityUserProfile.statusEmoji,
       statusText: communityUserProfile.statusText,
       ownerHideMyBots: ownerMember.hideMyBots,
@@ -938,8 +941,8 @@ export async function listServerBotPresenceAndStatuses(
     if (
       row.deletedAt === null
       && row.isActive === true
-      && row.status !== null
       && isPresenceOnline(row.status)
+      && row.runtimeReady
     ) {
       onlineBotUserIds.push(row.userId);
       if (isVisibleBot) {

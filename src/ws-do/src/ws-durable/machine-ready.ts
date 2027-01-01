@@ -1,4 +1,4 @@
-import { publishMachinePresence } from "./machine-presence"
+import { publishMachinePresence, publishRuntimeChange } from "./machine-presence"
 import {
   IM_CONNECTOR_CAPABILITY,
   PHONE_CONTROL_CAPABILITY,
@@ -16,6 +16,7 @@ import {
   RUNTIME_MODEL_DISCOVERY_CAPABILITY,
   RUNTIME_UPDATE_CAPABILITY,
   HostReadyMessageSchema,
+  hasHealthyRuntime,
   providerQuotaCapability,
   ProviderQuotaSnapshotListSchema,
   dayKeyInTimeZone,
@@ -122,6 +123,14 @@ async function summaryWithOverlay(
   return overlay ? { ...base, lastRuntimeError: overlay } : base
 }
 
+// A socket keeps little beside itself.
+const MAX_KEPT_RUNTIMES_LENGTH = 1_000
+
+function keptRuntimes(report: readonly CommunityMachineRuntime[]): string[] | undefined {
+  const ids = report.filter(({ status }) => status !== "unhealthy").map(({ id }) => id)
+  return ids.join().length <= MAX_KEPT_RUNTIMES_LENGTH ? ids : undefined
+}
+
 /**
  * Only strict flat ready frames reach persistence. A missing machine row
  * stops before reconciliation, handle refresh, notification, or alarm work.
@@ -152,6 +161,7 @@ export async function handleReadyFrame(
   const providerQuotas = quotaParse.success ? quotaParse.data : []
   const controlHeartbeat = ready.capabilities.includes(CONTROL_HEARTBEAT_CAPABILITY)
   const state = ws.deserializeAttachment() as import("./internal").ConnectionState
+  const reportedBefore = state?.type === "community-machine" ? state.healthyRuntimes : undefined
   if (
     state?.type === "community-machine" &&
     state.authenticated &&
@@ -173,6 +183,7 @@ export async function handleReadyFrame(
       meetings: ready.capabilities.includes(MEETING_CAPABILITY),
       lookups: ready.capabilities.includes(LOOKUP_CAPABILITY),
       remoteClones: ready.capabilities.includes(REMOTE_CLONES_CAPABILITY),
+      healthyRuntimes: keptRuntimes(ready.runtimeReport),
       ...(controlHeartbeat ? { lastHeartbeatAckAt: Date.now() } : {}),
       pendingHeartbeatNonce: undefined,
     })
@@ -315,7 +326,7 @@ export async function handleReadyFrame(
 
     const summary = await summaryWithOverlay(context, machine)
 
-    let boundBots: ReadonlyArray<{ id: string }> | undefined
+    let boundBots: ReadonlyArray<{ id: string; runtime: string }> | undefined
     try {
       boundBots = await queries.communityBot.listBotsForMachine(db, machine.id)
     } catch (err) {
@@ -342,11 +353,12 @@ export async function handleReadyFrame(
         op: "replace_machine",
         machineId: machine.id,
         bots: boundBots.map((bot) => {
-          const isRunning = runningAgentSet.has(bot.id)
+          const online = hasHealthyRuntime(availableRuntimes, bot.runtime)
+          const isRunning = online && runningAgentSet.has(bot.id)
           return {
             botId: bot.id,
-            online: true,
-            state: isRunning ? "working" : "idle",
+            online,
+            state: !online ? "offline" : isRunning ? "working" : "idle",
             preserveExistingClones: isRunning,
             preserveOnlineState: isRunning,
           }
@@ -362,7 +374,7 @@ export async function handleReadyFrame(
       await publishMachinePresence(context, identity.userId, {
         type: WS_EVENTS.MACHINE_UPDATED,
         machine: summary,
-      }, priorStatus !== "online", boundBots)
+      }, priorStatus !== "online", boundBots, availableRuntimes)
       if (priorStatus !== "online") {
         const latestState = ws.deserializeAttachment() as import("./internal").ConnectionState
         if (
@@ -377,6 +389,10 @@ export async function handleReadyFrame(
           })
         }
       }
+    }
+
+    if (priorStatus === "online" && boundBots) {
+      await publishRuntimeChange(context, boundBots, priorAvailableRuntimes ?? [], availableRuntimes, reportedBefore)
     }
 
     await scheduleHeartbeatAlarm(context)

@@ -66,13 +66,24 @@ import { clearAllPendingRestarts, putPendingRestart } from "./machine-restart"
 
 const BOT_WAKE_TYPING_TTL_MS = 30_000
 
+/** Whether the machine has said that it can start what the command is for. */
+function canStart(context: WsDurableContext, command: unknown): boolean {
+  const config = command && typeof command === "object" ? (command as Record<string, unknown>).config : undefined
+  const runtime = config && typeof config === "object" ? (config as Record<string, unknown>).runtime : undefined
+  if (typeof runtime !== "string") return true
+  return context.ctx.getWebSockets().some((ws) => {
+    const state = ws.deserializeAttachment() as ConnectionState
+    return state?.type === "community-machine" && state.authenticated && (!state.healthyRuntimes || state.healthyRuntimes.includes(runtime))
+  })
+}
+
 export async function broadcastWakeTyping(context: WsDurableContext, commands: readonly unknown[]): Promise<void> {
   const dedup = new Map<string, { agentId: string; channelId: string; name?: string; discriminator?: string }>()
   for (const raw of commands) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue
     const cmd = raw as Record<string, unknown>
     const notice = cmd.unreadNotice as Record<string, unknown> | undefined
-    if (cmd.type !== "agent:wake" || !isValidCommunityUserTarget(cmd.agentId) || typeof notice?.channelId !== "string" || !notice.channelId) continue
+    if (cmd.type !== "agent:wake" || !isValidCommunityUserTarget(cmd.agentId) || typeof notice?.channelId !== "string" || !notice.channelId || !canStart(context, cmd)) continue
     const cfg = cmd.config && typeof cmd.config === "object" ? cmd.config as Record<string, unknown> : null
     const name = typeof cfg?.agentName === "string" && cfg.agentName.trim() ? cfg.agentName.trim() : undefined
     const handle = typeof cfg?.agentHandle === "string" ? cfg.agentHandle : ""
@@ -329,10 +340,12 @@ export async function handleMachineControlFetch(
 
   if (url.pathname === "/forward-agent-wake" && request.method === "POST") {
     const body = await request.text()
-    const attempted = forwardToCommunityMachine(context, body).sent
-    if (attempted > 0) {
-      try { await broadcastWakeTyping(context, [JSON.parse(body)]) } catch { }
-    }
+    let command: unknown
+    try { command = JSON.parse(body) } catch { }
+    // It goes out even when the runtime is not there: its report may be on the way, and a daemon looks again for what it is asked to start.
+    const sent = forwardToCommunityMachine(context, body).sent
+    const attempted = canStart(context, command) ? sent : 0
+    if (attempted > 0) await broadcastWakeTyping(context, [command]).catch(() => { })
     await hooks.clearRuntimeErrorOverlay().catch(() => { })
     return Response.json({ attempted, sent: attempted })
   }
@@ -344,7 +357,8 @@ export async function handleMachineControlFetch(
       return Response.json({ error: "invalid agent wake batch" }, { status: 400 })
     }
     const frames = commands.map((command) => JSON.stringify(command))
-    const attempted = forwardBatchToCommunityMachine(context, frames).sent
+    const sent = forwardBatchToCommunityMachine(context, frames).sent
+    const attempted = commands.some((command) => canStart(context, command)) ? sent : 0
     if (attempted > 0) {
       await broadcastWakeTyping(context, commands).catch(() => { })
     }

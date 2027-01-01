@@ -128,8 +128,8 @@ async function seedMachineAndCredential(opts: {
   const hash = await sha256Hex(opts.bearer)
   const doName = hash.slice(0, 32)
   await runtimeEnv.DB.prepare(
-    `INSERT INTO community_machine (id, user_id, hostname, display_name, status, last_seen_at, created_at, updated_at)
-     VALUES (?, ?, 'test-host', 'Test Host', ?, ?, ?, ?)`,
+    `INSERT INTO community_machine (id, user_id, hostname, display_name, status, available_runtimes, last_seen_at, created_at, updated_at)
+     VALUES (?, ?, 'test-host', 'Test Host', ?, '[{"id":"codex-cli","status":"healthy"}]', ?, ?, ?)`,
   ).bind(opts.machineId, opts.ownerUserId, opts.status ?? "offline", now, now, now).run()
   await runtimeEnv.DB.prepare(
     `INSERT INTO community_machine_credential (id, machine_id, user_id, credential_hash, do_name, created_at)
@@ -187,7 +187,21 @@ async function seedDmChannel(dmId: string, userA: string, userB: string) {
   ).bind(`fr_${dmId}`, userA, userB, now, now).run()
 }
 
-async function connectMachineWs(bearer: string): Promise<{ ws: WebSocket; collector: FrameCollector }> {
+function readyFrame(runtimeReport: unknown[]): string {
+  return JSON.stringify({
+    type: "ready",
+    hostname: "test-host",
+    platform: "darwin",
+    arch: "arm64",
+    osRelease: "24.0.0",
+    daemonVersion: "0.1.92",
+    capabilities: ["control-heartbeat-v1"],
+    runtimeReport,
+    runningAgents: [],
+  })
+}
+
+async function connectMachineWs(bearer: string, runtimeReport: unknown[] = [{ id: "codex-cli", status: "healthy" }]): Promise<{ ws: WebSocket; collector: FrameCollector }> {
   const res = await worker.fetch(new Request("https://worker.test/ws", {
     headers: {
       Upgrade: "websocket",
@@ -198,17 +212,7 @@ async function connectMachineWs(bearer: string): Promise<{ ws: WebSocket; collec
   const ws = res.webSocket!
   ws.accept()
   const collector = attachCollector(ws)
-  ws.send(JSON.stringify({
-    type: "ready",
-    hostname: "test-host",
-    platform: "darwin",
-    arch: "arm64",
-    osRelease: "24.0.0",
-    daemonVersion: "0.1.92",
-    capabilities: ["control-heartbeat-v1"],
-    runtimeReport: [],
-    runningAgents: [],
-  }))
+  ws.send(readyFrame(runtimeReport))
   await new Promise((resolve) => setTimeout(resolve, 60))
   return { ws, collector }
 }
@@ -450,6 +454,67 @@ describe("Bot Typing & Running SSOT (real workerd + D1 + DO)", () => {
     } finally {
       viewer.collector.close()
       machine?.collector.close()
+    }
+  })
+
+  it("a phone that is connected without its runtime: the bot is offline, does not type, and comes back with the runtime", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8)
+    const ownerId = `owner_${suffix}`
+    const botId = `bot_${suffix}`
+    const machineId = `mach_${suffix}`
+    const dmId = `dm_${suffix}`
+    const token = `tok_${suffix}`
+    const bearer = `cmk_${suffix}1234567890abcdef`
+    await seedUserAndSession({ id: ownerId, name: "Owner", discriminator: "1008", sessionToken: token })
+    await seedUserAndSession({ id: botId, name: "PhoneBot", discriminator: "3048", isBot: true, ownerUserId: ownerId })
+    await seedMachineAndCredential({ machineId, ownerUserId: ownerId, bearer })
+    await bindBotToMachine(botId, machineId)
+    await seedDmChannel(dmId, ownerId, botId)
+    const serverId = `srv_${suffix}`
+    await seedServerAndChannel({ serverId, channelId: `ch_${suffix}`, ownerId, memberIds: [ownerId, botId] })
+
+    const viewer = await connectUserWs(ownerId, token)
+    const phone = await connectMachineWs(bearer, [])
+    const wake = async (seq: number) => {
+      viewer.collector.frames.length = 0
+      const response = await worker.fetch(new Request(`https://worker.test/community-machine/by-id/${machineId}/forward-agent-wake`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type: "agent:wake",
+          agentId: botId,
+          launchId: `wake_${seq}_${suffix}`,
+          config: { runtime: "codex-cli", agentName: "PhoneBot", agentHandle: "@PhoneBot#3048" },
+          unreadNotice: { kind: "unread_notice", channel: "/.dm/Owner#1008", latestSeq: seq, channelId: dmId },
+        }),
+      }))
+      return response.json()
+    }
+    const botSeen = (online: boolean) => viewer.collector.waitFor((f) => f.type === WS_EVENTS.PRESENCE_UPDATE && f.userId === botId && f.online === online)
+    const runtimeSeen = (online: boolean) => viewer.collector.waitFor((f) => f.type === WS_EVENTS.BOT_RUNTIME_UPDATE
+      && (f.bots as { botId: string; online: boolean }[]).some((bot) => bot.botId === botId && bot.online === online))
+    try {
+      await runtimeSeen(false)
+      await expect(runtimeEnv.DB.prepare("SELECT status, available_runtimes FROM community_machine WHERE id = ?").bind(machineId).first())
+        .resolves.toEqual({ status: "online", available_runtimes: "[]" })
+      viewer.ws.send(JSON.stringify({ type: COMMUNITY_FOCUS_SET_EVENT, serverId, channelIds: [dmId], schemaVersion: BUSINESS_SCHEMA_VERSION }))
+      const snapshot = await viewer.collector.waitFor((f) => f.type === WS_EVENTS.PRESENCE_SNAPSHOT && f.scope === "server" && f.serverId === serverId)
+      expect(snapshot.onlineUserIds).not.toContain(botId)
+      await expect(wake(1)).resolves.toEqual({ attempted: 0, sent: 0 })
+      await phone.collector.waitFor((f) => f.type === "agent:wake" && f.launchId === `wake_1_${suffix}`)
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(viewer.collector.frames.filter((f) => f.type === WS_EVENTS.TYPING_START || (f.type === WS_EVENTS.PRESENCE_UPDATE && f.online === true))).toEqual([])
+
+      phone.ws.send(readyFrame([{ id: "codex-cli", status: "healthy" }]))
+      await Promise.all([runtimeSeen(true), botSeen(true)])
+      await expect(wake(2)).resolves.toEqual({ attempted: 1, sent: 1 })
+      await viewer.collector.waitFor((f) => f.type === WS_EVENTS.TYPING_START && f.userId === botId)
+
+      phone.ws.send(readyFrame([]))
+      await Promise.all([runtimeSeen(false), botSeen(false)])
+    } finally {
+      viewer.collector.close()
+      phone.collector.close()
     }
   })
 

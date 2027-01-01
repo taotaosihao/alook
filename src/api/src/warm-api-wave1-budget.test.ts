@@ -65,8 +65,8 @@ describe("Issue #364 Wave 1 hard D1-wave / D1-query / DO-RPC budget gates (alook
        VALUES (?, 'srv-budget', ?, ?, ?)`,
     )
     const insertMachine = sqlite.prepare(
-      `INSERT INTO community_machine (id, user_id, display_name, hostname, platform, arch, status, last_seen_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'darwin', 'arm64', ?, ?, ?, ?)`,
+      `INSERT INTO community_machine (id, user_id, display_name, hostname, platform, arch, available_runtimes, status, last_seen_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'darwin', 'arm64', '[{"id":"claude","status":"healthy"}]', ?, ?, ?, ?)`,
     )
     const insertBinding = sqlite.prepare(
       `INSERT INTO community_bot_binding (user_id, machine_id, runtime, is_active, created_at)

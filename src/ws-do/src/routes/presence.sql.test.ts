@@ -38,7 +38,7 @@ describe("POST /presence/users bulk bot resolution", () => {
     const ids: string[] = []
     db.sqlite.exec("BEGIN")
     db.sqlite.prepare(
-      "INSERT INTO community_machine (id, user_id, display_name, hostname, platform, arch, os_release, daemon_version, available_runtimes, status, created_at, updated_at) VALUES ('m-on', 'human-0', 'Host', 'host', 'darwin', 'arm64', '1', '1', '[]', 'online', ?, ?)",
+      "INSERT INTO community_machine (id, user_id, display_name, hostname, platform, arch, os_release, daemon_version, available_runtimes, status, created_at, updated_at) VALUES ('m-on', 'human-0', 'Host', 'host', 'darwin', 'arm64', '1', '1', '[{\"id\":\"codex\",\"status\":\"healthy\"}]', 'online', ?, ?)",
     ).run(now, now)
     db.sqlite.prepare(
       "INSERT INTO community_machine (id, user_id, display_name, hostname, platform, arch, os_release, daemon_version, available_runtimes, status, created_at, updated_at) VALUES ('m-off', 'human-0', 'Host2', 'host2', 'darwin', 'arm64', '1', '1', '[]', 'offline', ?, ?)",

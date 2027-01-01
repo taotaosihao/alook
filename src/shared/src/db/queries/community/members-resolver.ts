@@ -27,6 +27,7 @@ import {
   listPrivateAnchorAudienceUserIds,
   listReadableServerChannelMemberUserIds,
 } from "./channel";
+import { botRuntimeReady } from "./runtime-ready";
 import { listThreadParticipantUserIds } from "./thread";
 
 // Why a user is in the resolved set. Lets callers distinguish an explicitly
@@ -401,6 +402,7 @@ export async function getServerPresenceRoster(
     deletedAt: string | null;
     botBindingIsActive: boolean | null;
     machineStatus: string | null;
+    runtimeReady: boolean;
   };
   // Drive from `caller_membership` via covering unique index
   // `(server_id, user_id)` FIRST so non-member probes halt immediately with
@@ -412,6 +414,7 @@ export async function getServerPresenceRoster(
       deletedAt: user.deletedAt,
       botBindingIsActive: communityBotBinding.isActive,
       machineStatus: communityMachine.status,
+      runtimeReady: botRuntimeReady,
     })
     .from(callerMembership)
     .innerJoin(
@@ -452,8 +455,8 @@ export async function getServerPresenceRoster(
     if (row.isBot) {
       if (
         row.botBindingIsActive === true
-        && row.machineStatus !== null
         && isPresenceOnline(row.machineStatus)
+        && row.runtimeReady
       ) {
         onlineBotUserIds.push(row.userId);
       } else {
