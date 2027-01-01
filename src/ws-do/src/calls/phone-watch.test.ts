@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { PhoneTalk } from "./phone-talk"
 import { openPhoneWatch } from "./phone-watch"
 
+const service = { url: "wss://live.test/realtime", key: "key" }
+
 class Session extends EventTarget {
   readyState = WebSocket.OPEN
   sent: { type: string }[] = []
@@ -44,7 +46,7 @@ beforeEach(async () => {
     const content = answers.shift()
     return content ? new Response(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: [DONE]\n\n`) : new Response(null, { status: 500 })
   })
-  const opening = openPhoneWatch("key", model, task, call)
+  const opening = openPhoneWatch(service, model, task, call)
   await pass(0)
   sessions[0]!.emit("session.created")
   watch = await opening
@@ -219,7 +221,7 @@ it("sums up what the other person said", async () => {
 it("has nothing to sum up when nobody was heard, and gives up when it cannot listen", async () => {
   watch.close()
   await expect(watch.report()).resolves.toBeNull()
-  const opening = openPhoneWatch("key", model, task, call)
+  const opening = openPhoneWatch(service, model, task, call)
   await pass(0)
   const rejected = expect(opening).rejects.toThrow()
   sessions.at(-1)!.close()

@@ -3,7 +3,7 @@ import type { PhoneCallTask } from "@alook/shared/call-phone"
 import { decideReply, getDecisionModel, getQuickModel, getSearch, judgePhoneWords, solveQuestion, streamQuickAnswer, type CallModelEnv } from "@alook/shared/call-model"
 import { openEars } from "./ears"
 import { openLiveTalk } from "./live-talk"
-import { openMiniCPMTalk } from "./minicpm-talk"
+import { openMiniCPMTalk, type ModelBest } from "./minicpm-talk"
 import { openPhoneTalk, type PhoneTalk } from "./phone-talk"
 import { openPhoneWatch } from "./phone-watch"
 import { createMouth, type MouthConfig } from "./mouth"
@@ -23,10 +23,16 @@ export type CallEnv = CallModelEnv & {
   CALL_VOICE_URL?: string
   CALL_VOICE_MODEL?: string
   CALL_LIVE_MODELBEST_API_KEY?: string
+  CALL_LIVE_MODELBEST_URL?: string
   CALL_LIVE_API_KEY?: string
   CALL_LIVE_URL?: string
   CALL_LIVE_MODEL?: string
   CALL_LIVE_VOICE?: string
+}
+
+function getModelBest(env: CallEnv): ModelBest | null {
+  const key = env.CALL_LIVE_MODELBEST_API_KEY
+  return key ? { url: env.CALL_LIVE_MODELBEST_URL || "wss://api.modelbest.cn/v1/realtime", key } : null
 }
 
 export function canHoldCalls(env: CallEnv): boolean {
@@ -50,11 +56,12 @@ function modelLimit(): () => boolean {
 
 export async function openPhone(env: CallEnv, task: PhoneCallTask, call: Omit<Parameters<typeof openPhoneTalk>[3], "mayAsk" | "judge">, signal?: AbortSignal): Promise<PhoneTalk> {
   const model = getQuickModel(env)
-  if (!env.CALL_LIVE_MODELBEST_API_KEY || !model) throw new Error("Phone calls are not set up")
-  if (task.listen) return openPhoneWatch(env.CALL_LIVE_MODELBEST_API_KEY, model, task, { ...call, mayAsk: modelLimit() }, signal)
+  const service = getModelBest(env)
+  if (!service || !model) throw new Error("Phone calls are not set up")
+  if (task.listen) return openPhoneWatch(service, model, task, { ...call, mayAsk: modelLimit() }, signal)
   const decision = getDecisionModel(env)
   const mayJudge = modelLimit()
-  return openPhoneTalk(env.CALL_LIVE_MODELBEST_API_KEY, model, task, {
+  return openPhoneTalk(service, model, task, {
     ...call,
     mayAsk: modelLimit(),
     judge: decision && ((request, stop) => mayJudge() ? judgePhoneWords(decision, request, stop) : Promise.resolve(null)),
@@ -78,9 +85,10 @@ export async function openTalk(env: CallEnv, botName: string, call: CallOptions,
   const model = getQuickModel(env)
   const mayAsk = modelLimit()
 
-  if (env.CALL_LIVE_MODELBEST_API_KEY) {
+  const service = getModelBest(env)
+  if (service) {
     const search = getSearch(env)
-    const talk = await openMiniCPMTalk(env.CALL_LIVE_MODELBEST_API_KEY, botName, {
+    const talk = await openMiniCPMTalk(service, botName, {
       ...call,
       searches: Boolean(search),
       solve: model && ((question, stop, onSearch) => mayAsk() ? solveQuestion(model, { ...question, memory: call.memory, zone: call.zone }, stop, search, onSearch) : Promise.resolve({ act: "pass" })),

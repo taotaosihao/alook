@@ -26,6 +26,17 @@ function filtered(samples: ArrayLike<number>, start: number, phase: number) {
   return value
 }
 
+/** Louder than the noise of a room, as the mean of 16-bit samples. */
+const VOICE_LEVEL = 400
+
+export function isVoice(sound: Uint8Array): boolean {
+  const pcm = new DataView(sound.buffer, sound.byteOffset, sound.byteLength)
+  let sum = 0
+  let count = 0
+  for (let i = 0; i + 1 < sound.byteLength; i += 8, count++) sum += Math.abs(pcm.getInt16(i, true))
+  return count > 0 && sum / count > VOICE_LEVEL
+}
+
 /** Sound on its way to the model, which wants 16 kHz in units of a second. */
 export class MiniCPMAudio {
   private readonly secondBytes: number
@@ -34,7 +45,7 @@ export class MiniCPMAudio {
   private nextByte = 0
   private oldestByte = 0
 
-  /** Sound that comes too fast is cut to its newest second. A `patient` listener gets all of it, a little later. */
+  /** Sound that comes too fast is cut to its newest second. A `patient` listener gets all of it, a little later, but for whole seconds of silence. */
   constructor(private readonly rate: 16_000 | 24_000 = CALL_SAMPLE_RATE, private readonly patient = false) {
     this.secondBytes = rate * 2
     this.pcm = new DataView(new ArrayBuffer((patient ? 8 : 2) * this.secondBytes))
@@ -58,9 +69,18 @@ export class MiniCPMAudio {
     this.nextByte = Math.max(this.nextByte, this.oldestByte)
   }
 
+  private isSilent(): boolean {
+    for (let i = 0; i < this.secondBytes; i++) if (this.pcm.getUint8((this.nextByte + i) % this.pcm.byteLength)) return false
+    return true
+  }
+
   take(): string {
     const output = new DataView(new ArrayBuffer(UNIT_SAMPLES * 4))
     const end = this.endByte
+    while (this.patient && end - this.nextByte >= this.secondBytes * 2 && this.isSilent()) {
+      this.nextByte += this.secondBytes
+      this.oldestByte = this.nextByte
+    }
     if (!this.patient && end - this.nextByte > this.secondBytes * 1.5) {
       this.nextByte = end - this.secondBytes
       this.oldestByte = this.nextByte

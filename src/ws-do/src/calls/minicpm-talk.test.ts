@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { CallServerMessage } from "@alook/shared/call-live"
 import type { CallSolution } from "@alook/shared/call-model"
 import { openMiniCPMTalk } from "./minicpm-talk"
+import { openTalk } from "./open-talk"
+
+const service = { url: "wss://live.test/realtime", key: "key" }
 
 class Session extends EventTarget {
   readyState = WebSocket.OPEN
@@ -37,7 +40,7 @@ afterEach(() => {
 })
 
 async function call(extra: Partial<Parameters<typeof openMiniCPMTalk>[2]> = {}) {
-  const start = openMiniCPMTalk("key", "Case", { passes: true, ...options, ...extra })
+  const start = openMiniCPMTalk(service, "Case", { passes: true, ...options, ...extra })
   await vi.advanceTimersByTimeAsync(0)
   const first = sessions[0]!
   first.emit("session.queue_done")
@@ -120,7 +123,7 @@ it("keeps internal thoughts private, accepts typing and stops playing interrupte
 
 it("cancels initialization on hangup and discards late input", async () => {
   const stop = new AbortController()
-  const start = openMiniCPMTalk("key", "Case", options, stop.signal)
+  const start = openMiniCPMTalk(service, "Case", options, stop.signal)
   await vi.advanceTimersByTimeAsync(0)
   stop.abort()
   await expect(start).rejects.toThrow("did not start")
@@ -131,7 +134,7 @@ it("cancels initialization on hangup and discards late input", async () => {
 })
 
 it("fails once if initialization times out or a running service closes", async () => {
-  const start = expect(openMiniCPMTalk("key", "Case", options)).rejects.toThrow("did not start")
+  const start = expect(openMiniCPMTalk(service, "Case", options)).rejects.toThrow("did not start")
   await vi.advanceTimersByTimeAsync(8_001)
   await start
   expect(sessions[0]!.close).toHaveBeenCalledOnce()
@@ -1242,5 +1245,39 @@ it("reads a picture itself that the quick mind may not see", async () => {
   await answer(unseen)
   expect(asked()).toBe(stopped)
   expect(last()).toMatchObject([{ type: "passed", text: "这张票是几点的" }])
+  talk.close()
+})
+
+it("holds the sound back while the way to the service is stuck, and gives up on a dead one", async () => {
+  const { first, talk } = await call()
+  const confirm = () => { for (const { input_id } of first.inputs() as { input_id: string }[]) first.emit("response.unit.started", { input_id }) }
+  for (let i = 0; i < 5; i++) {
+    await vi.advanceTimersByTimeAsync(1_000)
+    confirm()
+  }
+  const before = first.inputs().length
+  expect(before).toBeGreaterThanOrEqual(5)
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(first.inputs()).toHaveLength(before + 2)
+  confirm()
+  await vi.advanceTimersByTimeAsync(600)
+  expect(first.inputs()).toHaveLength(before + 3)
+  confirm()
+  await vi.advanceTimersByTimeAsync(8_000)
+  expect(options.onLost).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2_500)
+  expect(options.onLost).toHaveBeenCalledOnce()
+  talk.close()
+})
+
+it.each([
+  [undefined, "https://api.modelbest.cn/v1/realtime?model=MiniCPM-o-5.5&mode=audio"],
+  ["wss://api.modelbest.ai/v1/realtime", "https://api.modelbest.ai/v1/realtime?model=MiniCPM-o-5.5&mode=audio"],
+])("connects to the address that is set up (%s)", async (url, address) => {
+  const opening = openTalk({ CALL_LIVE_MODELBEST_API_KEY: "key", CALL_LIVE_MODELBEST_URL: url }, "Case", options)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sessions[0]!.address).toBe(address)
+  sessions[0]!.emit("session.created")
+  const { talk } = await opening
   talk.close()
 })

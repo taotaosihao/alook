@@ -60,6 +60,13 @@ it("cuts what comes too fast to its newest second, unless the listener is patien
   expect([take(patient), take(patient), take(patient)].map(([first]) => first)).toEqual([1 / 32, 2 / 32, 3 / 32])
 })
 
+it("leaves out silence for a patient listener that is behind, and nothing else", () => {
+  const audio = new MiniCPMAudio(16_000, true)
+  audio.push(microphone(6 * 16_000, (i) => [1, 0, 0, 2, 0, 0][Math.floor(i / 16_000)]! * 1_024))
+  expect([take(audio), take(audio), take(audio)].map(([first]) => first)).toEqual([1 / 32, 2 / 32, 0])
+  expect(audio.queuedMs).toBe(0)
+})
+
 it("preserves all 16 late frames after a take with only 9 frames of 80 ms", () => {
   const audio = new MiniCPMAudio()
   const frames = microphone(48_000, (i) => (Math.floor(i / 1_920) + 1) * 1_024)

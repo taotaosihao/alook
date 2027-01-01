@@ -4,7 +4,7 @@ import { decidePhoneTurn, reportPhoneCall, type PhoneMeaning, type PhoneMeaningR
 import type { PhoneCallReport, PhoneCallTask, PhoneWords } from "@alook/shared/call-phone"
 import { toSpokenText, type CallLanguage } from "@alook/shared/call-text"
 import { PhoneSound } from "./minicpm-audio"
-import { openMiniCPMTalk, SOUND_TAIL_MS } from "./minicpm-talk"
+import { openMiniCPMTalk, SOUND_TAIL_MS, type ModelBest } from "./minicpm-talk"
 import { bothSides, createSideEars, isEcho, isLoud, letters } from "./side-ears"
 import type { CallTalk } from "./talk"
 
@@ -140,7 +140,7 @@ function prompt(task: PhoneCallTask, language: CallLanguage, turns: PhoneWords[]
 }
 
 /** Speaks with somebody on the phone for the owner, who is on the line too. It cannot dial, hang up, reach the chat or use any device. */
-export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneCallTask, call: PhoneOptions, signal?: AbortSignal): Promise<PhoneTalk> {
+export async function openPhoneTalk(service: ModelBest, model: QuickModel, task: PhoneCallTask, call: PhoneOptions, signal?: AbortSignal): Promise<PhoneTalk> {
   const { language } = call
   const phrase = phrases[language]
   const fillers = phrase.fillers.map(letters)
@@ -183,7 +183,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   let over = false
   let parting: ReturnType<typeof setTimeout> | undefined
   let watch: ReturnType<typeof setInterval> | undefined
-  const ears = createSideEars(key, { language, who: "the owner of the phone", onHeard: (words) => heardOwner(words), retryMs: OWNER_RETRY_MS }, stop.signal)
+  const ears = createSideEars(service, { language, who: "the owner of the phone", onHeard: (words) => heardOwner(words), retryMs: OWNER_RETRY_MS }, stop.signal)
   /** Until somebody was loud enough to tell, whatever they say counts as said just now. */
   let otherAt = Number.POSITIVE_INFINITY
 
@@ -451,7 +451,7 @@ export async function openPhoneTalk(key: string, model: QuickModel, task: PhoneC
   }
 
   signal?.addEventListener("abort", finish, { once: true })
-  const talk = await openMiniCPMTalk(key, "", {
+  const talk = await openMiniCPMTalk(service, "", {
     language,
     history: [],
     send: call.send,

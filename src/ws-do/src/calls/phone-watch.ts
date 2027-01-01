@@ -3,6 +3,7 @@ import type { CallServerMessage } from "@alook/shared/call-live"
 import { reportPhoneCall, watchPhoneCall, type QuickModel } from "@alook/shared/call-model"
 import type { PhoneCallTask, PhoneWords } from "@alook/shared/call-phone"
 import type { CallLanguage } from "@alook/shared/call-text"
+import type { ModelBest } from "./minicpm-talk"
 import type { PhoneTalk } from "./phone-talk"
 import { bothSides, createSideEars, isEcho, letters } from "./side-ears"
 
@@ -37,7 +38,7 @@ type WatchOptions = {
 type View = { at: number; picture: string }
 
 /** Listens in on a phone call for the owner and looks at its window. It is never heard, and only the owner reads what it writes. */
-export async function openPhoneWatch(key: string, model: QuickModel, task: PhoneCallTask, call: WatchOptions, signal?: AbortSignal): Promise<PhoneTalk> {
+export async function openPhoneWatch(service: ModelBest, model: QuickModel, task: PhoneCallTask, call: WatchOptions, signal?: AbortSignal): Promise<PhoneTalk> {
   const { language } = call
   const stop = new AbortController()
   const turns: PhoneWords[] = []
@@ -128,7 +129,7 @@ export async function openPhoneWatch(key: string, model: QuickModel, task: Phone
     } else if (question !== undefined) call.send({ type: "note", text: language === "zh-CN" ? "没有想出来，请再问一次。" : "No answer this time. Please ask again.", answer: true })
   }
 
-  const side = (role: "user" | "owner", who: string, onAway?: () => void) => createSideEars(key, { language, who, onHeard: (words) => heard(role, words), onAway, retryMs: RETRY_MS }, stop.signal)
+  const side = (role: "user" | "owner", who: string, onAway?: () => void) => createSideEars(service, { language, who, onHeard: (words) => heard(role, words), onAway, retryMs: RETRY_MS }, stop.signal)
   const sides = {
     user: side("user", "the other person on the line", () => {
       if (over || ++breaks < MAX_BREAKS) return

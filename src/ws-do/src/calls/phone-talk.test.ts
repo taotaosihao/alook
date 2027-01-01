@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { openPhoneTalk, type PhoneTalk } from "./phone-talk"
 
+const service = { url: "wss://live.test/realtime", key: "key" }
+
 class Session extends EventTarget {
   readyState = WebSocket.OPEN
   sent: { type: string; content?: string; payload?: unknown; event_id?: string; tool_call_id?: string; input?: { audio_base64: string } }[] = []
@@ -77,7 +79,7 @@ function piece(other: number, owner = 0) {
 }
 
 async function open() {
-  const start = openPhoneTalk("key", model, task, call)
+  const start = openPhoneTalk(service, model, task, call)
   await settle()
   session = sessions[0]!
   session.emit("session.created")

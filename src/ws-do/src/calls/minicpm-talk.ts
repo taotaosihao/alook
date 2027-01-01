@@ -6,17 +6,21 @@ import { PHONE_CALL_SAMPLE_RATE } from "@alook/shared/call-phone"
 import { CALL_QUICK_MAX_TEXT, CALL_QUICK_MAX_TURNS, type CallTurn } from "@alook/shared/call-quick"
 import { toSpokenText } from "@alook/shared/call-text"
 import { HandedTasks } from "./handed-tasks"
-import { decodeMiniCPMAudio, MiniCPMAudio } from "./minicpm-audio"
+import { decodeMiniCPMAudio, isVoice, MiniCPMAudio } from "./minicpm-audio"
 import { callPrompt, callTool, HANDOFF, sessionInit, watchFor } from "./minicpm-prompt"
+import { Pace } from "./pace"
 import { openProviderSocket } from "./provider-socket"
 import type { CallTalk, TalkOptions } from "./talk"
 
-const ENDPOINT = "wss://api.modelbest.cn/v1/realtime?model=MiniCPM-o-5.5"
+const MODEL = "MiniCPM-o-5.5"
 const START_LIMIT_MS = 8_000
 const SOURCE_CHANGE_MS = 250
 const AUDIO_UNIT_MS = 1_000
 const LATE_AUDIO_MS = 320
 const MIN_UNIT_GAP_MS = 880
+/** Looks this often whether more sound may go, and gives the session up when nothing has got through for so long. */
+const HELD_MS = 100
+const STUCK_MS = 8_000
 const log = createLogger({ service: "minicpm-call" })
 /** The speech model gets less of the chat before the call than the mind behind it. */
 const SPEECH_HISTORY = 6
@@ -52,8 +56,6 @@ const UNASKED_AFTER_MS = 5_000
 const OWN_ANSWER_BEGINS_MS = 4_000
 /** It cannot see or does not know it. */
 const NO_ANSWER = /看不(?:清|见|到|出)|不(?:清楚|知道|确定)|拿近|靠近|\b(?:can(?:no|['’])t (?:see|read|tell|make)|not sure|don['’]t know|closer)\b/i
-/** Louder than the noise of a room, as the mean of 16-bit samples. */
-const VOICE_LEVEL = 400
 const lines = {
   "zh-CN": { dropped: "好，结果回来我就不念了。", which: "你说的是哪一件不要了？", again: "刚才那件事我没记全，麻烦再说一遍。" },
   "en-US": { dropped: "All right, I won’t read that result out.", which: "Which one do you no longer need?", again: "I did not get all of that. Please say it once more." },
@@ -103,7 +105,7 @@ type Spare = { socket: WebSocket | null; ready: boolean }
 type ToolCall = { type: "response.tool_call.done"; tool_call_id: string; call?: { name: string; arguments: unknown }; error?: unknown }
 type ProviderEvent =
   | ToolCall
-  | { type: "response.unit.started"; standalone_events?: { event_id?: string }[]; tool_events?: { tool_call_id?: string }[] }
+  | { type: "response.unit.started"; input_id?: string; standalone_events?: { event_id?: string }[]; tool_events?: { tool_call_id?: string }[] }
   | { type: "response.non_spoken.end"; reason: string }
   | { type: "error"; error?: { code?: unknown } }
   | { type: "session.closed"; reason?: unknown }
@@ -113,14 +115,6 @@ type ProviderEvent =
 
 /** What the service gives as the reason, short enough for the log. */
 const brief = (code: unknown) => typeof code === "number" ? code : typeof code === "string" ? code.slice(0, 60) : undefined
-
-function isVoice(sound: Uint8Array): boolean {
-  const pcm = new DataView(sound.buffer, sound.byteOffset, sound.byteLength)
-  let sum = 0
-  let count = 0
-  for (let i = 0; i + 1 < sound.byteLength; i += 8, count++) sum += Math.abs(pcm.getInt16(i, true))
-  return count > 0 && sum / count > VOICE_LEVEL
-}
 
 const phoneInit = (prompt: string) => sessionInit(prompt, {
   name: HEARD,
@@ -164,7 +158,9 @@ export type MiniCPMTalk = CallTalk & {
   keepFresh: (quiet: boolean) => void
 }
 
-export async function openMiniCPMTalk(key: string, botName: string, options: Options, signal?: AbortSignal): Promise<MiniCPMTalk> {
+export type ModelBest = { url: string; key: string }
+
+export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, options: Options, signal?: AbortSignal): Promise<MiniCPMTalk> {
   const { phone } = options
   const history = options.history.slice(-CALL_QUICK_MAX_TURNS)
   const codeNotice = options.language === "zh-CN" ? "代码在聊天里。" : "The code is in the chat."
@@ -219,6 +215,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   let failed = false
   let connected = false
   let active: WebSocket | null = null
+  let pace = new Pace()
   let ready = false
   let speaking = ""
   let interrupted = false
@@ -232,7 +229,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   let inputBytes = 0
   let connectingAt = 0
   let readyAt = 0
-  const stats = { connections: 0, spares: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, mutedMs: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0, retold: 0, unsaid: 0 }
+  const stats = { connections: 0, spares: 0, maxConnectMs: 0, units: 0, maxGapMs: 0, heldMs: 0, paddedMs: 0, noAction: 0, audioBytes: 0, mutedMs: 0, toolCalls: 0, handoffs: 0, chatReplies: 0, solved: 0, maxSolveMs: 0, retold: 0, unsaid: 0 }
   let switchTimer: ReturnType<typeof setTimeout> | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let opening = false
@@ -349,6 +346,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
   function begin() {
     clearTimeout(deadline)
     ready = true
+    pace = new Pace()
     readyAt = Date.now()
     stats.maxConnectMs = Math.max(stats.maxConnectMs, Date.now() - connectingAt)
     if (!connected) {
@@ -653,6 +651,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     }
     if (event.type === "response.non_spoken.end" && event.reason === "no_action") stats.noAction++
     if (event.type === "response.unit.started") {
+      pace.confirmed(event.input_id, Date.now())
       endSecond()
       second = { end: "x", sound: false, call: false }
       if (trace.length >= UNITS_PER_LOG) logUnits()
@@ -778,7 +777,7 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
 
   async function dial(video: boolean) {
     stats.connections++
-    const socket = await openProviderSocket(`${ENDPOINT}&mode=${video ? "omni" : "audio"}`, { Authorization: `Bearer ${key}` })
+    const socket = await openProviderSocket(`${url}?model=${MODEL}&mode=${video ? "omni" : "audio"}`, { Authorization: `Bearer ${key}` })
     const handled = new Set<string>()
     const drop = (event: Event) => {
       if (active === socket) broken(event.type === "close" ? "socket_closed" : "socket_error", "code" in event ? event.code : undefined)
@@ -843,6 +842,12 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
 
   function tick() {
     if (closed) return
+    if (ready && switchTimer === undefined && !pace.mayGo(Date.now())) {
+      if (pace.stuckMs(Date.now()) > STUCK_MS) broken("stuck")
+      stats.heldMs += HELD_MS
+      if (!closed) timer = setTimeout(tick, HELD_MS)
+      return
+    }
     const waiting = waitingSince
     waitingSince = undefined
     if (!ready || switchTimer !== undefined) {
@@ -864,8 +869,10 @@ export async function openMiniCPMTalk(key: string, botName: string, options: Opt
     stats.paddedMs += Math.max(0, AUDIO_UNIT_MS - queued)
     const detail = picture && sharp && !sharp.sent ? sharp : null
     if (detail) detail.sent = true
+    const id = `unit_${serial++}`
+    pace.sent(id, now)
     post({ type: "input.append", input: {
-      input_id: `unit_${serial++}`, audio_base64: samples,
+      input_id: id, audio_base64: samples,
       ...(picture ? { video_frames: [detail?.picture ?? picture] } : {}),
       ...(detail ? { max_slice_nums: SHARP_SLICES } : {}),
     } })

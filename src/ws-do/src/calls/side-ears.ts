@@ -1,5 +1,5 @@
 import type { CallLanguage } from "@alook/shared/call-text"
-import { openMiniCPMTalk, type MiniCPMTalk } from "./minicpm-talk"
+import { openMiniCPMTalk, type MiniCPMTalk, type ModelBest } from "./minicpm-talk"
 
 const LOUD = 400
 /** Somebody speaks when this many pieces in a row are loud. All of it is passed on a little later, so that no first word is lost. */
@@ -49,7 +49,7 @@ export type SideEars = {
 }
 
 /** Writes down what one side of a phone call says. A session is open only while that side takes part, because each costs as much as a whole call. */
-export function createSideEars(key: string, { language, who, onHeard, onAway, retryMs }: {
+export function createSideEars(service: ModelBest, { language, who, onHeard, onAway, retryMs }: {
   language: CallLanguage
   who: string
   /** False when nobody can have said it. */
@@ -82,7 +82,7 @@ export function createSideEars(key: string, { language, who, onHeard, onAway, re
       onAway?.()
     }
     try {
-      ears = await openMiniCPMTalk(key, "", {
+      ears = await openMiniCPMTalk(service, "", {
         language,
         history: [],
         send: () => {},
