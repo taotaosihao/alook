@@ -29,6 +29,7 @@ class MainToolsTest {
         assertEquals(PhoneTool.FILES, PhoneTool.fromAction("files"))
         assertEquals(PhoneTool.CONTROL, PhoneTool.fromAction("control"))
         assertEquals(PhoneTool.DESKTOP, PhoneTool.fromAction("desktop"))
+        assertEquals(PhoneTool.RUNTIME, PhoneTool.fromAction("runtime"))
         assertEquals(PhoneTool.UPDATES, PhoneTool.fromAction("updates"))
         assertEquals(PhoneTool.CALL, PhoneTool.fromAction("call"))
         assertNull(PhoneTool.fromAction(null))

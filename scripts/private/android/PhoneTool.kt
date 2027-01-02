@@ -30,6 +30,7 @@ internal enum class PhoneTool(val action: String) {
     FILES("files"),
     TERMINAL("terminal"),
     DESKTOP("desktop"),
+    RUNTIME("runtime"),
     RULES("rules"),
     CALL("call"),
     PAGES("pages"),

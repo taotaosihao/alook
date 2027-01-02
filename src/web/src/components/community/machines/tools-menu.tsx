@@ -15,7 +15,7 @@ const buttonSize = "min-h-11 sm:min-h-9"
 
 const phoneTools: { tool: PhoneTool; icon: LucideIcon; title: MessageKey; detail: MessageKey }[] = [
   { tool: "control", icon: Smartphone, title: "tools.phoneControl", detail: "tools.phoneControlDesc" },
-  { tool: "desktop", icon: Monitor, title: "tools.phoneLinux", detail: "tools.phoneLinuxDesc" },
+  { tool: "runtime", icon: Monitor, title: "tools.phoneLinux", detail: "tools.phoneLinuxDesc" },
   { tool: "rules", icon: Activity, title: "tools.phoneRules", detail: "tools.phoneRulesDesc" },
   { tool: "settings", icon: Settings, title: "tools.phoneSettings", detail: "tools.phoneSettingsDesc" },
 ]
@@ -29,6 +29,33 @@ export function useOpenPhoneTool() {
       toast.error(t("tools.openFailed"))
     }
   }
+}
+
+export function PhoneSettingsSection() {
+  const t = useT()
+  const open = useOpenPhoneTool()
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">{t("tools.thisPhone")}</h2>
+      <Card className="gap-0 divide-y divide-border p-0">
+        {phoneTools.map(({ tool, icon: Icon, title, detail }, index) => (
+          <button
+            key={tool}
+            type="button"
+            className={`${index === 0 ? "alook-rounded-t-inherit " : ""}alook-rounded-b-inherit-last flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring`}
+            onClick={() => open(tool)}
+          >
+            <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-sm font-medium">{t(title)}</span>
+              <span className="text-sm text-muted-foreground">{t(detail)}</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        ))}
+      </Card>
+    </section>
+  )
 }
 
 export function MachineTools({ phone }: { phone: boolean }) {
@@ -45,30 +72,6 @@ export function MachineTools({ phone }: { phone: boolean }) {
           <Bookmark aria-hidden="true" />{t("tools.pages")}
         </Button>
       </nav>
-      {phone ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">{t("tools.thisPhone")}</h2>
-          <Card className="gap-0 divide-y divide-border p-0">
-            {phoneTools.map(({ tool, icon: Icon, title, detail }, index) => (
-              <button
-                key={tool}
-                type="button"
-                className={`${index === 0 ? "alook-rounded-t-inherit " : ""}alook-rounded-b-inherit-last flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring`}
-                onClick={() => open(tool)}
-              >
-                <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-sm font-medium">{t(title)}</span>
-                  <span className="text-sm text-muted-foreground">{t(detail)}</span>
-                </span>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            ))}
-          </Card>
-        </section>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("tools.phoneElsewhere")}</p>
-      )}
     </div>
   )
 }

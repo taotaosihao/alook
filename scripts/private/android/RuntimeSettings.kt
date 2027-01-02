@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -84,26 +83,10 @@ class RuntimeSettings : Activity() {
     private fun ignoringBatteryOptimizations(): Boolean =
         getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
 
-    private fun openBatteryOptimizationSettings() {
-        val packageUri = Uri.parse("package:$packageName")
-        val target = if (!ignoringBatteryOptimizations()) {
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-        }
-        val opened = runCatching { startActivity(target) }.isSuccess
-        if (!opened) {
-            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                .onFailure {
-                    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)) }
-                }
-        }
-    }
-
     private fun overview() {
         editing = false
         palette = alookPalette()
-        column = AlookUi.page(this, tr("本机运行环境", "Local Runtime"), "Android · ${Build.MODEL} / Ubuntu ARM64") { leave() }
+        column = AlookUi.page(this, tr("本机 Linux 与 Daemon", "Local Linux & Daemon"), "Android · ${Build.MODEL} / Ubuntu ARM64") { leave() }
 
         val active = RuntimeService.running
         val saved = account.hasLogin()
@@ -248,34 +231,25 @@ class RuntimeSettings : Activity() {
                 overview()
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+                bottomMargin = if (!ignoringBattery) dp(8) else 0
             },
         )
-        daemonCard.addView(
-            AlookUi.button(
-                this,
-                palette,
-                if (ignoringBattery) tr("后台电池优化白名单：已开启（点此查看应用权限）", "Battery Optimization Ignored (App Info)")
-                else tr("后台防冻结：开启忽略电池优化", "Keep Alive: Ignore Battery Optimization"),
-                style = "secondary",
-            ) {
-                openBatteryOptimizationSettings()
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            },
-        )
-        daemonCard.addView(
-            AlookUi.bodyText(
-                this,
-                palette,
-                tr("小米/HyperOS 等机型建议同时在应用信息中设「省电策略→无限制」「自启动→允许」并锁定后台卡片，避免息屏后被冻结断连。", "On Xiaomi/HyperOS, also set Battery Saver to No Restrictions, allow Autostart, and lock the app in Recents to prevent background freezing."),
-            ),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        if (!ignoringBattery) {
+            daemonCard.addView(
+                AlookUi.button(
+                    this,
+                    palette,
+                    tr("未加入电池优化白名单 · 点此去权限设置", "Battery Optimization Active · Open Permissions"),
+                    style = "secondary",
+                ) {
+                    PhoneSettings.open(this, PhoneTool.PERMISSIONS)
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        }
         column.addView(daemonCard)
 
-        column.addView(AlookUi.sectionHeader(this, palette, tr("Agent 命令行", "Agent CLI")))
+        column.addView(AlookUi.sectionHeader(this, palette, tr("Linux 工具与命令行", "Linux Tools & CLI")))
         val cliCard = AlookUi.card(this, palette, paddingDp = 14)
         if (RuntimeService.inventory.isNotBlank()) {
             cliCard.addView(TextView(this).apply {
@@ -307,12 +281,21 @@ class RuntimeSettings : Activity() {
                 },
             )
         }
-        cliCard.addView(
-            AlookUi.button(this, palette, tr("打开 Linux 终端", "Open Linux Terminal"), style = "secondary") { PhoneSettings.open(this, PhoneTool.TERMINAL) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        val linuxActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
-            },
+            }
+        }
+        linuxActions.addView(
+            AlookUi.button(this, palette, tr("打开终端", "Terminal"), style = "secondary") { PhoneSettings.open(this, PhoneTool.TERMINAL) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
         )
+        linuxActions.addView(
+            AlookUi.button(this, palette, tr("图形窗口", "Desktop"), style = "secondary") { PhoneSettings.open(this, PhoneTool.DESKTOP) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        cliCard.addView(linuxActions)
         cliCard.addView(AlookUi.bodyText(this, palette, tr("可在终端安装其他 CLI，重启服务后重新检测。", "Install other CLIs in Terminal and restart the service to detect them.")))
         column.addView(cliCard)
 
@@ -361,23 +344,11 @@ class RuntimeSettings : Activity() {
         })
 
         modelCard.addView(
-            AlookUi.button(this, palette, if (endpoint == null) tr("改用第三方 / API Key", "Use Third-Party / API Key") else tr("编辑 Codex API 连接", "Edit Codex API Connection"), style = "secondary") { editKey() },
+            AlookUi.button(this, palette, if (endpoint == null) tr("配置 Codex API / 第三方", "Configure Codex API") else tr("编辑 Codex API 连接", "Edit Codex API Connection"), style = "secondary") { editKey() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+                bottomMargin = if (linux.hasCodex) dp(8) else 0
             },
         )
-        if (endpoint != null && account.hasLogin(null)) {
-            modelCard.addView(
-                AlookUi.button(this, palette, tr("切回已登录的 ChatGPT", "Switch Back to ChatGPT"), style = "secondary") {
-                    account.selectDevice()
-                    restartIfRunning()
-                    overview()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                },
-            )
-        }
         if (linux.hasCodex) {
             if (active) {
                 modelCard.addView(AlookUi.bodyText(this, palette, tr("API 连接修改后会自动重启生效；仅 ChatGPT 交互设备码登录需先停止服务。", "API changes auto-restart the service. Only ChatGPT device sign-in requires stopping first.")))
@@ -445,49 +416,19 @@ class RuntimeSettings : Activity() {
                 bottomMargin = dp(12)
             }
         })
-        dshCard.addView(
-            AlookUi.button(this, palette, if (custom != null) tr("编辑第三方服务商", "Edit Third-Party Provider") else tr("配置第三方服务商 (OpenAI / Anthropic / Gemini)", "Configure Third-Party Provider"), style = "secondary") { editDshCustom() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
-            },
+        val dshActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dshActions.addView(
+            AlookUi.button(this, palette, if (custom != null) tr("编辑第三方", "Edit 3P") else tr("配置第三方", "Third-Party"), style = "secondary") { editDshCustom() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
         )
-        dshCard.addView(
-            AlookUi.button(this, palette, if (dshHasKey) tr("编辑 DeepSeek 官方密钥", "Edit Official DeepSeek Key") else tr("配置 DeepSeek 官方密钥", "Configure Official DeepSeek Key"), style = "secondary") { editDshKey() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = if (custom != null || dshHasKey) dp(8) else 0
-            },
+        dshActions.addView(
+            AlookUi.button(this, palette, if (dshHasKey) tr("编辑官方密钥", "Edit Official") else tr("DeepSeek 官方", "Official"), style = "secondary") { editDshKey() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        if (custom != null && dshHasKey) {
-            dshCard.addView(
-                AlookUi.button(this, palette, tr("切回 DeepSeek 官方默认", "Switch Default to Official DeepSeek"), style = "secondary") {
-                    linux.deactivateDshCustomProvider()
-                    overview()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                },
-            )
-        }
-        if (custom != null) {
-            dshCard.addView(
-                AlookUi.button(this, palette, tr("清除第三方配置", "Clear Third-Party Provider"), style = "secondary") {
-                    linux.clearDshCustomProvider()
-                    overview()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = if (dshHasKey) dp(8) else 0
-                },
-            )
-        }
-        if (dshHasKey) {
-            dshCard.addView(
-                AlookUi.button(this, palette, tr("清除官方密钥", "Clear Official Key"), style = "secondary") {
-                    linux.clearDshEnv()
-                    overview()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-        }
+        dshCard.addView(dshActions)
         column.addView(dshCard)
 
         if (!active) {
@@ -603,6 +544,18 @@ class RuntimeSettings : Activity() {
                 bottomMargin = dp(8)
             },
         )
+        if (account.endpoint != null && account.hasLogin(null)) {
+            formCard.addView(
+                AlookUi.button(this, palette, tr("切回已登录的 ChatGPT", "Switch Back to ChatGPT"), style = "secondary") {
+                    account.selectDevice()
+                    restartIfRunning()
+                    overview()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                },
+            )
+        }
         formCard.addView(
             AlookUi.button(this, palette, tr("取消", "Cancel"), style = "secondary") { overview() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
@@ -672,6 +625,17 @@ class RuntimeSettings : Activity() {
                 bottomMargin = dp(8)
             },
         )
+        if (hasExisting) {
+            formCard.addView(
+                AlookUi.button(this, palette, tr("清除官方密钥", "Clear Official Key"), style = "danger") {
+                    linux.clearDshEnv()
+                    overview()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                },
+            )
+        }
         formCard.addView(
             AlookUi.button(this, palette, tr("取消", "Cancel"), style = "secondary") { overview() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
@@ -793,6 +757,28 @@ class RuntimeSettings : Activity() {
                 bottomMargin = dp(8)
             },
         )
+        if (existing != null && linux.hasDshKey) {
+            formCard.addView(
+                AlookUi.button(this, palette, tr("切回 DeepSeek 官方默认", "Switch Default to Official DeepSeek"), style = "secondary") {
+                    linux.deactivateDshCustomProvider()
+                    overview()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                },
+            )
+        }
+        if (existing != null) {
+            formCard.addView(
+                AlookUi.button(this, palette, tr("清除第三方配置", "Clear Third-Party Provider"), style = "danger") {
+                    linux.clearDshCustomProvider()
+                    overview()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                },
+            )
+        }
         formCard.addView(
             AlookUi.button(this, palette, tr("取消", "Cancel"), style = "secondary") { overview() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),

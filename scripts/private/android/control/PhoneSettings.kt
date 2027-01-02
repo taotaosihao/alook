@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -18,6 +19,7 @@ internal object PhoneSettings {
             PhoneTool.FILES -> activity.startActivity(Intent(activity, PhoneInbox::class.java))
             PhoneTool.TERMINAL -> activity.startActivity(Intent(activity, LinuxManager::class.java))
             PhoneTool.DESKTOP -> activity.startActivity(Intent(activity, LinuxManager::class.java).putExtra(LinuxManager.DESKTOP, true))
+            PhoneTool.RUNTIME -> activity.startActivity(Intent(activity, RuntimeSettings::class.java))
             PhoneTool.RULES -> activity.startActivity(Intent(activity, PhoneRulesActivity::class.java))
             PhoneTool.CALL -> activity.startActivity(OutboundCallPage.intent(activity))
             PhoneTool.PAGES -> activity.startActivity(Intent(activity, ArtifactPins::class.java))
@@ -28,15 +30,33 @@ internal object PhoneSettings {
         }
     }
 
+    private fun openBatteryOptimizationSettings(activity: Activity, ignoringBattery: Boolean) {
+        val packageUri = Uri.parse("package:${activity.packageName}")
+        val target = if (!ignoringBattery) {
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        }
+        val opened = runCatching { activity.startActivity(target) }.isSuccess
+        if (!opened) {
+            runCatching { activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                .onFailure {
+                    runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)) }
+                }
+        }
+    }
+
     fun addPermissions(activity: Activity, column: LinearLayout) {
         val palette = activity.alookPalette()
         val accessibilityOn = LocalControl.connected != null
         val notifyOn = PhoneControlService.canNotify(activity)
         val listenerOn = Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners")
             .orEmpty().contains(activity.packageName)
+        val ignoringBattery = activity.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(activity.packageName) == true
         val shizukuReady = ShizukuDisplay.unavailableReason() == null
 
-        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("核心权限", "Core Permissions"), topMarginDp = 0))
+        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("核心权限与后台保活", "Core Permissions & Keep Alive"), topMarginDp = 0))
         val coreGroup = AlookUi.groupCard(activity, palette)
         AlookUi.addGroupRow(
             coreGroup,
@@ -83,6 +103,25 @@ internal object PhoneSettings {
                 badgeTone = if (listenerOn) AlookTone.SUCCESS else AlookTone.NEUTRAL,
             ) {
                 activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            },
+        )
+        AlookUi.addGroupRow(
+            coreGroup,
+            palette,
+            AlookUi.actionRow(
+                activity,
+                palette,
+                title = activity.tr("后台电池优化白名单", "Battery Optimization Exemption"),
+                subtitle = activity.tr(
+                    if (ignoringBattery) "已加入白名单，点此查看应用信息（建议省电策略设「无限制」、自启动「允许」并锁后台卡片）"
+                    else "避免息屏或切后台时被系统冻结断连，点此申请白名单",
+                    if (ignoringBattery) "Ignored. Tap to open App Info (set Battery Saver to No Restrictions and allow Autostart)"
+                    else "Prevent background freezing and disconnects on screen off",
+                ),
+                badgeText = if (ignoringBattery) activity.tr("已开启", "On") else activity.tr("未开启", "Off"),
+                badgeTone = if (ignoringBattery) AlookTone.SUCCESS else AlookTone.WARNING,
+            ) {
+                openBatteryOptimizationSettings(activity, ignoringBattery)
             },
         )
         AlookUi.addGroupRow(

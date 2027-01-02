@@ -41,7 +41,7 @@ class PersonalSettings : Activity() {
         ACCOUNT("账号设置", "Account Settings", "私服身份、默认助手、语言与提醒", "Identity, default bot, language & alerts"),
         CONTROL("手机控制", "Phone control", "允许已授权的 Bot 通过设备通道控制本机", "Allow authorized bots to control this device"),
         PREVIEW("手机画面", "Phone screen", "查看 Bot 在虚拟屏上的操作，随时接管", "Watch what bots do on the virtual display and take over"),
-        PERMISSIONS("手机权限", "Phone Permissions", "无障碍、通知、目录与 Shizuku", "Accessibility, notifications, folders & Shizuku"),
+        PERMISSIONS("手机权限与保活", "Permissions & Keep Alive", "无障碍、通知、电池优化与 Shizuku", "Accessibility, notifications, battery & Shizuku"),
         QUICK("快聊", "Quick chat", "侧边条、手势与默认助手", "Edge handle, gestures & default bot"),
         UPDATES("检查更新", "Check for Updates", "私服版本校验与更新", "Verify and install private server updates"),
     }
@@ -276,9 +276,6 @@ class PersonalSettings : Activity() {
         }
         deviceHero.addView(deviceMeta)
 
-        val heroActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
         val reconnectBtn = AlookUi.button(this, palette, tr("连接本机", "Connect Device"), style = "primary") {
             AndroidMachine.resume(this, true)
         }.apply {
@@ -286,18 +283,7 @@ class PersonalSettings : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        val detailBtn = AlookUi.button(this, palette, tr("设备详情", "Device details"), style = "secondary") {
-            open(this, Page.DEVICES)
-        }.apply {
-            minimumHeight = dp(40)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        heroActions.addView(reconnectBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(8)
-        })
-        heroActions.addView(detailBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        deviceHero.addView(heroActions)
+        deviceHero.addView(reconnectBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(deviceHero)
 
         fun refreshDeviceHero() {
@@ -317,7 +303,7 @@ class PersonalSettings : Activity() {
         }
         deviceHero.post(::refreshDeviceHero)
 
-        column.addView(AlookUi.sectionHeader(this, palette, tr("浮窗与控制", "Floating & Control"), topMarginDp = 4))
+        column.addView(AlookUi.sectionHeader(this, palette, tr("权限与控制", "Permissions & Control"), topMarginDp = 4))
         val controlGroup = AlookUi.groupCard(this, palette)
         val permsReady = LocalControl.connected != null && PhoneControlService.canNotify(this)
         AlookUi.addGroupRow(
@@ -326,8 +312,8 @@ class PersonalSettings : Activity() {
             AlookUi.actionRow(
                 this,
                 palette,
-                title = tr("手机权限", "Phone permissions"),
-                subtitle = tr("无障碍、应用通知、通知访问、目录与 Shizuku", "Accessibility, notifications, folders & Shizuku"),
+                title = tr("手机权限与保活", "Permissions & Keep Alive"),
+                subtitle = tr("无障碍、通知、电池优化白名单与 Shizuku", "Accessibility, notifications, battery exemption & Shizuku"),
                 badgeText = if (permsReady) tr("已就绪", "Ready") else tr("待配置", "Setup"),
                 badgeTone = if (permsReady) AlookTone.SUCCESS else AlookTone.WARNING,
             ) {
@@ -342,7 +328,7 @@ class PersonalSettings : Activity() {
                 this,
                 palette,
                 title = tr("手机控制", "Phone control"),
-                subtitle = tr("远程手机控制开关与本机调试操作", "Remote phone control switch & local debug actions"),
+                subtitle = tr("远程控制、虚拟屏画面共享与本机调试", "Remote control, screen share & local debug"),
                 badgeText = if (remoteEnabled) tr("已开启", "Enabled") else null,
                 badgeTone = AlookTone.SUCCESS,
             ) {
@@ -368,7 +354,7 @@ class PersonalSettings : Activity() {
         column.addView(AlookUi.sectionHeader(this, palette, tr("本机运行环境", "Local Runtime")))
         val envGroup = AlookUi.groupCard(this, palette)
         if (File(applicationInfo.nativeLibraryDir, "libtawcroot.so").canExecute()) {
-            AlookUi.addGroupRow(envGroup, palette, AlookUi.actionRow(this, palette, tr("本机 Codex 与环境", "Local Codex & Runtime"), tr("Linux、Alook Daemon 和 Agent 命令行", "Linux, Alook Daemon & Agent CLI")) {
+            AlookUi.addGroupRow(envGroup, palette, AlookUi.actionRow(this, palette, tr("本机 Linux 与 Daemon", "Local Linux & Daemon"), tr("服务启停、终端、图形窗口与模型配置", "Daemon service, terminal, desktop & model config")) {
                 startActivity(Intent(this, RuntimeSettings::class.java))
             })
         }
@@ -511,9 +497,6 @@ class PersonalSettings : Activity() {
                 }
             },
         )
-        AlookUi.addGroupRow(botGroup, palette, AlookUi.actionRow(this, palette, tr("已配对设备", "Paired Devices"), tr("查看或管理当前账号下的所有设备", "View or manage all devices on this account")) {
-            openCommunity(PhoneToolWebPage.DEVICES)
-        })
         column.addView(botGroup)
 
         column.addView(AlookUi.sectionHeader(this, palette, tr("私服消息提醒", "Unread Alerts")))
@@ -719,8 +702,12 @@ class PersonalSettings : Activity() {
                 bottomMargin = dp(16)
             }
         }
-        val accessPill = AlookUi.pill(this, palette, tr("无障碍", "Access"), AlookTone.NEUTRAL)
-        val notifyPill = AlookUi.pill(this, palette, tr("通知", "Alerts"), AlookTone.NEUTRAL)
+        val accessPill = AlookUi.pill(this, palette, tr("无障碍", "Access"), AlookTone.NEUTRAL).apply {
+            setOnClickListener { PhoneSettings.open(this@PersonalSettings, PhoneTool.PERMISSIONS) }
+        }
+        val notifyPill = AlookUi.pill(this, palette, tr("通知", "Alerts"), AlookTone.NEUTRAL).apply {
+            setOnClickListener { PhoneSettings.open(this@PersonalSettings, PhoneTool.PERMISSIONS) }
+        }
         val onlinePill = AlookUi.pill(this, palette, tr("本机", "Device"), AlookTone.NEUTRAL)
         envRow.addView(accessPill)
         envRow.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
@@ -795,6 +782,13 @@ class PersonalSettings : Activity() {
         }
         hero.post(::refresh)
 
+        column.addView(AlookUi.sectionHeader(this, palette, tr("手机画面", "Phone Screen")))
+        val screenGroup = AlookUi.groupCard(this, palette)
+        AlookUi.addGroupRow(screenGroup, palette, AlookUi.actionRow(this, palette, tr("虚拟屏实时画面与桌面共享", "Live Virtual Display & Share"), tr("查看 Bot 在虚拟屏上的操作或共享给桌面", "Watch bot actions on virtual display or share to desktop")) {
+            PhoneSettings.open(this, PhoneTool.PREVIEW)
+        })
+        column.addView(screenGroup)
+
         column.addView(AlookUi.sectionHeader(this, palette, tr("本机调试操作", "Local Debug Actions")))
         val debugCard = AlookUi.card(this, palette, paddingDp = 14)
         val row1 = LinearLayout(this).apply {
@@ -825,16 +819,6 @@ class PersonalSettings : Activity() {
         debugCard.addView(row1)
         debugCard.addView(row2)
         column.addView(debugCard)
-
-        column.addView(AlookUi.sectionHeader(this, palette, tr("权限与诊断", "Permissions & Diagnostics")))
-        val navGroup = AlookUi.groupCard(this, palette)
-        AlookUi.addGroupRow(navGroup, palette, AlookUi.actionRow(this, palette, tr("手机权限与虚拟屏", "Permissions & virtual display"), tr("配置无障碍、通知权限与 Shizuku 虚拟屏", "Configure Accessibility, notifications & Shizuku")) {
-            PhoneSettings.open(this, PhoneTool.PERMISSIONS)
-        })
-        AlookUi.addGroupRow(navGroup, palette, AlookUi.actionRow(this, palette, tr("手机诊断", "Device Diagnostics"), tr("查看权限、连接与虚拟屏实时状态", "Check live permission, connection & display status")) {
-            PhoneSettings.open(this, PhoneTool.DIAGNOSTICS)
-        })
-        column.addView(navGroup)
 
         column.addView(AlookUi.sectionHeader(this, palette, tr("安全边界", "Safety Boundaries")))
         val safetyCard = AlookUi.card(this, palette, paddingDp = 14)

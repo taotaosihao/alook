@@ -7,7 +7,7 @@ import { useAtom, useCreateAtom, useCreateStore } from "@tanstack/react-store";
 import { useEffect, useLayoutEffect } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toastApiError } from "@/lib/api/client"
-import { User, LogOut, Palette, Database, Camera, Shield, CreditCard, FileText, KeyRound } from "@/components/icons/lucide";
+import { User, LogOut, Palette, Database, Camera, Shield, CreditCard, FileText, KeyRound, Smartphone } from "@/components/icons/lucide";
 import { Button } from "@/components/ui/button"
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea"
 import { ConfirmDialog, UnsavedChangesDialog } from "@/components/ui/confirm-dialog"
@@ -35,8 +35,10 @@ import { AccountDeletionFlow } from "./account-deletion-flow"
 import { Input } from "@/components/ui/input"
 import { displayStatusText } from "@/lib/community/social/status-text"
 import { AppearanceSettings } from "./appearance-settings"
+import { usePhoneTools } from "@/lib/community/phone-tools"
+import { PhoneSettingsSection } from "../machines/tools-menu"
 
-type UserSettingsTab = "profile" | "appearance" | "advanced" | "privacy" | "terms" | "billing" | "automation"
+type UserSettingsTab = "profile" | "phone" | "appearance" | "advanced" | "privacy" | "terms" | "billing" | "automation"
 
 const USER_SETTINGS_TAB_DEFS: ReadonlyArray<{
   value: UserSettingsTab
@@ -44,6 +46,7 @@ const USER_SETTINGS_TAB_DEFS: ReadonlyArray<{
   icon: SettingsShellTab<UserSettingsTab>["icon"]
 }> = [
   { value: "profile", labelKey: "settings.tab.profile", icon: User },
+  { value: "phone", labelKey: "settings.tab.phone", icon: Smartphone },
   { value: "billing", labelKey: "settings.tab.billing", icon: CreditCard },
   { value: "appearance", labelKey: "settings.tab.appearance", icon: Palette },
   { value: "automation", labelKey: "settings.tab.automation", icon: KeyRound },
@@ -174,13 +177,13 @@ export function UserSettings({ titleId, initialTab = "profile", billingReturn = 
   }))
   const deploymentConfig = useDeploymentConfig(billingEnabledProp === undefined)
   const billingEnabled = billingEnabledProp ?? deploymentConfig.billingEnabled
-  const tabs: SettingsShellTab<UserSettingsTab>[] = (billingEnabled
-    ? USER_SETTINGS_TAB_DEFS
-    : USER_SETTINGS_TAB_DEFS.filter((item) => item.value !== "billing")
-  ).map((item) => ({ value: item.value, label: t(item.labelKey), icon: item.icon }))
+  const phoneTools = usePhoneTools()
+  const tabs: SettingsShellTab<UserSettingsTab>[] = USER_SETTINGS_TAB_DEFS
+    .filter((item) => (item.value !== "billing" || billingEnabled) && (item.value !== "phone" || phoneTools))
+    .map((item) => ({ value: item.value, label: t(item.labelKey), icon: item.icon }))
   const [tab, setTab] = useAtom(useCreateAtom<UserSettingsTab>(initialTab))
   useEffect(() => { setTab(initialTab) }, [initialTab, setTab])
-  const activeTab: UserSettingsTab = !billingEnabled && tab === "billing" ? "profile" : tab
+  const activeTab: UserSettingsTab = (!billingEnabled && tab === "billing") || (!phoneTools && tab === "phone") ? "profile" : tab
   const billing = useBilling(billingReturn, billingEnabled && activeTab === "billing")
   const [deletionOpen, setDeletionOpen] = useAtom(useCreateAtom(false))
 
@@ -225,7 +228,9 @@ export function UserSettings({ titleId, initialTab = "profile", billingReturn = 
 
   const title = activeTab === "automation"
     ? t("settings.tab.automation")
-    : activeTab === "billing"
+    : activeTab === "phone"
+      ? t("settings.tab.phone")
+      : activeTab === "billing"
       ? t("settings.tab.billing")
       : deletionOpen
         ? t("settings.deleteAccountTitle")
@@ -265,6 +270,7 @@ export function UserSettings({ titleId, initialTab = "profile", billingReturn = 
         />
       ) : (
         <>
+          {phoneTools ? <SettingsShellPanel value="phone"><div className="w-full"><PhoneSettingsSection /></div></SettingsShellPanel> : null}
           {billingEnabled ? <SettingsShellPanel value="billing"><div className="w-full"><BillingContent billing={billing} /></div></SettingsShellPanel> : null}
           <SettingsShellPanel value="profile">
             <div className="w-full space-y-8">
