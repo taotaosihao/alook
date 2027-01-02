@@ -5,6 +5,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem, MenuItemBuilder, PredefinedMenuItem, HELP_SUBMENU_ID},
+    window::{ProgressBarState, ProgressBarStatus},
     AppHandle, Manager,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -594,6 +595,24 @@ fn show_check_error(handle: &AppHandle, error: &str) {
         .show(|_| {});
 }
 
+/// The menu has to be opened to read it there. This is seen at once: a bar on the Dock or taskbar icon, and on a Mac the
+/// figure beside the icon in the menu bar. `None` takes both away.
+fn show_download_progress(handle: &AppHandle, percent: Option<u8>) {
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.set_progress_bar(ProgressBarState {
+            status: Some(match percent {
+                Some(_) => ProgressBarStatus::Normal,
+                None => ProgressBarStatus::None,
+            }),
+            progress: percent.map(u64::from),
+        });
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = handle.tray_by_id(crate::commands::TRAY_ID) {
+        let _ = tray.set_title(percent.map(|value| format!("{value}%")));
+    }
+}
+
 async fn download_and_install(
     handle: AppHandle,
     update: tauri_plugin_updater::Update,
@@ -601,6 +620,7 @@ async fn download_and_install(
 ) {
     let version = update.version.clone();
     set_update_menu("Downloading Update… 0%", false);
+    show_download_progress(&handle, Some(0));
     let _ = handle
         .notification()
         .builder()
@@ -609,21 +629,23 @@ async fn download_and_install(
         .show();
 
     let mut downloaded = 0_u64;
-    let mut displayed_bucket = 0_u8;
+    let mut displayed = 0_u8;
+    let app = handle.clone();
     let result = update
         .download_and_install(
             move |chunk_size, total| {
                 downloaded += chunk_size as u64;
-                let percent = normalized_progress(downloaded, total);
-                let bucket = (percent / 5.0).floor() as u8;
-                if bucket > displayed_bucket {
-                    displayed_bucket = bucket;
-                    set_update_menu(&format!("Downloading Update… {:.0}%", percent), false);
+                let percent = normalized_progress(downloaded, total) as u8;
+                if percent > displayed {
+                    displayed = percent;
+                    set_update_menu(&format!("Downloading Update… {percent}%"), false);
+                    show_download_progress(&app, Some(percent));
                 }
             },
             || {},
         )
         .await;
+    show_download_progress(&handle, None);
 
     match result {
         Ok(()) => {
@@ -762,12 +784,14 @@ fn simulate_available(handle: &AppHandle) {
 #[cfg(debug_assertions)]
 fn simulate_progress(handle: &AppHandle) {
     set_update_menu("Downloading Update… 42%", false);
+    show_download_progress(handle, Some(42));
+    let app = handle.clone();
     handle
         .dialog()
         .message("Downloading Alook 9.9.9-test\n\n42% complete\n\nThis is a local UI simulation.")
         .title("Downloading Update")
         .buttons(MessageDialogButtons::OkCustom("Done".into()))
-        .show(|_| {});
+        .show(move |_| show_download_progress(&app, None));
     set_update_menu(DEFAULT_UPDATE_LABEL, true);
 }
 
@@ -1045,6 +1069,19 @@ mod tests {
         assert_eq!(normalized_progress(10, Some(0)), 0.0);
         assert_eq!(normalized_progress(50, Some(100)), 50.0);
         assert_eq!(normalized_progress(120, Some(100)), 100.0);
+    }
+
+    #[test]
+    fn visible_progress_goes_away_whether_or_not_the_update_was_installed() {
+        let source = include_str!("updater.rs");
+        let end = source
+            .find("show_download_progress(&handle, None);\n\n    match result")
+            .unwrap();
+        let begin = source
+            .find("show_download_progress(&handle, Some(0))")
+            .unwrap();
+        assert!(begin < end);
+        assert!(source[begin..end].contains("show_download_progress(&app, Some(percent))"));
     }
 
     #[test]

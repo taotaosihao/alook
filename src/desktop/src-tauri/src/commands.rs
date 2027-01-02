@@ -451,6 +451,8 @@ const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray-windows-linux-color
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 const TRAY_ICON_IS_TEMPLATE: bool = false;
 
+pub const TRAY_ID: &str = "alook";
+
 #[cfg(desktop)]
 pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::{
@@ -490,7 +492,7 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&quit)
         .build()?;
 
-    let _tray = TrayIconBuilder::new()
+    let _tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(Image::from_bytes(TRAY_ICON_BYTES).expect("tray icon"))
         .icon_as_template(TRAY_ICON_IS_TEMPLATE)
         .menu(&menu)

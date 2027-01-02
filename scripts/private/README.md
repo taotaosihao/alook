@@ -21,7 +21,7 @@ Mac 的 ~/.config/alook-private-signing 保存桌面与 daemon 的独立签名�
 
 ## 使用与恢复
 
-桌面使用 Alook 菜单的 Check for Updates，确认后按提示重启。daemon 通过 Machines 的机器版本更新入口或已登录用户的 POST /api/community/machines/{id}/update 操作。先确认没有执行中的任务。第三方运行时的 Update agent 不属于 daemon 升级。
+桌面使用 Alook 菜单的 Check for Updates，确认后按提示重启；下载进度显示在程序坞图标、菜单栏图标旁和该菜单项里。daemon 通过 Machines 的机器版本更新入口或已登录用户的 POST /api/community/machines/{id}/update 操作。先确认没有执行中的任务。第三方运行时的 Update agent 不属于 daemon 升级。
 
 受管机器使用 ~/.alook-private/runtime 指向 releases 下的版本。bootstrap.sh 仅用于本次已有 0.1.109 配对的初始迁移，不用于后续更新。gewu 由 systemctl --user 管理 alook-private，ExitType=cgroup 允许替换子进程继续运行。以机器在线状态、daemon.pid 和 update.log 为准。Mac 使用 ~/.alook-private/alook daemon list 查看状态。
 

@@ -155,7 +155,7 @@ apksigner verify --print-certs "$apk"
 
 Linux 载荷可用 `scripts/private/linux-host/build.sh <tawc-source> <jni-output>` 编译，再设置 `ALOOK_LINUX_JNI=<jni-output>` 覆盖默认载荷。随包保留 Nuphos、应用指南及 tawc 的许可和来源说明。
 
-APK 私服更新清单为 `https://agents.gewulogic.com/private-android/latest.json`，更新检查固定 HTTPS 域名、SHA-256、包名、版本和签名，系统安装器保留最终确认。另行获得发布授权后才运行 `python3 scripts/private/android_publish.py "$apk"`；USB 同签名覆盖安装是独立的真机验收动作。
+APK 私服更新清单为 `https://agents.gewulogic.com/private-android/latest.json`，更新检查固定 HTTPS 域名、SHA-256、包名、版本和签名，系统安装器保留最终确认。下载时显示百分比和已下载的大小，可取消，也可收起后在后台继续（再点「立即检查更新」会重新显示）；下完没装的包会留着，下次不用重下。另行获得发布授权后才运行 `python3 scripts/private/android_publish.py "$apk"`；USB 同签名覆盖安装是独立的真机验收动作。
 
 
 ## 本机运行环境
