@@ -41,8 +41,8 @@ class PersonalSettings : Activity() {
         ACCOUNT("账号设置", "Account Settings", "私服身份、默认助手、语言与提醒", "Identity, default bot, language & alerts"),
         CONTROL("手机控制", "Phone control", "允许已授权的 Bot 通过设备通道控制本机", "Allow authorized bots to control this device"),
         PREVIEW("手机画面", "Phone screen", "查看 Bot 在虚拟屏上的操作，随时接管", "Watch what bots do on the virtual display and take over"),
-        PERMISSIONS("手机权限与保活", "Permissions & Keep Alive", "无障碍、通知、电池优化与 Shizuku", "Accessibility, notifications, battery & Shizuku"),
-        QUICK("快聊", "Quick chat", "侧边条、手势与默认助手", "Edge handle, gestures & default bot"),
+        PERMISSIONS("本机连接与权限", "Device & Permissions", "连接、无障碍、通知、电池优化与 Shizuku", "Connection, accessibility, notifications, battery & Shizuku"),
+        QUICK("快聊", "Quick chat", "侧边条、默认助手与临时截图缓存", "Edge handle, default bot & temp screenshot cache"),
         UPDATES("检查更新", "Check for Updates", "私服版本校验与更新", "Verify and install private server updates"),
     }
 
@@ -100,11 +100,11 @@ class PersonalSettings : Activity() {
             Page.DEVICES -> devices()
             Page.WORKBENCH -> workbench()
             Page.SETTINGS -> settings(routeArg == null)
-            Page.ACCOUNT -> account()
+            Page.ACCOUNT -> settings(false)
             Page.CONTROL -> control()
             Page.PREVIEW -> preview()
-            Page.PERMISSIONS -> PhoneSettings.addPermissions(this, column)
-            Page.QUICK -> PhoneSettings.addQuick(this, column)
+            Page.PERMISSIONS -> permissions()
+            Page.QUICK -> quick()
             Page.UPDATES -> updates()
         }
     }
@@ -223,28 +223,7 @@ class PersonalSettings : Activity() {
         column.addView(linuxGroup)
     }
 
-    private fun settings(fromLauncher: Boolean) {
-        column.addView(
-            AlookUi.segmentedTabs(this, palette, tr("手机设置", "Phone"), tr("账号设置", "Account"), selectedRight = false) { toAccount ->
-                if (toAccount) {
-                    page = Page.ACCOUNT
-                    buildPage()
-                }
-            },
-        )
-
-        if (fromLauncher) {
-            val quickGroup = AlookUi.groupCard(this, palette)
-            AlookUi.addGroupRow(quickGroup, palette, AlookUi.actionRow(this, palette, tr("打开 Alook", "Open Alook"), tr("返回主社区与聊天界面", "Return to main community and chat")) {
-                startActivity(Intent(this, MainActivity::class.java))
-                finish()
-            })
-            AlookUi.addGroupRow(quickGroup, palette, AlookUi.actionRow(this, palette, tr("手机工具", "Phone tools"), tr("待办、文件、规则与手机 Linux", "To-dos, files, rules & Linux")) {
-                open(this, Page.WORKBENCH)
-            })
-            column.addView(quickGroup)
-        }
-
+    private fun addDeviceConnectionCard() {
         AndroidMachine.resume(this)
         val deviceHero = AlookUi.card(this, palette, paddingDp = 14)
         val heroHeader = LinearLayout(this).apply {
@@ -302,18 +281,28 @@ class PersonalSettings : Activity() {
             deviceHero.postDelayed(::refreshDeviceHero, 1000)
         }
         deviceHero.post(::refreshDeviceHero)
+    }
 
-        column.addView(AlookUi.sectionHeader(this, palette, tr("权限与控制", "Permissions & Control"), topMarginDp = 4))
-        val controlGroup = AlookUi.groupCard(this, palette)
+    private fun settings(fromLauncher: Boolean) {
+        if (fromLauncher) {
+            val quickGroup = AlookUi.groupCard(this, palette)
+            AlookUi.addGroupRow(quickGroup, palette, AlookUi.actionRow(this, palette, tr("打开 Alook", "Open Alook"), tr("返回主社区与聊天界面", "Return to main community and chat")) {
+                startActivity(Intent(this, MainActivity::class.java))
+                finish()
+            })
+            column.addView(quickGroup)
+        }
+
+        val group = AlookUi.groupCard(this, palette)
         val permsReady = LocalControl.connected != null && PhoneControlService.canNotify(this)
         AlookUi.addGroupRow(
-            controlGroup,
+            group,
             palette,
             AlookUi.actionRow(
                 this,
                 palette,
-                title = tr("手机权限与保活", "Permissions & Keep Alive"),
-                subtitle = tr("无障碍、通知、电池优化白名单与 Shizuku", "Accessibility, notifications, battery exemption & Shizuku"),
+                title = tr("本机连接与权限", "Device & permissions"),
+                subtitle = tr("本机在线连接、无障碍、通知、电池优化保活与 Shizuku", "Connection, accessibility, notifications, battery & Shizuku"),
                 badgeText = if (permsReady) tr("已就绪", "Ready") else tr("待配置", "Setup"),
                 badgeTone = if (permsReady) AlookTone.SUCCESS else AlookTone.WARNING,
             ) {
@@ -322,7 +311,7 @@ class PersonalSettings : Activity() {
         )
         val remoteEnabled = LocalControl.connected?.remoteControlEnabled == true
         AlookUi.addGroupRow(
-            controlGroup,
+            group,
             palette,
             AlookUi.actionRow(
                 this,
@@ -336,100 +325,76 @@ class PersonalSettings : Activity() {
             },
         )
         AlookUi.addGroupRow(
-            controlGroup,
+            group,
             palette,
             AlookUi.actionRow(
                 this,
                 palette,
                 title = tr("快聊", "Quick chat"),
-                subtitle = tr("侧边条开关、手势说明与默认助手", "Edge handle, gestures & default bot"),
+                subtitle = tr("侧边条开关、默认助手与临时截图清理", "Edge handle, default bot & temp screenshots"),
                 badgeText = if (PhoneControlHost.screenBallEnabled(this)) tr("已开启", "On") else tr("已关闭", "Off"),
                 badgeTone = if (PhoneControlHost.screenBallEnabled(this)) AlookTone.SUCCESS else AlookTone.NEUTRAL,
             ) {
                 PhoneSettings.open(this, PhoneTool.QUICK)
             },
         )
-        column.addView(controlGroup)
-
-        column.addView(AlookUi.sectionHeader(this, palette, tr("本机运行环境", "Local Runtime")))
-        val envGroup = AlookUi.groupCard(this, palette)
+        AlookUi.addGroupRow(
+            group,
+            palette,
+            AlookUi.actionRow(
+                this,
+                palette,
+                title = tr("手机规则", "Phone rules"),
+                subtitle = tr("基于通知、电量、网络与围栏的本地触发器", "Local triggers for notifications, battery, Wi-Fi & geofences"),
+            ) {
+                PhoneSettings.open(this, PhoneTool.RULES)
+            },
+        )
         if (File(applicationInfo.nativeLibraryDir, "libtawcroot.so").canExecute()) {
-            AlookUi.addGroupRow(envGroup, palette, AlookUi.actionRow(this, palette, tr("本机 Linux 与 Daemon", "Local Linux & Daemon"), tr("服务启停、终端、图形窗口与模型配置", "Daemon service, terminal, desktop & model config")) {
+            AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("本机 Linux 与 Daemon", "Local Linux & Daemon"), tr("服务启停、终端、图形窗口与模型配置", "Daemon service, terminal, desktop & model config")) {
                 startActivity(Intent(this, RuntimeSettings::class.java))
             })
         }
-        AlookUi.addGroupRow(envGroup, palette, AlookUi.actionRow(this, palette, tr("本机诊断", "Device Diagnostics"), tr("检查各项权限、连接与虚拟屏状态", "Inspect permissions, connection & virtual display")) {
-            PhoneSettings.open(this, PhoneTool.DIAGNOSTICS)
-        })
-        AlookUi.addGroupRow(envGroup, palette, AlookUi.actionRow(this, palette, tr("检查应用更新", "Check for Updates"), "Alook ${BuildConfig.VERSION_NAME}") {
+        AlookUi.addGroupRow(group, palette, AlookUi.actionRow(this, palette, tr("检查应用更新", "App updates"), "Alook ${BuildConfig.VERSION_NAME}") {
             PhoneSettings.open(this, PhoneTool.UPDATES)
         })
-        column.addView(envGroup)
+        column.addView(group)
     }
 
-    private fun account() {
-        column.addView(
-            AlookUi.segmentedTabs(this, palette, tr("手机设置", "Phone"), tr("账号设置", "Account"), selectedRight = true) { toAccount ->
-                if (!toAccount) {
-                    page = Page.SETTINGS
-                    buildPage()
-                }
-            },
-        )
+    private fun permissions() {
+        addDeviceConnectionCard()
+        PhoneSettings.addPermissions(this, column)
 
-        val profileHero = AlookUi.card(this, palette, paddingDp = 16)
-        val profileHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
+        column.addView(AlookUi.sectionHeader(this, palette, tr("私服消息提醒", "Unread Alerts")))
+        val notifyGroup = AlookUi.groupCard(this, palette)
+        val alertRow = AlookUi.toggleRow(
+            this,
+            palette,
+            title = tr("定期检查私服未读", "Check Unread Messages"),
+            subtitle = tr("约每 15 分钟检查一次，系统通知不显示消息正文", "Checks every ~15 min; notifications hide message body"),
+            checked = enabled(),
+        ) { checked, switchView ->
+            if (!checked) {
+                setAlerts(false)
+            } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                AlookUi.updateToggleSwitch(switchView, palette, false)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
+            } else {
+                setAlerts(true)
             }
         }
-        val profileName = TextView(this).apply {
-            text = tr("正在读取账号…", "Loading account…")
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            typeface = AlookUi.mediumTypeface
-            setTextColor(palette.foreground)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val profilePill = AlookUi.pill(this, palette, tr("检查中", "Checking"), AlookTone.NEUTRAL)
-        profileHeader.addView(profileName)
-        profileHeader.addView(profilePill)
-        profileHero.addView(profileHeader)
+        alertsToggle = alertRow.getChildAt(alertRow.childCount - 1) as? FrameLayout
+        AlookUi.addGroupRow(notifyGroup, palette, alertRow)
+        AlookUi.addGroupRow(notifyGroup, palette, AlookUi.actionRow(this, palette, tr("发送本机测试通知", "Send Test Notification"), tr("验证当前系统通知通道是否正常", "Verify system notification channel works")) {
+            InboxJob.notify(this, true)
+        })
+        column.addView(notifyGroup)
+    }
 
-        val host = PHONE_TOOLS_ORIGIN.removePrefix("https://")
-        val profileMeta = TextView(this).apply {
-            text = host
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = AlookUi.monoTypeface
-            setTextColor(palette.mutedForeground)
-        }
-        profileHero.addView(profileMeta)
-        column.addView(profileHero)
+    private fun quick() {
+        PhoneSettings.addQuick(this, column)
 
-        Thread {
-            runCatching { PersonalApi().request("account").getJSONObject("user") }.onSuccess { user ->
-                val name = user.optString("displayName")
-                    .ifBlank { user.optString("name") }
-                    .ifBlank { user.optString("username") }
-                    .ifBlank { tr("当前私服账号", "Private Server Account") }
-                val handle = user.optString("email").ifBlank { user.optString("id").takeLast(8) }
-                runOnUiThread {
-                    if (isFinishing || isDestroyed || !profileHero.isAttachedToWindow) return@runOnUiThread
-                    profileName.text = name
-                    profileMeta.text = if (handle.isNotBlank()) "$host · $handle" else host
-                    AlookUi.updatePill(profilePill, palette, tr("已登录", "Signed In"), AlookTone.SUCCESS)
-                }
-            }.onFailure {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed || !profileHero.isAttachedToWindow) return@runOnUiThread
-                    profileName.text = tr("私服账号", "Private Account")
-                    AlookUi.updatePill(profilePill, palette, tr("未连接", "Offline"), AlookTone.WARNING)
-                }
-            }
-        }.start()
-
-        column.addView(AlookUi.sectionHeader(this, palette, tr("默认助手与偏好", "Default Bot & Preferences"), topMarginDp = 4))
+        column.addView(AlookUi.sectionHeader(this, palette, tr("默认助手与缓存", "Default Bot & Cache")))
         val botGroup = AlookUi.groupCard(this, palette)
         val savedBotName = getSharedPreferences("screen_bot", MODE_PRIVATE).getString("name", null)
         var botPill: LinearLayout? = null
@@ -480,52 +445,7 @@ class PersonalSettings : Activity() {
         }
         botPill = defaultBotRow.getChildAt(defaultBotRow.childCount - 2) as? LinearLayout
         AlookUi.addGroupRow(botGroup, palette, defaultBotRow)
-        AlookUi.addGroupRow(
-            botGroup,
-            palette,
-            AlookUi.actionRow(
-                this,
-                palette,
-                title = tr("界面语言", "Language"),
-                subtitle = tr("默认跟随系统，也可手动切换中英文", "Follows system by default, or switch manually"),
-                badgeText = AlookLocale.modeLabel(this, AlookLocale.mode(this)),
-                badgeTone = AlookTone.ACTIVE,
-            ) {
-                AlookLocale.showLanguagePicker(this) {
-                    intent.putExtra(PAGE, Page.ACCOUNT.name)
-                    recreate()
-                }
-            },
-        )
-        column.addView(botGroup)
 
-        column.addView(AlookUi.sectionHeader(this, palette, tr("私服消息提醒", "Unread Alerts")))
-        val notifyGroup = AlookUi.groupCard(this, palette)
-        val alertRow = AlookUi.toggleRow(
-            this,
-            palette,
-            title = tr("定期检查私服未读", "Check Unread Messages"),
-            subtitle = tr("约每 15 分钟检查一次，系统通知不显示消息正文", "Checks every ~15 min; notifications hide message body"),
-            checked = enabled(),
-        ) { checked, switchView ->
-            if (!checked) {
-                setAlerts(false)
-            } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                AlookUi.updateToggleSwitch(switchView, palette, false)
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 11)
-            } else {
-                setAlerts(true)
-            }
-        }
-        alertsToggle = alertRow.getChildAt(alertRow.childCount - 1) as? FrameLayout
-        AlookUi.addGroupRow(notifyGroup, palette, alertRow)
-        AlookUi.addGroupRow(notifyGroup, palette, AlookUi.actionRow(this, palette, tr("发送本机测试通知", "Send Test Notification"), tr("验证当前系统通知通道是否正常", "Verify system notification channel works")) {
-            InboxJob.notify(this, true)
-        })
-        column.addView(notifyGroup)
-
-        column.addView(AlookUi.sectionHeader(this, palette, tr("隐私与缓存", "Privacy & Cache")))
-        val cacheGroup = AlookUi.groupCard(this, palette)
         val captureFiles = cacheDir.listFiles { _, name -> name.startsWith("screen-") && name.endsWith(".jpg") }.orEmpty()
         val cacheKb = captureFiles.sumOf { it.length() } / 1024L
         var cachePill: LinearLayout? = null
@@ -548,8 +468,8 @@ class PersonalSettings : Activity() {
             Toast.makeText(this, tr("已清理 ${files.size} 个临时截图", "Cleared ${files.size} temporary screenshots"), Toast.LENGTH_SHORT).show()
         }
         cachePill = cacheRow.getChildAt(cacheRow.childCount - 1) as? LinearLayout
-        AlookUi.addGroupRow(cacheGroup, palette, cacheRow)
-        column.addView(cacheGroup)
+        AlookUi.addGroupRow(botGroup, palette, cacheRow)
+        column.addView(botGroup)
     }
 
     private fun preview() {
@@ -708,7 +628,9 @@ class PersonalSettings : Activity() {
         val notifyPill = AlookUi.pill(this, palette, tr("通知", "Alerts"), AlookTone.NEUTRAL).apply {
             setOnClickListener { PhoneSettings.open(this@PersonalSettings, PhoneTool.PERMISSIONS) }
         }
-        val onlinePill = AlookUi.pill(this, palette, tr("本机", "Device"), AlookTone.NEUTRAL)
+        val onlinePill = AlookUi.pill(this, palette, tr("本机", "Device"), AlookTone.NEUTRAL).apply {
+            setOnClickListener { AndroidMachine.resume(this@PersonalSettings, true) }
+        }
         envRow.addView(accessPill)
         envRow.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
         envRow.addView(notifyPill)

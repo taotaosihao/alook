@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react"
 
-export type PhoneTool = "settings" | "control" | "files" | "desktop" | "runtime" | "rules" | "call"
+export type PhoneTool = "settings" | "permissions" | "control" | "quick" | "files" | "desktop" | "runtime" | "rules" | "updates" | "call"
 
 type PhoneToolsBridge = { postMessage: (action: PhoneTool) => void }
 

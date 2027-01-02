@@ -56,7 +56,7 @@ internal object PhoneSettings {
             ?.isIgnoringBatteryOptimizations(activity.packageName) == true
         val shizukuReady = ShizukuDisplay.unavailableReason() == null
 
-        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("核心权限与后台保活", "Core Permissions & Keep Alive"), topMarginDp = 0))
+        column.addView(AlookUi.sectionHeader(activity, palette, activity.tr("核心权限与后台保活", "Core Permissions & Keep Alive")))
         val coreGroup = AlookUi.groupCard(activity, palette)
         AlookUi.addGroupRow(
             coreGroup,

@@ -15,12 +15,15 @@ describe("Machine tools & Phone settings section", () => {
   })
 
   it.each([
+    [/Device & permissions/, "permissions"],
     [/Phone control/, "control"],
-    [/Local Linux & Daemon/, "runtime"],
+    [/Quick chat/, "quick"],
     [/Phone rules/, "rules"],
-    [/Phone settings/, "settings"],
+    [/Local Linux & Daemon/, "runtime"],
+    [/App updates/, "updates"],
   ])("opens %s in the phone app from PhoneSettingsSection only after a tap", (name, tool) => {
     const view = render(<PhoneSettingsSection />)
+    expect(view.queryByRole("button", { name: /Phone settings/ })).toBeNull()
     expect(open).not.toHaveBeenCalled()
     fireEvent.click(view.getByRole("button", { name }))
     expect(open).toHaveBeenCalledExactlyOnceWith(tool)

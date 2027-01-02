@@ -2,7 +2,7 @@
 
 import type { LucideIcon } from "lucide-react"
 import { toast } from "sonner"
-import { Activity, Bookmark, ChevronRight, Folder, Monitor, Settings, Smartphone } from "@/components/icons/lucide"
+import { Activity, Bookmark, ChevronRight, Download, Folder, MessageSquare, Monitor, Shield, Smartphone } from "@/components/icons/lucide"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { useCommunityRouter } from "@/contexts/community/module-route"
@@ -14,10 +14,12 @@ import type { MessageKey } from "@/lib/i18n/messages/en"
 const buttonSize = "min-h-11 sm:min-h-9"
 
 const phoneTools: { tool: PhoneTool; icon: LucideIcon; title: MessageKey; detail: MessageKey }[] = [
+  { tool: "permissions", icon: Shield, title: "tools.phonePermissions", detail: "tools.phonePermissionsDesc" },
   { tool: "control", icon: Smartphone, title: "tools.phoneControl", detail: "tools.phoneControlDesc" },
-  { tool: "runtime", icon: Monitor, title: "tools.phoneLinux", detail: "tools.phoneLinuxDesc" },
+  { tool: "quick", icon: MessageSquare, title: "tools.phoneQuick", detail: "tools.phoneQuickDesc" },
   { tool: "rules", icon: Activity, title: "tools.phoneRules", detail: "tools.phoneRulesDesc" },
-  { tool: "settings", icon: Settings, title: "tools.phoneSettings", detail: "tools.phoneSettingsDesc" },
+  { tool: "runtime", icon: Monitor, title: "tools.phoneLinux", detail: "tools.phoneLinuxDesc" },
+  { tool: "updates", icon: Download, title: "tools.phoneUpdates", detail: "tools.phoneUpdatesDesc" },
 ]
 
 export function useOpenPhoneTool() {
