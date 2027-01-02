@@ -1,5 +1,6 @@
 import {
   ATTACHMENT_DISPLAY_MODE_STICKER,
+  CALL_RECORD_MESSAGE_TYPE,
   resolveAttachmentMediaUrls,
   type CommunityMessageAttachment,
   type CommunityMessageResource,
@@ -104,7 +105,7 @@ export interface ApiMessageWireType {
 
 export function projectMessageWireType(type: string | null | undefined): ApiMessageWireType {
   if (type === "thread_created") return { type: "system", systemKind: "thread" }
-  if (type === "system") return { type: "system" }
+  if (type === "system" || type === CALL_RECORD_MESSAGE_TYPE) return { type: "system" }
   if (type === "question") return { type: "question" }
   return { type: "chat" }
 }

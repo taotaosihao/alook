@@ -602,6 +602,7 @@ export const zhMessages: Record<MessageKey, string> = {
   "call.assistant": "Alook",
   "call.you": "我",
   "call.transcript": "通话内容",
+  "call.recordSummary": "通话记录 · {count} 条",
   "call.openChat": "在聊天里看",
   "call.hint": "直接说就行，不用等它问",
   "call.hintAlook": "简单的事 Alook 马上答，要查、要办的交给{name}。也可以点名，让别的助手来办。",

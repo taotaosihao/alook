@@ -566,4 +566,49 @@ describe("MutedSystemEventRow and MutedSystemEventFoldRow", () => {
     fireEvent.click(truncRender.container.querySelector('button[data-slot="memory-update-trigger"]') as HTMLButtonElement)
     expect(truncRender.container.textContent).toContain("Earlier lines shown; remaining changes were truncated.")
   })
+
+  it("renders call_record system messages as neutral collapsible call-record cards without owner attribution", () => {
+    const queryClient = new QueryClient()
+    const callRecordMsg: Msg = {
+      id: "call-rec-1",
+      seq: 8,
+      type: "system",
+      authorId: "owner-1",
+      authorName: "Scott",
+      content: [
+        "📞 通话记录（已在通话中答复，值得长期记住的写进你的记忆）",
+        "我：查一下天气",
+        "研发-AGY：今天晴转多云。",
+      ].join("\n"),
+      createdAt: "2027-01-02T03:38:06.028Z",
+    }
+
+    const view = render(
+      <CommunityTestProvider client={queryClient}>
+        <Message m={{ ...callRecordMsg, grouped: false }} />
+      </CommunityTestProvider>,
+    )
+
+    const row = view.container.querySelector('[data-private-system-event="call-record"]')
+    expect(row).not.toBeNull()
+    expect(row?.getAttribute("data-call-record-expanded")).toBeNull()
+    expect(view.container.textContent).not.toContain("Scott")
+    expect(view.container.textContent).not.toContain("值得长期记住")
+    expect(view.container.querySelector('[data-slot="call-record-body"]')).toBeNull()
+
+    const trigger = view.container.querySelector('button[data-slot="call-record-trigger"]') as HTMLButtonElement
+    expect(trigger).not.toBeNull()
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    expect(trigger.textContent).toContain("2")
+
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    expect(row?.getAttribute("data-call-record-expanded")).toBe("true")
+    const body = view.container.querySelector('[data-slot="call-record-body"]')
+    expect(body).not.toBeNull()
+    expect(body?.textContent).toContain("我")
+    expect(body?.textContent).toContain("查一下天气")
+    expect(body?.textContent).toContain("研发-AGY")
+    expect(body?.textContent).toContain("今天晴转多云。")
+  })
 })

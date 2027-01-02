@@ -2,6 +2,7 @@
 
 import { memo, useMemo, useState, type ReactNode } from "react"
 import type React from "react"
+import { Phone } from "lucide-react"
 import { Brain, CalendarDays, Check, ChevronRight, FileText, InfoIcon, Link2, MessageSquare, MessagesSquare, Pencil, Shield, UserMinus, UserPlus, Users } from "@/components/icons/lucide"
 import { AlookLogoMark } from "@/components/brand/alook-logo-mark"
 import { WebhookProviderIcon } from "@/components/community/bots/webhook-provider-icon"
@@ -108,6 +109,9 @@ function PrivateEventIcon({
   }
   if (systemIcon === "memory") {
     return <Brain className="size-3.5 shrink-0 text-muted-foreground/65" />
+  }
+  if (systemIcon === "call") {
+    return <Phone className="size-3.5 shrink-0 text-muted-foreground/65" />
   }
   return <InfoIcon className="size-3.5 shrink-0 text-muted-foreground/65" />
 }
@@ -329,6 +333,8 @@ export const MutedSystemEventRow = memo(function MutedSystemEventRow({
   const rawSummary = event.summary.trim()
   const summary = dmPeer ? rawSummary : (event.eventKind === "system" ? localizeSystemEventText : localizeWakeEventText)(rawSummary, t)
   const memoryUpdate = event.memoryUpdate
+  const callRecord = event.callRecord
+  const expandable = Boolean(memoryUpdate || callRecord)
   const showSource = (Boolean(memoryUpdate) || !hideActorName)
     && Boolean(source && (dmPeer || source.toLowerCase() !== rawSummary.toLowerCase()))
   const showMemoryAvatar = Boolean(memoryUpdate && showSource)
@@ -345,10 +351,11 @@ export const MutedSystemEventRow = memo(function MutedSystemEventRow({
 
   return (
     <div
-      data-private-system-event={memoryUpdate ? "memory" : event.eventKind}
+      data-private-system-event={memoryUpdate ? "memory" : callRecord ? "call-record" : event.eventKind}
       data-memory-update-expanded={memoryUpdate && expanded ? "true" : undefined}
+      data-call-record-expanded={callRecord && expanded ? "true" : undefined}
       className={
-        memoryUpdate
+        expandable
           ? "flex min-w-0 select-text items-start gap-2 text-xs text-muted-foreground"
           : "flex h-5 min-w-0 cursor-default select-text items-center gap-2 text-xs text-muted-foreground"
       }
@@ -394,6 +401,51 @@ export const MutedSystemEventRow = memo(function MutedSystemEventRow({
             />
           </button>
           {expanded ? <MemoryUpdateEditorialBody update={memoryUpdate} hasAvatar={showMemoryAvatar} /> : null}
+        </div>
+      ) : callRecord ? (
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            data-slot="call-record-trigger"
+            aria-expanded={expanded}
+            onClick={() => setOverrideExpanded((prev) => !(prev ?? defaultExpanded))}
+            className="relative -mx-1 flex min-h-5 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 text-left text-xs text-muted-foreground transition-colors before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:before:hidden"
+          >
+            <PrivateEventIcon eventKind={event.eventKind} systemIcon="call" />
+            <span className="min-w-0 truncate font-medium">
+              {t("call.recordSummary", { count: callRecord.length })}
+            </span>
+            {timeLabel ? (
+              <time
+                className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground/80"
+                suppressHydrationWarning
+              >
+                {timeLabel}
+              </time>
+            ) : null}
+            <ChevronRight
+              aria-hidden
+              className={`size-3 shrink-0 text-muted-foreground/55 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+            />
+          </button>
+          {expanded ? (
+            <div
+              data-slot="call-record-body"
+              className="mt-1.5 max-w-[65ch] space-y-1.5 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs leading-relaxed"
+            >
+              {callRecord.map((line, index) => (
+                <div key={index} className="min-w-0 wrap-break-word">
+                  {line.speaker ? (
+                    <span className="font-medium text-foreground/80">
+                      {line.speaker}
+                      {locale === "zh" ? "：" : ": "}
+                    </span>
+                  ) : null}
+                  <span className="text-muted-foreground">{line.text}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">

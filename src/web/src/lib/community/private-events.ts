@@ -1,4 +1,4 @@
-import { BOT_WEBHOOK_PROVIDER_META, parseNameAndTag, type BotMemoryUpdateEmbed, type BotWebhookProvider } from "@alook/shared"
+import { BOT_WEBHOOK_PROVIDER_META, parseCallRecordContent, parseNameAndTag, type BotMemoryUpdateEmbed, type BotWebhookProvider, type ParsedCallRecordLine } from "@alook/shared"
 import type { AuditEvent } from "@/lib/community/models/audit"
 import type { Msg } from "@/lib/community/models/message"
 
@@ -13,6 +13,7 @@ export type SystemEventIconKind =
   | "message"
   | "check"
   | "memory"
+  | "call"
 
 type PrivateEventDmPeer = {
   direction: "from" | "to"
@@ -34,6 +35,7 @@ export type PrivateEventItem = {
   systemIcon?: SystemEventIconKind
   dmPeer?: PrivateEventDmPeer
   memoryUpdate?: BotMemoryUpdateEmbed
+  callRecord?: ParsedCallRecordLine[]
   createdAt: string
   repeatCount?: number
 }
@@ -204,6 +206,18 @@ export function mutedSystemEventFromMessage(
       summary,
       systemIcon: "memory",
       memoryUpdate: m.botMemoryUpdate,
+      createdAt: m.createdAt ?? "",
+    }
+  }
+  const callRecord = parseCallRecordContent(m.content)
+  if (callRecord) {
+    return {
+      id: m.id,
+      eventKind: "system",
+      source: "",
+      summary: "",
+      systemIcon: "call",
+      callRecord,
       createdAt: m.createdAt ?? "",
     }
   }

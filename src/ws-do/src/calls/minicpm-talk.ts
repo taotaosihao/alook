@@ -52,8 +52,29 @@ const QUIET_MS = 4_000
 const OWN_ANSWER_MS = 12_000
 /** What it says so long after anybody spoke is not an answer. */
 const UNASKED_AFTER_MS = 5_000
-/** By then it has begun with it. */
 const OWN_ANSWER_BEGINS_MS = 4_000
+const DUPLICATE_ASK_MS = 10_000
+const ECHO_WINDOW_MS = 12_000
+const MIN_ECHO_CHARS = 8
+const normText = (text: string) => text.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "")
+
+function matchesTold(request: Request, text: string): boolean {
+  const told = normText(text)
+  if (told.length < MIN_ECHO_CHARS) return false
+  return [request.words, request.task].some((part) => {
+    const value = normText(part)
+    return value.length >= MIN_ECHO_CHARS && (told.includes(value) || value.includes(told))
+  })
+}
+
+function sameRequestText(left: Request, right: Request): boolean {
+  const leftWords = normText(left.words)
+  const rightWords = normText(right.words)
+  if (leftWords && leftWords === rightWords) return true
+  const leftTask = normText(left.task)
+  const rightTask = normText(right.task)
+  return Boolean(leftTask && leftTask === rightTask)
+}
 /** It cannot see or does not know it. */
 const NO_ANSWER = /看不(?:清|见|到|出)|不(?:清楚|知道|确定)|拿近|靠近|\b(?:can(?:no|['’])t (?:see|read|tell|make)|not sure|don['’]t know|closer)\b/i
 const lines = {
@@ -207,6 +228,9 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
   /** When there was last any sound of the model. */
   let soundAt = 0
   let lastHandoff: { id: string; task: string } | undefined
+  const solving = new Map<string, { request: Request; at: number }>()
+  let lastSolved: { request: Request; startedAt: number; at: number } | null = null
+  let lastTold: { text: string; at: number } | null = null
   /** What the model promised by itself without passing anything on. Nobody would do it. */
   let owed: { text: string; at: number; reminded: boolean } | null = null
   /** When it last had a reason to say that something is being done. */
@@ -402,7 +426,18 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
     pending.splice(pending.indexOf(next), 1)
     const { content, answer = "", reply, moved } = next
     const id = give(content, next.id, next.call)
-    answers.set(id, { id, content, answer, reply, moved, at: Date.now() })
+    const now = Date.now()
+    if (answer) lastTold = { text: answer, at: now }
+    answers.set(id, { id, content, answer, reply, moved, at: now })
+  }
+
+  function isToldEcho(request: Request, now: number): boolean {
+    const candidates: string[] = []
+    if (reading?.answer) candidates.push(reading.answer)
+    for (const told of answers.values()) if (told.answer) candidates.push(told.answer)
+    for (const queued of pending) if (queued.answer) candidates.push(queued.answer)
+    if (lastTold && now - lastTold.at < ECHO_WINDOW_MS) candidates.push(lastTold.text)
+    return candidates.some((text) => matchesTold(request, text))
   }
 
   function tellAnswer(answer: string, call?: string, late = false) {
@@ -412,6 +447,7 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
   /** Once a second: a result must not get lost, nor a long wait go unmentioned. */
   function keepPromises(now: number) {
     if (phone || speaking || reading?.begun) return
+    if (solving.size > 0) owed = null
     if (owed && !owed.reminded && now - owed.at > REMIND_AFTER_MS) {
       owed.reminded = true
       announce(`You promised ${JSON.stringify(owed.text)} but called no tool, so nobody is doing it. Call ask_chat now with the caller's request. Say nothing.`)
@@ -540,84 +576,111 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
   /** Thinks about a request first, and wakes a bot only when that is not enough. `order` is the bot for what was asked in so many words. */
   async function solve(id: string, request: Request, before: CallTurn[], order: CallBot | null, call?: string, late = false) {
     const startedAt = Date.now()
+    solving.set(id, { request, at: startedAt })
     const session = active
     const interruptsBefore = interrupts
     const asked = handed.asked()
     const looks = LOOKS.test(`${request.words} ${request.task}`)
-    const think = (pictures: string[]) => options.solve!({
-      ...request, history: before, bots, watching: watch?.what, named: Boolean(order), pictures,
-      open: handed.known(startedAt),
-      offered: asked?.id,
-    }, stop.signal, () => {
-      if (closed || interrupts !== interruptsBefore) return
-      relaying = true
-      promisedAt = Date.now()
-      announce("It is being looked up. Say so in three to five words, and nothing about the result.", "", undefined, call)
-    }).catch((): CallSolution => ({ act: "pass" }))
-    // A large one takes a second longer, so only when it may matter.
-    let solution = await think(picture ? [sharp && looks ? sharp.picture : picture] : [])
-    if (solution.act === "pass" && solution.unseen && !looks && !closed) solution = await think([])
-    if (closed) return
-    stats.maxSolveMs = Math.max(stats.maxSolveMs, Date.now() - startedAt)
-    const { act } = solution
-    // It sees the picture as well and may be answering already. Then no bot has to do it again.
-    // Not in a new session, which has not seen what the request was about.
-    const own = act === "pass" && !order && !solution.bot && picture && looks && active === session && interrupts === interruptsBefore
-      ? await ownAnswer(startedAt, Boolean(solution.unseen), call) : ""
-    if (closed) return
-    const wanted = interrupts === interruptsBefore
-    if (own) {
+    try {
+      const think = (pictures: string[]) => options.solve!({
+        ...request, history: before, bots, watching: watch?.what, named: Boolean(order), pictures,
+        open: handed.known(startedAt),
+        offered: asked?.id,
+      }, stop.signal, () => {
+        if (closed || interrupts !== interruptsBefore) return
+        relaying = true
+        promisedAt = Date.now()
+        announce("It is being looked up. Say so in three to five words, and nothing about the result.", "", undefined, call)
+      }).catch((): CallSolution => ({ act: "pass" }))
+      // A large one takes a second longer, so only when it may matter.
+      let solution = await think(picture ? [sharp && looks ? sharp.picture : picture] : [])
+      if (solution.act === "pass" && solution.unseen && !looks && !closed) solution = await think([])
+      if (closed) return
+      stats.maxSolveMs = Math.max(stats.maxSolveMs, Date.now() - startedAt)
+      const { act } = solution
+      // It sees the picture as well and may be answering already. Then no bot has to do it again.
+      // Not in a new session, which has not seen what the request was about.
+      const own = act === "pass" && !order && !solution.bot && picture && looks && active === session && interrupts === interruptsBefore
+        ? await ownAnswer(startedAt, Boolean(solution.unseen), call) : ""
+      if (closed) return
+      const wanted = interrupts === interruptsBefore
+      if (own) {
+        stats.solved++
+        const settledAt = Date.now()
+        lastSolved = { request, startedAt, at: settledAt }
+        owed = null
+        promisedAt = settledAt
+        // It is on the screen already.
+        options.send({ type: "settled", text: request.words, quick: "" })
+        settleCall(call)
+        return
+      }
+      if (act === "drop") {
+        for (const task of solution.tasks) handed.silence(task)
+        if (solution.tasks.length > 0) options.send({ type: "dropped", tasks: solution.tasks })
+      }
+      if (act === "watch" && !order) {
+        watchOut(solution.what || null)
+        relaying = true
+        promisedAt = Date.now()
+        stats.solved++
+        options.send({ type: "settled", text: request.words, quick: "" })
+        announce(watch ? `${watchFor(watch.what)} Now tell the caller in a few words that you will.${picture ? "" : " If it has to be seen, ask them to turn on the camera or share the screen first."}`
+          : "You no longer watch for anything. Tell the caller so in a few words.", "", undefined, call)
+        return
+      }
+      const other = act === "move" && asked ? [solution.bot, order, ...handed.others(asked.task)].find((bot) => bot && bot.id !== asked.task.bot.id) : undefined
+      if (other && asked && handed.waited().some(({ id: one }) => one === asked.id)) {
+        move(id, request, asked, other)
+        if (wanted) sayWhoHasIt(id, call)
+        else settleCall(call)
+        return
+      }
+      // They were asked, but meanwhile nobody else can do it.
+      const again = act === "move" || act === "same" && (!order || handed.waited().some(({ task }) => maySameTopic(`${request.words} ${request.task}`, task.text)))
+      if (act === "pass" || (order && !again)) {
+        const bot = order ?? (act === "pass" ? solution.bot : undefined) ?? bots[0]!
+        handOver(id, request, bot)
+        if (wanted) sayWhoHasIt(id, call)
+        else settleCall(call)
+        return
+      }
+      let answer = ""
+      if (act === "answer") answer = toSpokenText(solution.text, codeNotice).slice(0, CALL_QUICK_MAX_TEXT)
+      else if (act === "same" || act === "move") answer = handed.progress()
+      else if (act === "drop") answer = lines[options.language][solution.tasks.length > 0 ? "dropped" : "which"]
       stats.solved++
-      // It is on the screen already.
-      options.send({ type: "settled", text: request.words, quick: "" })
-      settleCall(call)
-      return
-    }
-    if (act === "drop") {
-      for (const task of solution.tasks) handed.silence(task)
-      if (solution.tasks.length > 0) options.send({ type: "dropped", tasks: solution.tasks })
-    }
-    if (act === "watch" && !order) {
-      watchOut(solution.what || null)
-      relaying = true
-      promisedAt = Date.now()
-      stats.solved++
-      options.send({ type: "settled", text: request.words, quick: "" })
-      announce(watch ? `${watchFor(watch.what)} Now tell the caller in a few words that you will.${picture ? "" : " If it has to be seen, ask them to turn on the camera or share the screen first."}`
-        : "You no longer watch for anything. Tell the caller so in a few words.", "", undefined, call)
-      return
-    }
-    const other = act === "move" && asked ? [solution.bot, order, ...handed.others(asked.task)].find((bot) => bot && bot.id !== asked.task.bot.id) : undefined
-    if (other && asked && handed.waited().some(({ id: one }) => one === asked.id)) {
-      move(id, request, asked, other)
-      if (wanted) sayWhoHasIt(id, call)
+      const settledAt = Date.now()
+      if (act === "answer") lastSolved = { request, startedAt, at: settledAt }
+      owed = null
+      promisedAt = settledAt
+      remember("assistant", answer)
+      options.send({ type: "settled", text: request.words, quick: answer })
+      // Shown but not spoken when the caller asked for silence meanwhile.
+      if (wanted && answer) tellAnswer(answer, call, late)
       else settleCall(call)
-      return
+    } finally {
+      solving.delete(id)
     }
-    // They were asked, but meanwhile nobody else can do it.
-    const again = act === "move" || act === "same" && (!order || handed.waited().some(({ task }) => maySameTopic(`${request.words} ${request.task}`, task.text)))
-    if (act === "pass" || (order && !again)) {
-      const bot = order ?? (act === "pass" ? solution.bot : undefined) ?? bots[0]!
-      handOver(id, request, bot)
-      if (wanted) sayWhoHasIt(id, call)
-      else settleCall(call)
-      return
-    }
-    let answer = ""
-    if (act === "answer") answer = toSpokenText(solution.text, codeNotice).slice(0, CALL_QUICK_MAX_TEXT)
-    else if (act === "same" || act === "move") answer = handed.progress()
-    else if (act === "drop") answer = lines[options.language][solution.tasks.length > 0 ? "dropped" : "which"]
-    stats.solved++
-    remember("assistant", answer)
-    options.send({ type: "settled", text: request.words, quick: answer })
-    // Shown but not spoken when the caller asked for silence meanwhile.
-    if (wanted && answer) tellAnswer(answer, call, late)
-    else settleCall(call)
   }
 
   function ask(request: Request, promised = false, call?: string) {
     const id = crypto.randomUUID()
     const now = Date.now()
+    if (call || promised) {
+      const topic = `${request.words} ${request.task}`
+      const duplicateSolving = [...solving.values()].some((one) =>
+        sameRequestText(request, one.request)
+        || (maySameTopic(topic, `${one.request.words} ${one.request.task}`) && (promised || (heardVoiceAt > 0 && heardVoiceAt <= one.at))),
+      )
+      if (duplicateSolving) return settleCall(call)
+      if (lastSolved && now - lastSolved.at < DUPLICATE_ASK_MS) {
+        const noNewVoice = heardVoiceAt > 0 && heardVoiceAt <= lastSolved.startedAt
+        const duplicateSolved = (noNewVoice && sameRequestText(request, lastSolved.request))
+          || (promised && maySameTopic(topic, `${lastSolved.request.words} ${lastSolved.request.task}`))
+        if (duplicateSolved) return settleCall(call)
+      }
+    }
     const late = owed !== null || now - ownAt < JUST_SAID_MS || (!reading && !relaying && speaking.trim() !== "")
     promisedAt = now
     owed = null
@@ -678,6 +741,10 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
       const task = request?.task
       if (task && lastHandoff?.id === id && lastHandoff.task === task) {
         post({ type: "input.tool_result", tool_call_id: id, content: "Forwarding already attempted. Delivery unconfirmed. Do not send again." })
+        return
+      }
+      if (request && isToldEcho(request, Date.now())) {
+        post({ type: "input.tool_result", tool_call_id: id, content: "Received. Say nothing about it now." })
         return
       }
       if (request) {
@@ -758,10 +825,11 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
               ownText = own
               options.send({ type: "spoke", text: own.slice(0, CALL_QUICK_MAX_TEXT) })
             }
-            if (options.solve && !willWatch && Date.now() - promisedAt > JUST_ASKED_MS && endsInPromise(own)) owed = { text: own.slice(0, CALL_QUICK_MAX_TEXT), at: Date.now(), reminded: false }
+            if (options.solve && !willWatch && solving.size === 0 && Date.now() - promisedAt > JUST_ASKED_MS && endsInPromise(own)) owed = { text: own.slice(0, CALL_QUICK_MAX_TEXT), at: Date.now(), reminded: false }
           }
           if (own) relaying = false
         }
+        if (reading?.answer) lastTold = { text: reading.answer, at: Date.now() }
         reading = null
         if (event.reason === "turn_eos") ended = { unit: event.unit_index, at: Date.now(), heard: audible }
       }
@@ -944,6 +1012,7 @@ export async function openMiniCPMTalk({ url, key }: ModelBest, botName: string, 
         interrupts++
         relaying = false
         owed = null
+        lastSolved = null
         interrupted = Boolean(speaking) || voiced
         const cut = reading
         // They stop what is being said. The model still has a result it has not begun, so it does not get that again here.

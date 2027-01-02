@@ -6,6 +6,7 @@ import { queries } from "@alook/shared/db"
 import { afterEach, expect, it, vi } from "vitest"
 import { callsRoutes } from "../src/routes/calls"
 import { getPrimaryDb } from "../src/services/db"
+import { projectMessageWireType } from "../src/services/member-dto"
 import { recentOwnerChat } from "../src/services/owner-chat"
 import type { ApiEnv } from "../src/types"
 import { createRuntimeHuman, getRuntimeWorker } from "./helpers"
@@ -134,6 +135,7 @@ it("keeps a call record in the chat without waking the bot, and delivers it with
   const [stored, earlier] = await queries.communityMessage.listMessages(db, { channelId, limit: 2 })
   expect(earlier?.type).not.toBe("call_record")
   expect(stored).toMatchObject({ type: "call_record", authorId: owner.user.id, content: expect.stringContaining("Record Bot：周四。") })
+  expect(projectMessageWireType(stored?.type)).toEqual({ type: "system" })
   expect(await unread()).toEqual(before)
   expect(await queries.communityAgentInbox.hasDeliverableUnreadForAgentScope(db, botId, channelId, stored!.seq - 1)).toBe(false)
 

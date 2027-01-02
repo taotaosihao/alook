@@ -1281,3 +1281,59 @@ it.each([
   const { talk } = await opening
   talk.close()
 })
+
+it("drops duplicate ask_chat calls during or right after solve and suppresses owed while solving", async () => {
+  let resolveSolve: ((solution: CallSolution) => void) | undefined
+  const solve = vi.fn((_q, _signal, onSearch) => new Promise<CallSolution>((resolve) => {
+    onSearch()
+    resolveSolve = resolve
+  }))
+  const { first, talk } = await call({ solve, searches: true })
+  const ask = (id: string, words: string) => first.emit("response.tool_call.done", {
+    tool_call_id: id, call: { name: "ask_chat", arguments: { words } },
+  })
+  const voice = new Uint8Array(new Int16Array(1_920).fill(4_096).buffer)
+  talk.hear(voice)
+  ask("q1", "查一下这家公司")
+  first.emit("response.spoken.end", { reason: "turn_eos", full_text: "好，我这就去查一下这家公司。" })
+  ask("q2", "查一下这家公司")
+  await vi.advanceTimersByTimeAsync(7_000)
+  expect(solve).toHaveBeenCalledTimes(1)
+  expect(options.send.mock.calls.filter(([m]) => m.type === "passed")).toHaveLength(0)
+
+  resolveSolve!({ act: "answer", text: "这家公司在深圳福田区。" })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(options.send).toHaveBeenCalledWith({ type: "settled", text: "查一下这家公司", quick: "这家公司在深圳福田区。" })
+
+  ask("q3", "查一下这家公司")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(solve).toHaveBeenCalledTimes(1)
+
+  solve.mockResolvedValueOnce({ act: "answer", text: "今天晴转多云。" })
+  await vi.advanceTimersByTimeAsync(100)
+  talk.hear(voice)
+  ask("q4", "查一下上海天气")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(solve).toHaveBeenCalledTimes(2)
+  talk.close()
+})
+
+it("ignores ask_chat calls that echo an injected bot reply", async () => {
+  const solve = vi.fn(async (): Promise<CallSolution> => ({ act: "pass" }))
+  const { first, talk } = await call({ solve })
+  const replyText = "这是比亚迪唐，属于比亚迪王朝系列，如果想查具体款式可以看下中控。"
+  talk.receive({ type: "reply", id: "r1", text: replyText })
+  first.emit("response.unit.started", {
+    standalone_events: [{ event_id: first.sent.find(({ type }) => type === "input.standalone_event")!.event_id }],
+  })
+  options.send.mockClear()
+  first.emit("response.tool_call.done", {
+    tool_call_id: "echo_1",
+    call: { name: "ask_chat", arguments: { words: replyText, task: replyText } },
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(solve).not.toHaveBeenCalled()
+  expect(options.send).not.toHaveBeenCalled()
+  expect(first.sent.at(-1)).toMatchObject({ type: "input.tool_result", tool_call_id: "echo_1" })
+  talk.close()
+})

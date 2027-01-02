@@ -601,6 +601,7 @@ export const enMessages = {
   "call.assistant": "Alook",
   "call.you": "You",
   "call.transcript": "What was said",
+  "call.recordSummary": "Call record · {count} lines",
   "call.openChat": "Open in chat",
   "call.hint": "Just start talking",
   "call.hintAlook": "Alook answers simple things itself and hands the rest to {name}, or to any bot you name.",

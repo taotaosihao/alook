@@ -53,6 +53,24 @@ export const CallRecordRequestSchema = z.object({
 })
 export type CallRecordRequest = z.infer<typeof CallRecordRequestSchema>
 
+export type ParsedCallRecordLine = { speaker: string; text: string }
+
+const CALL_RECORD_HEADER_RE = /^📞\s*(?:通话记录|Call record\b)[^\n]*$/
+
+export function parseCallRecordContent(content: string | null | undefined): ParsedCallRecordLine[] | null {
+  if (!content) return null
+  const [header, ...rest] = content.split("\n")
+  if (!header || !CALL_RECORD_HEADER_RE.test(header.trim())) return null
+  const lines = rest
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = /^([^:：\n]{1,40})[:：]\s*(.+)$/.exec(line)
+      return match ? { speaker: match[1]!.trim(), text: match[2]!.trim() } : { speaker: "", text: line }
+    })
+  return lines.length > 0 ? lines : null
+}
+
 export function callRecordText(botName: string, { language, turns }: Pick<CallRecordRequest, "language" | "turns">): string {
   const chinese = language === "zh-CN"
   const space = Math.floor(CALL_RECORD_CHARS / turns.length)
