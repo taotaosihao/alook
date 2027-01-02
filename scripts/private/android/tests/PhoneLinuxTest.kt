@@ -183,10 +183,10 @@ class PhoneLinuxTest {
         assertEquals(listOf(1), agents.ran)
     }
 
-    @Test fun agentsThatKeepStoppingAreStartedLessAndLessOftenAndThenNoMore() = runBlocking {
-        val broken = Agents(*Array(4) { Triple(1_000L, false, IllegalStateException("exit $it")) })
-        assertEquals("exit 3", assertThrowsIn<IllegalStateException> { broken.keep() }.message)
-        assertEquals(listOf(5_000L, 30_000L, 120_000L), broken.delays)
+    @Test fun agentsThatKeepStoppingBackOffToCeilingWithoutDying() = runBlocking {
+        val broken = Agents(*Array(5) { Triple(1_000L, false, IllegalStateException("exit $it")) })
+        assertThrowsIn<CancellationException> { broken.keep() }
+        assertEquals(listOf(5_000L, 30_000L, 120_000L, 300_000L, 300_000L), broken.delays)
         val recovered = Agents(Triple(1_000L, false, null), Triple(1_000L, false, null), Triple(600_000L, false, null), Triple(1_000L, false, null))
         assertThrowsIn<CancellationException> { recovered.keep() }
         assertEquals(listOf(5_000L, 30_000L, 5_000L, 30_000L), recovered.delays)
@@ -205,6 +205,7 @@ class PhoneLinuxTest {
         assertFalse(shouldAutoStartRuntime(true, false, false, false, true, nowMs = 10_000L, lastAttemptMs = 0L))
         assertFalse(shouldAutoStartRuntime(true, false, false, true, false, nowMs = 10_000L, lastAttemptMs = 0L))
         assertFalse(shouldAutoStartRuntime(true, false, false, true, true, nowMs = 59_999L, lastAttemptMs = 1_000L))
+        assertTrue(shouldAutoStartRuntime(true, false, false, true, true, nowMs = 59_999L, lastAttemptMs = 1_000L, bypassCooldown = true))
         assertTrue(shouldAutoStartRuntime(true, false, false, true, true, nowMs = 61_000L, lastAttemptMs = 1_000L))
     }
 

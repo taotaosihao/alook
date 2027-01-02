@@ -43,7 +43,7 @@ class RuntimeService : Service() {
             manuallyStopped = true
         }
 
-        fun maybeAutoStart(context: Context): Boolean {
+        fun maybeAutoStart(context: Context, bypassCooldown: Boolean = false): Boolean {
             val app = context.applicationContext
             val now = System.currentTimeMillis()
             val shouldStart = shouldAutoStartRuntime(
@@ -54,6 +54,7 @@ class RuntimeService : Service() {
                 hasPairing = AndroidMachine.hasPairing(app),
                 nowMs = now,
                 lastAttemptMs = lastAutoStartAttemptMs,
+                bypassCooldown = bypassCooldown,
             )
             if (!shouldStart) return false
             lastAutoStartAttemptMs = now
@@ -80,6 +81,10 @@ class RuntimeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null && (!autoStartEnabled(this) || manuallyStopped || !AndroidMachine.hasPairing(this) || !linux.installed)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val mode = intent?.action ?: "start"
         manuallyStopped = false
         val channel = "local-codex"
@@ -109,9 +114,9 @@ class RuntimeService : Service() {
             }
             job = next
             next.start()
-            return START_NOT_STICKY
+            return START_STICKY
         }
-        if (job?.isActive == true) return START_NOT_STICKY
+        if (job?.isActive == true) return START_STICKY
         running = true
         status = "正在准备运行环境"
         val next = scope.launch(start = CoroutineStart.LAZY) {
@@ -119,7 +124,7 @@ class RuntimeService : Service() {
         }
         job = next
         next.start()
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private suspend fun runManaged(mode: String) {
@@ -217,15 +222,21 @@ class RuntimeService : Service() {
         check(connected) { AndroidMachine.status }
     }
 
-    /** Waits as long as the phone tries to connect. Null when it does not. */
     private suspend fun nextSession(): AndroidMachine.DeviceFileSession? {
         while (true) {
-            val (session, connects) = withContext(Dispatchers.Main) {
-                AndroidMachine.deviceFiles.value?.takeIf { it.current() } to AndroidMachine.connects()
+            val (session, connects, paired, revoked) = withContext(Dispatchers.Main) {
+                val active = AndroidMachine.deviceFiles.value?.takeIf { it.current() }
+                val isPaired = AndroidMachine.hasPairing(this@RuntimeService)
+                val isRevoked = AndroidMachine.status.startsWith("授权已失效") || AndroidMachine.status.startsWith("未绑定")
+                if (active == null && isPaired && !isRevoked && !AndroidMachine.connects()) {
+                    AndroidMachine.resume(this@RuntimeService)
+                }
+                arrayOf<Any?>(active, AndroidMachine.connects(), isPaired, isRevoked)
             }
-            if (session != null) return session
-            if (!connects) return null
-            status = "等待连接，连上后自动启动"
+            val currentSession = session as AndroidMachine.DeviceFileSession?
+            if (currentSession != null) return currentSession
+            if (paired != true || revoked == true) return null
+            status = if (connects == true) "等待连接，连上后自动启动" else "等待重连，连上后自动启动"
             withTimeoutOrNull(5000) { AndroidMachine.deviceFiles.first { it?.current() == true } }
         }
     }
@@ -262,10 +273,15 @@ class RuntimeService : Service() {
             if (child.isAlive) child.destroy()
         }
         try {
+            var lastLog = ""
             child.inputStream.bufferedReader().useLines { lines ->
                 for (line in lines) {
                     ensureActive()
-                    if (!line.startsWith("@alook ")) continue
+                    if (!line.startsWith("@alook ")) {
+                        val cleaned = line.replace(Regex("\u001B\\[[0-9;]*m"), "").trim()
+                        if (cleaned.isNotEmpty()) lastLog = cleaned.take(160)
+                        continue
+                    }
                     val frame = JSONObject(line.removePrefix("@alook "))
                     check(AndroidMachine.sendRuntime(session, frame, receive)) { "手机连接已断开" }
                     if (frame.optString("type") == "ready") {
@@ -275,7 +291,7 @@ class RuntimeService : Service() {
                 }
             }
             val exit = child.waitFor()
-            status = "Linux 服务已退出 · $exit"
+            status = if (exit != 0 && lastLog.isNotEmpty()) "Linux 服务已退出 · $exit · $lastLog" else "Linux 服务已退出 · $exit"
         } finally {
             AndroidMachine.detachRuntime(session, receive)
             frames.close()
@@ -293,11 +309,9 @@ class RuntimeService : Service() {
     }
 }
 
-private val RESTART_DELAYS_MS = listOf(5_000L, 30_000L, 120_000L)
-/** Agents that ran this long are fine, whatever ended them. */
+private val RESTART_DELAYS_MS = listOf(5_000L, 30_000L, 120_000L, 300_000L)
 private const val STEADY_MS = 600_000L
 
-/** Runs the agents for each connection, one after the other, and again when they stop by themselves. Returns false when there is no connection to wait for. Fails when they stop again and again. */
 internal suspend fun <T : Any> keepAgentsRunning(
     connect: suspend () -> T?,
     isCurrent: (T) -> Boolean,
@@ -319,7 +333,7 @@ internal suspend fun <T : Any> keepAgentsRunning(
         }
         if (!isCurrent(session)) continue
         stops = if (now() - startedAt >= STEADY_MS) 1 else stops + 1
-        val delayMs = RESTART_DELAYS_MS.getOrNull(stops - 1) ?: throw failure ?: IllegalStateException("Linux 服务多次退出")
+        val delayMs = RESTART_DELAYS_MS.getOrElse(stops - 1) { RESTART_DELAYS_MS.last() }
         pause(failure, delayMs)
     }
 }
@@ -333,8 +347,9 @@ internal fun shouldAutoStartRuntime(
     nowMs: Long,
     lastAttemptMs: Long,
     cooldownMs: Long = 60_000L,
+    bypassCooldown: Boolean = false,
 ): Boolean = autoStartEnabled && !running && !manuallyStopped && linuxInstalled && hasPairing &&
-    (lastAttemptMs == 0L || nowMs - lastAttemptMs >= cooldownMs)
+    (bypassCooldown || lastAttemptMs == 0L || nowMs - lastAttemptMs >= cooldownMs)
 
 internal fun linuxInventory(items: JSONArray): String =
     (0 until items.length()).map { items.getJSONObject(it) }

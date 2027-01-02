@@ -1,6 +1,8 @@
 package ai.alook.android
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +33,8 @@ internal object AndroidMachine {
     @Volatile private var connecting = false
     private var retry: Runnable? = null
     private var retryDelayMs = 15_000L
+    private var appContext: Context? = null
+    private var networkRegistered = false
     @Volatile private var connectedToServer = false
     @Volatile private var login: PersonalApi? = null
     @Volatile private var runtime: ((String) -> Unit)? = null
@@ -100,13 +104,32 @@ internal object AndroidMachine {
         retryDelayMs = (retryDelayMs * 2).coerceAtMost(120_000L)
     }
 
+    private fun ensureNetworkWatch(app: Context) {
+        appContext = app
+        if (networkRegistered) return
+        runCatching {
+            app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = retryNow()
+            })
+            networkRegistered = true
+        }
+    }
+
     /** The network is back, so the pending attempt need not wait. */
     fun retryNow() {
         main.post {
-            val pending = retry ?: return@post
-            main.removeCallbacks(pending)
-            retryDelayMs = 15_000L
-            pending.run()
+            val pending = retry
+            if (pending != null) {
+                main.removeCallbacks(pending)
+                retryDelayMs = 15_000L
+                pending.run()
+                return@post
+            }
+            val app = appContext ?: return@post
+            if (!connecting && !online() && hasPairing(app)) {
+                retryDelayMs = 15_000L
+                resume(app)
+            }
         }
     }
 
@@ -172,6 +195,7 @@ internal object AndroidMachine {
 
     fun resume(context: Context, enroll: Boolean = false) {
         val app = context.applicationContext
+        ensureNetworkWatch(app)
         val prefs = app.getSharedPreferences(keyName,Context.MODE_PRIVATE)
         if (connecting || online()) return
         if (prefs.all.isEmpty() && !enroll) return
@@ -186,6 +210,7 @@ internal object AndroidMachine {
             login = null
             LocalControl.connected?.stopListening()
             status = "请先登录"
+            if (!enroll && prefs.all.isNotEmpty()) scheduleRetry(app)
             return
         }
         connecting = true
@@ -241,7 +266,7 @@ internal object AndroidMachine {
                                 status = "已连接"
                                 if (bearer.startsWith("cmk_")) fileSession.value = DeviceFileSession(id, user, webSocket, api, bearer)
                                 if (enroll) Toast.makeText(app,"Android Machine 已连接",Toast.LENGTH_SHORT).show()
-                                RuntimeService.maybeAutoStart(app)
+                                RuntimeService.maybeAutoStart(app, bypassCooldown = true)
                             }
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {
