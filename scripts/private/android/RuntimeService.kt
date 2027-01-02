@@ -291,7 +291,7 @@ class RuntimeService : Service() {
                 }
             }
             val exit = child.waitFor()
-            status = if (exit != 0 && lastLog.isNotEmpty()) "Linux 服务已退出 · $exit · $lastLog" else "Linux 服务已退出 · $exit"
+            status = formatLinuxExitStatus(exit, lastLog)
         } finally {
             AndroidMachine.detachRuntime(session, receive)
             frames.close()
@@ -350,6 +350,20 @@ internal fun shouldAutoStartRuntime(
     bypassCooldown: Boolean = false,
 ): Boolean = autoStartEnabled && !running && !manuallyStopped && linuxInstalled && hasPairing &&
     (bypassCooldown || lastAttemptMs == 0L || nowMs - lastAttemptMs >= cooldownMs)
+
+internal fun formatLinuxExitStatus(exit: Int, lastLog: String): String {
+    val cleaned = lastLog.replace(Regex("\u001B\\[[0-9;]*m"), "").trim()
+    val detail = if (cleaned.startsWith("{")) {
+        val fromJson = runCatching { JSONObject(cleaned).optString("error").trim() }.getOrDefault("")
+        fromJson.ifEmpty {
+            Regex(""""error"\s*:\s*"((?:\\.|[^"\\])*)"""").find(cleaned)?.groupValues?.get(1)
+                ?.replace("""\"""", "\"")?.replace("""\\""", "\\")?.trim().orEmpty()
+        }.ifEmpty { cleaned }
+    } else {
+        cleaned
+    }.take(160)
+    return if (detail.isNotEmpty()) "Linux 服务已退出 · $exit · $detail" else "Linux 服务已退出 · $exit"
+}
 
 internal fun linuxInventory(items: JSONArray): String =
     (0 until items.length()).map { items.getJSONObject(it) }

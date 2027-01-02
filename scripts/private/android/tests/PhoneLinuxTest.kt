@@ -209,4 +209,23 @@ class PhoneLinuxTest {
         assertTrue(shouldAutoStartRuntime(true, false, false, true, true, nowMs = 61_000L, lastAttemptMs = 1_000L))
     }
 
+    @Test fun formatLinuxExitStatusSurfacesJsonErrorEvenOnZeroExit() {
+        assertEquals(
+            "Linux 服务已退出 · 0 · credential revoked or unrecognized",
+            formatLinuxExitStatus(0, """{"error":"credential revoked or unrecognized"}"""),
+        )
+        assertEquals(
+            "Linux 服务已退出 · 0 · fetch failed",
+            formatLinuxExitStatus(0, "fetch failed"),
+        )
+        assertEquals(
+            "Linux 服务已退出 · 0",
+            formatLinuxExitStatus(0, "   "),
+        )
+        assertEquals(
+            "Linux 服务已退出 · 137 · OOM",
+            formatLinuxExitStatus(137, "\u001B[31mOOM\u001B[0m"),
+        )
+    }
+
 }

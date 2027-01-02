@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -44,7 +46,7 @@ class RuntimeSettings : Activity() {
         watcher = anchor
         fun refresh() {
             if (isFinishing || isDestroyed || watcher !== anchor) return
-            val next = "${RuntimeService.running}/${RuntimeService.status}/${RuntimeService.autoStartEnabled(this)}/${account.endpoint}/${RuntimeService.inventory}/${linux.hasDsh}/${linux.hasDshKey}/${linux.dshBaseUrl}/${linux.hasDshCustomKey}/${linux.dshCustomProvider}"
+            val next = "${RuntimeService.running}/${RuntimeService.status}/${RuntimeService.autoStartEnabled(this)}/${ignoringBatteryOptimizations()}/${account.endpoint}/${RuntimeService.inventory}/${linux.hasDsh}/${linux.hasDshKey}/${linux.dshBaseUrl}/${linux.hasDshCustomKey}/${linux.dshCustomProvider}"
             if (!editing && snapshot != next) {
                 snapshot = next
                 overview()
@@ -79,6 +81,25 @@ class RuntimeSettings : Activity() {
         else -> api
     }
 
+    private fun ignoringBatteryOptimizations(): Boolean =
+        getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+
+    private fun openBatteryOptimizationSettings() {
+        val packageUri = Uri.parse("package:$packageName")
+        val target = if (!ignoringBatteryOptimizations()) {
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        }
+        val opened = runCatching { startActivity(target) }.isSuccess
+        if (!opened) {
+            runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                .onFailure {
+                    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)) }
+                }
+        }
+    }
+
     private fun overview() {
         editing = false
         palette = alookPalette()
@@ -88,7 +109,8 @@ class RuntimeSettings : Activity() {
         val saved = account.hasLogin()
         val endpoint = account.endpoint
         val autoStart = RuntimeService.autoStartEnabled(this)
-        snapshot = "$active/${RuntimeService.status}/$autoStart/$endpoint/${RuntimeService.inventory}/${linux.hasDsh}/${linux.hasDshKey}/${linux.dshBaseUrl}/${linux.hasDshCustomKey}/${linux.dshCustomProvider}"
+        val ignoringBattery = ignoringBatteryOptimizations()
+        snapshot = "$active/${RuntimeService.status}/$autoStart/$ignoringBattery/$endpoint/${RuntimeService.inventory}/${linux.hasDsh}/${linux.hasDshKey}/${linux.dshBaseUrl}/${linux.hasDshCustomKey}/${linux.dshCustomProvider}"
 
         if (!linux.installed) {
             val hero = AlookUi.card(this, palette)
@@ -225,6 +247,30 @@ class RuntimeSettings : Activity() {
                 RuntimeService.setAutoStartEnabled(this, !autoStart)
                 overview()
             },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            },
+        )
+        daemonCard.addView(
+            AlookUi.button(
+                this,
+                palette,
+                if (ignoringBattery) tr("后台电池优化白名单：已开启（点此查看应用权限）", "Battery Optimization Ignored (App Info)")
+                else tr("后台防冻结：开启忽略电池优化", "Keep Alive: Ignore Battery Optimization"),
+                style = "secondary",
+            ) {
+                openBatteryOptimizationSettings()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            },
+        )
+        daemonCard.addView(
+            AlookUi.bodyText(
+                this,
+                palette,
+                tr("小米/HyperOS 等机型建议同时在应用信息中设「省电策略→无限制」「自启动→允许」并锁定后台卡片，避免息屏后被冻结断连。", "On Xiaomi/HyperOS, also set Battery Saver to No Restrictions, allow Autostart, and lock the app in Recents to prevent background freezing."),
+            ),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         column.addView(daemonCard)
