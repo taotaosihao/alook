@@ -2,7 +2,6 @@
 
 import { Phone } from "lucide-react"
 import { CallMenu } from "@/components/community/calls/call-menu"
-import { usePhoneTools } from "@/lib/community/phone-tools"
 import { useCallback, useMemo, useState } from "react"
 import { NOTES_HREF } from "@/lib/community/navigation/machine-tools"
 import { startAnalyticsTimer } from "@/lib/analytics-foundation"
@@ -24,7 +23,6 @@ import { toastApiError } from "@/lib/api/client"
 import { useT } from "@/lib/i18n"
 
 export function MeSidebar({ pathname, tab, routeCommitted }: { pathname: string; tab?: string | null; routeCommitted: boolean }) {
-  usePhoneTools()
   const communityRuntime = useCommunityRuntime()
   const main = resolveCommunityModulePlan(pathname).main
   const routeThreadId = main.kind === "work-thread" ? main.channelId : null

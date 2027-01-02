@@ -60,6 +60,7 @@ import {
 } from "@/lib/community/channels/eject-server"
 import { useNativeMobileBack } from "@/hooks/community/use-native-mobile-back"
 import { useInboxShortcut } from "@/hooks/community/use-inbox-shortcut"
+import { usePhoneTools } from "@/lib/community/phone-tools"
 import {
   useRouteChannelProjection,
   useServerTreeProjection,
@@ -71,6 +72,7 @@ const LazyDesktopTabsHost = createPreloadableLazy(
 ).Component
 
 export function ShellFrame(props: ShellFrameProps) {
+  usePhoneTools()
   const {
     view,
     activeServerId,

@@ -1173,5 +1173,31 @@ it("keeps LazyDesktopTabsHost stably mounted across community-root-redirect insi
   expect(document.body.querySelectorAll(`[${THEME_PORTAL_HOST_ATTR}="shell"]`)).toHaveLength(0)
 })
 
+it("sets data-alook-phone-tools on server channel routes when Android phone tools bridge is present", () => {
+  const originalLocation = window.location
+  const win = window as Window & { alookPhoneTools?: { postMessage: (action: string) => void } }
+  const originalBridge = win.alookPhoneTools
+  document.documentElement.removeAttribute("data-alook-phone-tools")
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: new URL("https://agents.gewulogic.com/c/channels/s1/c1"),
+  })
+  try {
+    win.alookPhoneTools = undefined
+    const withoutBridge = render(createElement(ShellFrame, { ...baseProps, frameHref: "/c/channels/s1/c1" }))
+    expect(document.documentElement.hasAttribute("data-alook-phone-tools")).toBe(false)
+    withoutBridge.unmount()
+
+    win.alookPhoneTools = { postMessage: vi.fn() }
+    const withBridge = render(createElement(ShellFrame, { ...baseProps, frameHref: "/c/channels/s1/c1" }))
+    expect(document.documentElement.hasAttribute("data-alook-phone-tools")).toBe(true)
+    withBridge.unmount()
+  } finally {
+    document.documentElement.removeAttribute("data-alook-phone-tools")
+    win.alookPhoneTools = originalBridge
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation })
+  }
+})
+
 
 })
