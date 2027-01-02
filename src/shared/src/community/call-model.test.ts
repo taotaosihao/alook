@@ -189,7 +189,18 @@ it("looks something up before it answers, when there is a search", async () => {
   expect(body(1).query).toBe("上海 天气 1月2日")
   expect(body(0).messages[0]!.content).toMatch(/今天是\d{4}年\d+月\d+日星期.，昨天是[^]*明天是[^]*你看不到时间[^]*FIND：/)
   expect(body(2).messages[1]!.content).toContain('"site":"weather.test"')
+  expect(body(2).messages[1]!.content).toContain("针对“上海 天气 1月2日”搜到的内容")
+  expect(body(2).messages[1]!.content).toContain("（要查的是“上海 天气 1月2日”）")
   expect(body(2).messages[1]!.content).not.toContain("x".repeat(701))
+
+  fetchAll.mockReset()
+  fetchAll
+    .mockResolvedValueOnce(say("FIND 孔某人 孔某人的低维认知"))
+    .mockResolvedValueOnce(found({ title: "孔某人的低维认知", url: "https://example.test/kong", content: "关注大模型与AI Agent的技术专栏" }))
+    .mockResolvedValueOnce(say("孔某人是公众号孔某人的低维认知的作者，专注大模型和Agent。"))
+  await expect(solveQuestion(getQuickModel(env)!, { ...asked, words: "搜一下这个人", task: "搜一下这个人", history: [{ role: "assistant", text: "文档作者是孔某人。" }] }, undefined, search)).resolves.toEqual({ act: "answer", text: "孔某人是公众号孔某人的低维认知的作者，专注大模型和Agent。" })
+  expect(body(2).messages[1]!.content).toContain("针对“孔某人 孔某人的低维认知”搜到的内容")
+  expect(body(2).messages[1]!.content).toContain("主人问的是：“搜一下这个人”（要查的是“孔某人 孔某人的低维认知”）")
 
   // What the web does not say goes to a bot, and so does everything when the search fails.
   for (const answers of [[found({}), say("PASS")], [found({}), say("SAY 抱歉，查不到。")], [found({}), say("结果里没有提到明天，无法确定。")], [found({}), new Response("", { status: 429 })], [found()], [new Response("bad key", { status: 401 })], [Response.json({ error: "x" })]]) {
