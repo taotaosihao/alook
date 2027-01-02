@@ -1,6 +1,7 @@
 package ai.alook.android
 
 import android.content.pm.ApplicationInfo
+import android.media.AudioManager
 import android.speech.SpeechRecognizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,9 @@ class CallSpeechTest {
         assertEquals(CallSpeechRequest.Listen("zh-CN"), callSpeechRequest("listen", "zh-CN"))
         assertEquals(CallSpeechRequest.Speak(3, "你好", "zh-CN"), callSpeechRequest("speak", "zh-CN", "你好", 3))
         assertEquals(CallSpeechRequest.End, callSpeechRequest("end"))
+        assertEquals(CallSpeechRequest.MediaVolume(true), callSpeechRequest("media-volume", on = true))
+        assertEquals(CallSpeechRequest.MediaVolume(false), callSpeechRequest("media-volume", on = false))
+        assertNull(callSpeechRequest("media-volume"))
         assertNull(callSpeechRequest("record"))
         assertNull(callSpeechRequest("listen", "xx"))
         assertNull(callSpeechRequest("speak", "zh-CN", " ", 1))
@@ -32,5 +36,10 @@ class CallSpeechTest {
         assertTrue(continuesListening(SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
         assertFalse(continuesListening(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
         assertFalse(continuesListening(SpeechRecognizer.ERROR_NETWORK))
+    }
+
+    @Test fun mapsLiveCallMediaVolumeToMusicStreamAndDefaultOtherwise() {
+        assertEquals(AudioManager.STREAM_MUSIC, callVolumeStream(true))
+        assertEquals(AudioManager.USE_DEFAULT_STREAM_TYPE, callVolumeStream(false))
     }
 }

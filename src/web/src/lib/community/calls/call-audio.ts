@@ -14,6 +14,17 @@ const LOWERED = 0.2
 const TURN_DOWN_S = 0.03
 const TURN_UP_S = 0.15
 
+type NativeCallBridge = { postMessage: (message: string) => void }
+
+function setNativeMediaVolume(on: boolean) {
+  if (typeof window === "undefined") return
+  const bridge = (window as Window & { alookCallSpeech?: NativeCallBridge }).alookCallSpeech
+  if (!bridge) return
+  try {
+    bridge.postMessage(JSON.stringify({ type: "media-volume", on }))
+  } catch { /* Non-fatal if the native bridge closed while tearing down. */ }
+}
+
 const isVoice = (sound: Int16Array) => sound.reduce((sum, sample) => sum + Math.abs(sample), 0) > VOICE_LEVEL * sound.length
 
 export type CallAudioEvents = {
@@ -96,6 +107,9 @@ export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio>
   }
   const reporter = setInterval(check, REPORT_INTERVAL_MS)
   void context.resume()
+  setNativeMediaVolume(true)
+  const releaseNativeVolume = () => { setNativeMediaVolume(false) }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("pagehide", releaseNativeVolume)
 
   return {
     async openMicrophone() {
@@ -149,7 +163,10 @@ export async function openCallAudio(events: CallAudioEvents): Promise<CallAudio>
     },
     resume() { void context.resume() },
     close() {
+      if (closed) return
       closed = true
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") window.removeEventListener("pagehide", releaseNativeVolume)
+      setNativeMediaVolume(false)
       clearInterval(reporter)
       recorder.port.onmessage = null
       for (const track of microphone?.getTracks() ?? []) track.stop()

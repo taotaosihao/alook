@@ -42,7 +42,10 @@ internal class MainTools(
 
     private val navigationListener = object : NavigationListener {
         override fun onNavigationCompleted(navigation: Navigation) {
-            if (!closed && !isPhoneToolsPage(webView.url)) setLegacyVisible(false)
+            if (!closed && !isPhoneToolsPage(webView.url)) {
+                setLegacyVisible(false)
+                speech?.resetMediaVolume()
+            }
         }
     }
 

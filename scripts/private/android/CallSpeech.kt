@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -35,10 +36,14 @@ private const val MAX_QUICK_FAILURES = 5
 internal sealed interface CallSpeechRequest {
     data class Listen(val language: String) : CallSpeechRequest
     data class Speak(val id: Int, val text: String, val language: String) : CallSpeechRequest
+    data class MediaVolume(val enabled: Boolean) : CallSpeechRequest
     data object Pause : CallSpeechRequest
     data object Hush : CallSpeechRequest
     data object End : CallSpeechRequest
 }
+
+internal fun callVolumeStream(mediaVolume: Boolean): Int =
+    if (mediaVolume) AudioManager.STREAM_MUSIC else AudioManager.USE_DEFAULT_STREAM_TYPE
 
 internal fun bundledCallRecognizer(flags: Int, sourceDir: String): Boolean =
     flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 ||
@@ -48,15 +53,17 @@ private val callLanguages = setOf("zh-CN", "en-US")
 
 private fun parseCallSpeech(message: String): CallSpeechRequest? {
     val value = runCatching { JSONObject(message) }.getOrNull() ?: return null
-    return callSpeechRequest(value.optString("type"), value.optString("lang"), value.optString("text"), value.optInt("id"))
+    val on = value.opt("on") as? Boolean
+    return callSpeechRequest(value.optString("type"), value.optString("lang"), value.optString("text"), value.optInt("id"), on)
 }
 
-internal fun callSpeechRequest(type: String, language: String = "", text: String = "", id: Int = 0): CallSpeechRequest? =
+internal fun callSpeechRequest(type: String, language: String = "", text: String = "", id: Int = 0, on: Boolean? = null): CallSpeechRequest? =
     when (type) {
         "listen" -> if (language in callLanguages) CallSpeechRequest.Listen(language) else null
         "speak" -> if (language in callLanguages && text.isNotBlank() && text.length <= MAX_SPOKEN_CHARS) {
             CallSpeechRequest.Speak(id, text, language)
         } else null
+        "media-volume" -> on?.let(CallSpeechRequest::MediaVolume)
         "pause" -> CallSpeechRequest.Pause
         "hush" -> CallSpeechRequest.Hush
         "end" -> CallSpeechRequest.End
@@ -80,7 +87,16 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
     private var asking = false
     private var startedAt = 0L
     private var quickFailures = 0
+    private var mediaVolume = false
     private val restart = Runnable { language?.let(::listen) }
+
+    internal fun resetMediaVolume() = setMediaVolume(false)
+
+    private fun setMediaVolume(enabled: Boolean) {
+        if (mediaVolume == enabled) return
+        mediaVolume = enabled
+        activity.volumeControlStream = callVolumeStream(enabled)
+    }
 
     private fun send(type: String, fill: JSONObject.() -> Unit = {}) {
         runCatching { page?.postMessage(JSONObject().put("type", type).apply(fill).toString()) }
@@ -92,6 +108,7 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
             requestListening(request.language)
         }
         is CallSpeechRequest.Speak -> speak(request)
+        is CallSpeechRequest.MediaVolume -> setMediaVolume(request.enabled)
         CallSpeechRequest.Pause -> pause()
         CallSpeechRequest.Hush -> { waitingSpeech = null; voice?.stop(); Unit }
         CallSpeechRequest.End -> end()
@@ -246,6 +263,7 @@ internal class CallSpeech private constructor(private val activity: WryActivity,
     private fun spoken(id: Int, ok: Boolean) = send("spoken") { put("id", id).put("ok", ok) }
 
     private fun end() {
+        setMediaVolume(false)
         pause()
         recognizer?.destroy()
         recognizer = null

@@ -66,3 +66,45 @@ it("turns the call down while the caller speaks, and up again when it was only a
   expect(onSound.mock.lastCall![0]).toEqual(new ArrayBuffer(3_840))
   audio.close()
 })
+
+it("locks native volume keys to the media stream during a live call and releases on close or pagehide", async () => {
+  const postMessage = vi.fn()
+  const listeners = new Map<string, Set<() => void>>()
+  vi.stubGlobal("window", {
+    alookCallSpeech: { postMessage },
+    addEventListener: (event: string, fn: () => void) => {
+      const set = listeners.get(event) ?? new Set()
+      set.add(fn)
+      listeners.set(event, set)
+    },
+    removeEventListener: (event: string, fn: () => void) => { listeners.get(event)?.delete(fn) },
+  })
+  vi.stubGlobal("GainNode", class { gain = { setTargetAtTime: vi.fn() }; connect = vi.fn((to) => to) })
+  vi.stubGlobal("AudioWorkletNode", class { port = {}; connect = vi.fn((to) => to) })
+  vi.stubGlobal("AudioContext", class {
+    audioWorklet = { addModule: () => Promise.resolve() }
+    currentTime = 0
+    destination = {}
+    resume = () => Promise.resolve()
+    close = () => Promise.resolve()
+  })
+
+  const first = await openCallAudio({ onSound: vi.fn(), onPlaying: vi.fn(), onPlayed: vi.fn(), onSpoken: vi.fn() })
+  expect(postMessage.mock.calls.map(([msg]) => JSON.parse(String(msg)))).toEqual([{ type: "media-volume", on: true }])
+  first.close()
+  first.close()
+  expect(postMessage.mock.calls.map(([msg]) => JSON.parse(String(msg)))).toEqual([
+    { type: "media-volume", on: true },
+    { type: "media-volume", on: false },
+  ])
+  expect(listeners.get("pagehide")?.size ?? 0).toBe(0)
+
+  postMessage.mockClear()
+  const second = await openCallAudio({ onSound: vi.fn(), onPlaying: vi.fn(), onPlayed: vi.fn(), onSpoken: vi.fn() })
+  for (const fn of listeners.get("pagehide") ?? []) fn()
+  expect(postMessage.mock.calls.map(([msg]) => JSON.parse(String(msg)))).toEqual([
+    { type: "media-volume", on: true },
+    { type: "media-volume", on: false },
+  ])
+  second.close()
+})
